@@ -14,6 +14,12 @@ vi.mock('dexie', () => {
       clear: async () => { rows.clear(); },
       delete: async (key: string) => { rows.delete(key); },
       get: async (key: string) => rows.get(key),
+      update: async (key: string, changes: Record<string, unknown>) => {
+        const previous = rows.get(String(key));
+        if (!previous) return 0;
+        rows.set(String(key), { ...previous, ...changes });
+        return 1;
+      },
       count: async () => rows.size,
     };
   }
@@ -43,6 +49,7 @@ vi.mock('./persist-storage', () => ({
 }));
 
 import { db, exportConfig, importConfig } from './db';
+import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title';
 
 const settings = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -114,5 +121,21 @@ describe('config backup/import round trip', () => {
       data: { 'libretv-settings': '{"state":"incoming"}', viewingHistory: '{' },
     }))).rejects.toThrow();
     expect(settings.get('libretv-settings')).toBe('{"state":"previous"}');
+  });
+});
+
+describe('catalogue favorite title reconciliation', () => {
+  it('updates only the label for an exact TMDB favorite, preserving original record identity and timestamp', async () => {
+    const record = {
+      id: JSON.stringify(['tmdb:movie','1726']), sourceKey:'tmdb:movie',
+      sourceName:'TMDB', vodId:'1726', title:'钢铁人', addedAt:1700000000000,
+      pic:'poster.jpg',
+    };
+    await db.favorites.put(record);
+    expect(await syncCatalogueFavoriteTitle('tmdb:movie','1726','钢铁侠')).toBe(true);
+    expect(await db.favorites.get(record.id)).toEqual({...record,title:'钢铁侠'});
+    expect(await syncCatalogueFavoriteTitle('tmdb:movie','1726','钢铁侠')).toBe(false);
+    expect(await syncCatalogueFavoriteTitle('cms','1726','another movie')).toBe(false);
+    expect(await db.favorites.get(record.id)).toEqual({...record,title:'钢铁侠'});
   });
 });

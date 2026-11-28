@@ -14,6 +14,7 @@ import { resolveSource, useAppStore, isInDisabledSubscription, isSourceDisabled 
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { fromTmdbMedia, type TmdbCatalogue } from '@/core/adapters/tmdb';
 import { resolveMedia } from '@/core/media/resolve-media';
+import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title';
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig } from '@/lib/types';
@@ -101,6 +102,13 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       } catch { setPlaybackStatus('旧片单迁移失败，请稍后重试。'); }
     })();
   }, [movie,mediaDisplay,favoriteSource,id,type,titleFallback,posterFallback]);
+
+  // Existing favorite entries may still hold an older regional translation.
+  // Correct only their display label after loading this exact TMDB work.
+  useEffect(() => {
+    if (!movie || saved !== true || !mediaDisplay?.title) return;
+    void syncCatalogueFavoriteTitle(favoriteSource, id, mediaDisplay.title).catch(() => {});
+  }, [movie, saved, mediaDisplay, favoriteSource, id]);
 
   const toggleSaved = async () => {
     if (saving || saved === undefined) return;
