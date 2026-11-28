@@ -47,7 +47,8 @@ export function IpadCinemaDetailLayout({
   const [overviewCanExpand, setOverviewCanExpand] = useState(false);
   const overviewRef = useRef<HTMLParagraphElement>(null);
   const [unavailableLogoUrl, setUnavailableLogoUrl] = useState('');
-  const showLogo = Boolean(titleLogoUrl && unavailableLogoUrl !== titleLogoUrl);
+  // TMDB language-only artwork cannot establish a regional Chinese title.
+  const showLogo = Boolean(titleLogoUrl && unavailableLogoUrl !== titleLogoUrl && !/[\u3400-\u9fff]/u.test(displayTitle));
 
   useEffect(() => {
     if (!overview || overviewExpanded || !overviewRef.current) return;

@@ -1118,3 +1118,14 @@
 @media (max-width: 600px) {
   .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__content { width: calc(100% - 44px); }
 }
+
+/* Phone-width detail only; keep iPad geometry unchanged. */
+@media (max-width: 480px) {
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero { display: flex; flex-direction: column; justify-content: flex-end; height: auto; min-height: clamp(460px, 76svh, 620px); }
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__content { position: relative; inset: auto; width: auto; max-width: none; margin: 0; padding: clamp(160px, 30svh, 240px) 20px 28px; }
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__content.is-overview-expanded { max-height: none; overflow: visible; }
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__header > span { display: none; }
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__image { object-position: 42% 30%; }
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__content h1:not(.ipad-cinema-title--logo) { font-size: clamp(28px, 8vw, 38px); }
+  .ipad-edition [data-ipad-detail="true"] .ipad-cinema-details { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+}

@@ -70,7 +70,7 @@ export function IpadEditionHero({ items, activeIndex, onSelect, onOpen, pendingT
             查看详情
           </button>
           <button type="button" className="ipad-edition__cinema-hero-more" data-friday-material="clear" data-friday-ambient="dark" aria-label={'查看 ' + item.title + ' 的更多信息'} disabled={Boolean(pendingTitle)} onClick={() => onOpen(item)}>
-            <span aria-hidden="true">＋</span>
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
           </button>
         </div>
       </div>

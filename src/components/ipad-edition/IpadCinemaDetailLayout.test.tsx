@@ -22,10 +22,17 @@ describe('iPad Cinema Detail V3 shell', () => {
     expect(html).not.toContain('ipad-cinema-title-logo');
   });
 
+  it('keeps the canonical Chinese title instead of unverified regional artwork', () => {
+    const html = renderToStaticMarkup(<IpadCinemaDetailLayout {...base} title="钢铁侠" titleLogoUrl="https://image.tmdb.org/t/p/w500/logo.png" />);
+    expect(html).toContain('钢铁侠');
+    expect(html).not.toContain('ipad-cinema-title-logo');
+  });
+
   it('shows a transparent title artwork slot and lower-right credits when available', () => {
     const html = renderToStaticMarkup(
       <IpadCinemaDetailLayout
         {...base}
+        title="Spider-Man"
         titleLogoUrl="https://image.tmdb.org/t/p/w500/logo.png"
         credits={<p><span>导演</span>影片导演</p>}
       />,

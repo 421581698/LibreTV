@@ -1247,3 +1247,12 @@ body:has(.ipad-edition[data-ipad-home="true"]) {
 
 /* Keep the artwork visible to the lower edge; confine the transition to the edge. */
 .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero::before { height:clamp(24px,5vh,56px); }
+
+/* Final verification: keep the existing information action legible over glass. */
+.ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-more > svg { position: relative; z-index: 2; color: #fff !important; opacity: 1 !important; flex-shrink: 0; }
+.ipad-edition[data-ipad-home="true"][data-environment="light"] .ipad-edition__rail-section .ipad-edition__eyebrow { color: #505864; }
+@media (max-width: 480px) {
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-copy { width: 100%; padding-inline: 20px; }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-actions { flex-wrap: wrap; }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-more { flex: 0 0 54px; }
+}
