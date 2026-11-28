@@ -1,8 +1,8 @@
 'use client';
 
-import { assessIpadMovieIdentity, explainIpadIdentity } from '@/lib/ipad-edition/movie-identity';
-import { readIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
-import { useAutomaticIpadPlaybackRecovery } from '@/lib/ipad-edition/useAutomaticPlaybackRecovery';
+import { assessIpadMovieIdentity, explainIpadIdentity } from '@/core/identity/assess-media';
+import { readIpadIdentityParams } from '@/core/playback/route-identity';
+import { useAutomaticIpadPlaybackRecovery } from '@/core/playback/recovery';
 import { historyIdFor } from '@/lib/history-id';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import dynamic from 'next/dynamic';

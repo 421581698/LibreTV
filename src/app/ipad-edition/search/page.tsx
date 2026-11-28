@@ -10,7 +10,7 @@ import { resolveSource, useAppStore } from '@/lib/store';
 import { validateSourceUrl } from '@/lib/utils';
 import type { SearchResultItem } from '@/lib/types';
 import { fromCmsSearchResult } from '@/lib/poster';
-import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
+import { appendIpadIdentityParams } from '@/core/playback/route-identity';
 
 function IpadSearchContent() {
   const { preferences } = useFridayGlass();

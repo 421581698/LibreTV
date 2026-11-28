@@ -13,7 +13,7 @@ import { LoadingState, ErrorState } from '@/components/states';
 import { addFavorite, addSearchHistory, db, removeFavorite } from '@/lib/db';
 import { favoriteIdFor } from '@/lib/favorite-id';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
-import { readIpadIdentityParams, appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
+import { readIpadIdentityParams, appendIpadIdentityParams } from '@/core/playback/route-identity';
 import { formatRemarks } from '@/lib/remarks';
 import { isMovieType } from '@/lib/cms-parser';
 import type { SourceConfig, VideoDetail } from '@/lib/types';
