@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendIpadIdentityParams, readIpadIdentityParams } from './playback-identity-route';
+import { appendIpadIdentityParams, readIpadIdentityParams } from './route-identity';
 describe('single iPad playback route identity contract', () => {
   it('keeps original and multiple catalogue translations across entrypoints', () => {
     const p = new URLSearchParams('index=3&position=75');

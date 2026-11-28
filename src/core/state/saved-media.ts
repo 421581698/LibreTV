@@ -1,0 +1,38 @@
+import type { HistoryEntry } from '@/lib/db';
+import { appendIpadIdentityParams } from '@/core/playback/route-identity';
+import { historyIdFor } from '@/lib/history-id';
+import { favoriteIdFor } from '@/lib/favorite-id';
+
+export interface CoreSavedMedia {
+  mediaId?: string;
+  sourceKey: string;
+  vodId: string;
+  title: string;
+  year?: string;
+  typeName?: string;
+}
+/** State Core keeps existing Dexie keys stable; never manufacture a catalogue ID from a CMS title. */
+export function savedMediaIdentity(item: CoreSavedMedia) {
+  return { mediaId: item.mediaId || undefined,
+    resourceId: historyIdFor(item.sourceKey, item.vodId),
+    favoriteId: favoriteIdFor(item.sourceKey, item.vodId) };
+}
+export function buildCoreContinueWatchingUrl(item: Pick<HistoryEntry,
+  'sourceKey' | 'sourceUrl' | 'vodId' | 'title' | 'episodeIndex' | 'playbackPosition' | 'year' | 'typeName'
+> & { mediaId?: string }): string {
+  const params = new URLSearchParams({
+    source: item.sourceKey, id: item.vodId,
+    title: item.title, index: String(Math.max(0, item.episodeIndex)),
+  });
+  if (item.sourceUrl) params.set('sourceUrl', item.sourceUrl);
+  const year = item.year?.match(/(?:19|20)\d{2}/)?.[0];
+  let type: 'movie' | 'tv' | undefined;
+  if (item.typeName && /电视剧|電視劇|连续剧|連續劇|影集|剧集|劇集|短剧|短劇|tv|series/i.test(item.typeName)) type = 'tv';
+  else if (item.typeName && /电影|電影|movie|film/i.test(item.typeName)) type = 'movie';
+  appendIpadIdentityParams(params, { titles: [item.title], year, type });
+  if (item.mediaId && /^(?:tmdb:(?:movie|tv):\d{1,12}|bangumi:\d{1,12})$/.test(item.mediaId)) params.set('mediaId', item.mediaId);
+  if (Number.isFinite(item.playbackPosition) && item.playbackPosition > 5) {
+    params.set('position', String(Math.floor(item.playbackPosition)));
+  }
+  return '/ipad-edition/watch?' + params.toString();
+}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getRejectedIpadResourceKeys, recordIpadResourceVerdict } from './resource-registry';
+import { getRejectedIpadResourceKeys, recordIpadResourceVerdict } from './verdict-registry';
 afterEach(() => vi.unstubAllGlobals());
 describe('iPad verdicts are isolated per catalogue work', () => {
   it('does not poison a different movie with the same CMS resource ID', () => {

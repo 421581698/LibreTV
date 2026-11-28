@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../client-api';
-import { findVerifiedIpadResource } from './playback-coordinator';
+import { api } from '@/lib/client-api';
+import { findVerifiedIpadResource } from './coordinator';
 
 const sources = [
   { key: 'bad', name: 'Bad', url: 'https://bad.example/api.php' },

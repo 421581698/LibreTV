@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessIpadMovieIdentity, ipadIdentityKey, matchesIpadMovieIdentity } from './movie-identity';
+import { assessIpadMovieIdentity, ipadIdentityKey, matchesIpadMovieIdentity } from './assess-media';
 
 describe('catalogue-driven iPad identity for all media types', () => {
   const dune = { titles: ['沙丘', 'Dune'], year: '2021', type: 'movie' as const };

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildContinueWatchingUrl } from './continue-watching-url';
+import { buildCoreContinueWatchingUrl } from '@/core/state/saved-media';
 
 describe('buildContinueWatchingUrl', () => {
+  it('classic entrypoint delegates to State Core without URL drift', () => {
+    const item={sourceKey:'s',vodId:'1',title:'Title',episodeIndex:1,playbackPosition:42};
+    expect(buildContinueWatchingUrl(item)).toBe(buildCoreContinueWatchingUrl(item));
+  });
   it('opens the iPad player directly at the last episode and saved position', () => {
     const url = new URL(buildContinueWatchingUrl({
       sourceKey: 'demo-source',

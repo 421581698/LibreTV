@@ -2,7 +2,8 @@ import { api } from '@/lib/client-api';
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { validateSourceUrl } from '@/lib/utils';
 import type { SearchResultItem, SourceConfig } from '@/lib/types';
-import { assessIpadMovieIdentity, ipadIdentityKey, type IpadMovieIdentity } from '@/core/identity/assess-media';
+import { ipadIdentityKey, type IpadMovieIdentity } from '@/core/identity/assess-media';
+import { decideEvidence } from '@/core/evidence/decision';
 import { getRejectedIpadResourceKeys, recordIpadResourceVerdict } from '@/core/resource/verdict-registry';
 
 export interface VerifiedIpadResource {
@@ -87,17 +88,17 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
     try {
       const detail = await api.detail(entry.item.vodId, { ...entry.source, url: sourceUrl }, signal);
       if (signal.aborted) return undefined;
-      const verdict = assessIpadMovieIdentity(expected, {
+      const assessment = decideEvidence([{ kind: 'catalogue', expected, candidate: {
         title: detail.videoInfo?.title || '',
         originalTitle: detail.videoInfo?.originalTitle,
         years: [detail.videoInfo?.year, entry.item.year],
         typeNames: [detail.videoInfo?.typeName, entry.item.typeName],
-      });
+      } }]);
       const playable = (detail.episodes?.length ?? 0) >= (options.requiredEpisodeCount ?? 1);
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
-        verdict: playable ? verdict.status : 'unavailable',
-        reasons: playable ? verdict.reasons : ['no-episodes'] });
-      if (verdict.status === 'verified' && playable) {
+        verdict: playable ? assessment.identity : 'unavailable',
+        reasons: playable ? assessment.reasons : ['no-episodes'] });
+      if (assessment.playableByIdentityPolicy && playable) {
         return { ...entry, episodeCount: detail.episodes.length };
       }
     } catch (error) {
