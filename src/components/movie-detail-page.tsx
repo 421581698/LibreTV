@@ -211,7 +211,10 @@ export function MovieDetailPage({ watchPath = '/watch' }: { watchPath?: '/watch'
       || '';
   };
   const isMovie = isMovieType(info?.typeName, episodes.length);
-  const displayTitle = info?.title || title;
+  // On iPad keep the selected catalogue/poster title; CMS detail fields
+  // describe the resource and must not rename the selected work.
+  const displayTitle = watchPath === '/ipad-edition/watch' && title !== '未知影片'
+    ? title : info?.title || title;
   const image = posterArtwork;
   const metadata = [
     info?.year,

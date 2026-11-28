@@ -12,6 +12,10 @@ describe('Universal Media Core identity and localization', () => {
     expect(resolveMedia(media).title).toBe('钢铁侠');
     expect(resolveMedia(media).titles).toContain('Iron Man');
   });
+  it('preserves a same-ID poster title when detail metadata lacks regional translations',()=>{
+    const media=fromTmdbMedia({title:'鋼鐵人',original_title:'Iron Man'},'movie','1726');
+    expect(resolveMedia(media,'钢铁侠').title).toBe('钢铁侠');
+  });
   it('does not invent an unverified mainland translation',()=>{
     const media=fromTmdbMedia({title:'鋼鐵人',original_title:'Iron Man'},'movie','1726');
     expect(resolveMedia(media).title).toBe('Iron Man');
