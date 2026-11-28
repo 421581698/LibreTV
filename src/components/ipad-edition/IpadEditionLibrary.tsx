@@ -7,6 +7,7 @@ import { db, removeFavorite } from '@/lib/db';
 import { PosterRenderer } from '@/components/ipad-edition/PosterRenderer';
 import { useAppStore } from '@/lib/store';
 import { fromCmsArtwork } from '@/lib/poster';
+import { buildCoreFavoriteDetailUrl } from '@/core/state/saved-media';
 
 export function IpadEditionLibrary() {
   const [error, setError] = useState('');
@@ -20,15 +21,9 @@ export function IpadEditionLibrary() {
       {!favorites ? <div className="ipad-edition__rail-message">正在读取本地收藏…</div> : favorites.length === 0 ? <div className="ipad-edition__rail-message">这里还空空的。打开影片详情，收藏喜欢的作品，它们就会出现在这里。</div> : (
         <div className="ipad-edition__collection-grid">
           {favorites.map((item) => {
-            const params = new URLSearchParams({ source: item.sourceKey, id: item.vodId, title: item.title, sourceName: item.sourceName });
-            if (item.sourceKey === 'tmdb:movie' || item.sourceKey === 'tmdb:tv') {
-              params.delete('source'); params.delete('id');
-              params.set('tmdbId', item.vodId); params.set('tmdbType', item.sourceKey === 'tmdb:tv' ? 'tv' : 'movie');
-            }
-            if (item.pic) params.set('pic', item.pic);
-            if (item.sourceUrl) params.set('sourceUrl', item.sourceUrl);
+            const detailUrl = buildCoreFavoriteDetailUrl(item);
             return <article className="ipad-edition__library-card" key={item.id}>
-              <Link className="ipad-edition__poster-card" href={'/ipad-edition/detail?' + params.toString()}>
+              <Link className="ipad-edition__poster-card" href={detailUrl}>
                 <PosterRenderer variant="poster" frameClassName="ipad-edition__poster-art" asset={fromCmsArtwork({ sourceKey: item.sourceKey, vodId: item.vodId, title: item.title, imageUrl: item.pic })} url={item.pic} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title} />
                 <strong>{item.title}</strong><small>{[item.year, item.typeName, item.sourceName].filter(Boolean).join(' · ')}</small>
               </Link>

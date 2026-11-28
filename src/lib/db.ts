@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { favoriteIdFor } from './favorite-id';
 import { historyIdFor, progressIdFor } from './history-id';
+import { verifiedCatalogueId } from '@/core/state/catalogue-id';
 import type { SourceConfig } from './types';
 // 仅类型引入：store.ts 运行时会引用本模块，反向只取类型不会形成运行时循环
 import type { LiveProbeEntry } from './store';
@@ -22,6 +23,8 @@ export interface HistoryEntry {
   sourceUrl?: string;
   vodId: string;
   title: string;
+  /** Optional same-work catalogue hint; legacy records stay valid without it. */
+  mediaId?: string;
   pic?: string;
   /** 最近一次详情接口提供的真实影片元数据，用于本地个性化推荐 */
   typeName?: string;
@@ -152,6 +155,7 @@ export async function upsertHistory(entry: Omit<HistoryEntry, 'id'>): Promise<vo
       ...existing,
       ...entry,
       id,
+      mediaId: verifiedCatalogueId(entry.mediaId) || existing?.mediaId,
       typeName: entry.typeName || existing?.typeName,
       year: entry.year || existing?.year,
       area: entry.area || existing?.area,
@@ -348,6 +352,7 @@ export async function importConfig(content: string): Promise<void> {
         id: historyIdFor(sourceKey, vodId),
         sourceKey, vodId,
         title: optional(item, 'title') || '未知视频',
+        mediaId: verifiedCatalogueId(optional(item, 'mediaId')),
         episodeIndex: Math.floor(finiteNonNegative(item.episodeIndex, 0)),
         totalEpisodes: Math.floor(finiteNonNegative(item.totalEpisodes,
           Array.isArray(item.episodes) ? item.episodes.length : 0)),

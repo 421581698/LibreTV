@@ -4,6 +4,7 @@ import { assessIpadMovieIdentity, explainIpadIdentity } from '@/core/identity/as
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { useAutomaticIpadPlaybackRecovery } from '@/core/playback/recovery';
 import { historyIdFor } from '@/lib/history-id';
+import { verifiedCatalogueId } from '@/core/state/catalogue-id';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import dynamic from 'next/dynamic';
 import { NativeCinemaFallback } from '@/components/native-cinema-fallback';
@@ -94,6 +95,7 @@ function WatchContent() {
   const vodId = searchParams.get('id') || '';
   const directUrl = searchParams.get('url') || '';
   const titleParam = searchParams.get('title') || '';
+  const catalogueIdHint = searchParams.get('mediaId');
   const indexParam = parseInt(searchParams.get('index') || '0', 10) || 0;
   const [runtimeRecovery, setRuntimeRecovery] = useState({ episodeKey: '', attempt: 0, position: 0 });
   const recoveryEpisodeKey = sourceKey + ':' + vodId + ':' + indexParam;
@@ -899,6 +901,9 @@ function WatchContent() {
         sourceUrl: source?.url,
         vodId: vodId || currentUrl,
         title: videoTitle,
+        // Only a hint from a catalogue-linked route; CMS matching is not content verification.
+        mediaId: isIpadEditionPlayback && identityAssessment?.status === 'verified'
+          ? verifiedCatalogueId(catalogueIdHint) : undefined,
         pic: detailQuery.data?.videoInfo?.cover,
         typeName: detailQuery.data?.videoInfo?.typeName,
         year: detailQuery.data?.videoInfo?.year,
@@ -912,7 +917,7 @@ function WatchContent() {
     }, 2000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verified, sourceKey, vodId, currentIndex, videoTitle, currentUrl, detailQuery.data?.videoInfo?.cover, detailQuery.data?.videoInfo?.typeName, detailQuery.data?.videoInfo?.year, detailQuery.data?.videoInfo?.area]);
+  }, [verified, sourceKey, vodId, currentIndex, videoTitle, currentUrl, detailQuery.data?.videoInfo?.cover, detailQuery.data?.videoInfo?.typeName, detailQuery.data?.videoInfo?.year, detailQuery.data?.videoInfo?.area, catalogueIdHint, isIpadEditionPlayback, identityAssessment?.status]);
   // 播放中与暂停时的进度落盘逻辑一致，共用同一回调
   const handleProgress = useCallback(
     (position: number, duration: number, eventEpisodeKey?: string) => {
