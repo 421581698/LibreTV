@@ -12,15 +12,14 @@ import { selectCinemaTitleLogo } from '@/lib/ipad-edition/cinema-artwork-policy'
 import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
 import { resolveSource, useAppStore, isInDisabledSubscription, isSourceDisabled } from '@/lib/store';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
-import { fromTmdbMedia } from '@/core/adapters/tmdb';
+import { fromTmdbMedia, type TmdbCatalogue } from '@/core/adapters/tmdb';
 import { resolveMedia } from '@/core/media/resolve-media';
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
-import type { CatalogueTitleMetadata } from '@/lib/ipad-edition/catalogue-aliases';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig } from '@/lib/types';
 
 type TmdbPerson = { id: number; name: string; character?: string; profile_path?: string | null; job?: string };
-type TmdbTitle = CatalogueTitleMetadata & {
+type TmdbTitle = TmdbCatalogue & {
   id: number; title?: string; name?: string; original_title?: string; original_name?: string;
   overview?: string; poster_path?: string | null; backdrop_path?: string | null; vote_average?: number;
   images?: { logos?: { file_path?: string | null; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number }[]; backdrops?: { file_path?: string | null; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number }[] };
