@@ -15,6 +15,7 @@ on:
       - ".github/workflows/ipad-edition-verify.yml"
       - ".github/workflows/ipad-edition-redis-integration.yml"
       - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
+      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
       - 'src/lib/dolby/**'
       - 'src/lib/dolby-vision/**'
       - 'scripts/dolby-vision/**'
@@ -35,6 +36,7 @@ on:
       - ".github/workflows/ipad-edition-verify.yml"
       - ".github/workflows/ipad-edition-redis-integration.yml"
       - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
+      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
       - 'src/lib/dolby/**'
       - 'src/lib/dolby-vision/**'
       - 'scripts/dolby-vision/**'

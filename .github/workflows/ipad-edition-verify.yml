@@ -15,6 +15,7 @@ on:
       - ".github/workflows/ipad-edition-verify.yml"
       - ".github/workflows/ipad-edition-redis-integration.yml"
       - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
+      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
       - "src/app/ipad-edition/**"
       - "src/components/ipad-edition/**"
       - "src/components/ipad-edition/poster-detail-playback.test.ts"
@@ -78,6 +79,7 @@ on:
       - ".github/workflows/ipad-edition-verify.yml"
       - ".github/workflows/ipad-edition-redis-integration.yml"
       - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
+      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
       - ".github/workflows/hls-browser-playback-smoke.yml"
       - ".github/workflows/deploy-ipad-edition-preview.yml"
   pull_request:
@@ -94,6 +96,7 @@ on:
       - ".github/workflows/ipad-edition-verify.yml"
       - ".github/workflows/ipad-edition-redis-integration.yml"
       - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
+      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
       - "src/app/ipad-edition/**"
       - "src/components/ipad-edition/**"
       - "src/lib/ipad-edition/**"
@@ -126,6 +129,7 @@ on:
       - ".github/workflows/ipad-edition-verify.yml"
       - ".github/workflows/ipad-edition-redis-integration.yml"
       - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
+      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
       - ".github/workflows/deploy-ipad-edition-preview.yml"
   workflow_dispatch:
 
