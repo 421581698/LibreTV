@@ -44,7 +44,7 @@ describe('TMDB detail artwork resolution', () => {
     expect(body.poster_path).toBe('/large-original.jpg');
     expect(body.backdrop_path).toBe('/large-backdrop.jpg');
     expect(mockedFetch).toHaveBeenCalledWith('/movie/42', expect.objectContaining({
-      append_to_response: 'images,credits,videos,release_dates,content_ratings',
+      append_to_response: 'images,credits,videos,release_dates,content_ratings,translations,alternative_titles',
       include_image_language: 'zh,null,en',
     }));
   });
