@@ -1,6 +1,6 @@
 import type { MediaRecord } from '../contracts/media';
 import { resolveMedia } from '../media/resolve-media';
-import { findVerifiedIpadResource, type IpadResourceSearch } from '@/lib/ipad-edition/playback-coordinator';
+import { findVerifiedIpadResource, type IpadResourceSearch } from '@/core/resource/coordinator';
 import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 
 /** Unified identity-bound entrypoint; never confuse a catalogue ID with a CMS ID. */

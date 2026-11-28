@@ -59,7 +59,7 @@ describe('iPad Edition poster navigation and explicit playback', () => {
     const tmdbStart = tmdbDetail.indexOf('const startPlayback = async () => {');
     expect(tmdbDetail.slice(0, tmdbStart)).not.toContain('api.search(');
     expect(tmdbDetail.slice(tmdbStart)).toContain('findMediaResource(');
-    expect(read('src/lib/ipad-edition/playback-coordinator.ts')).toContain('api.search(term, usableSources, yellowFilter, { signal })');
+    expect(read('src/core/resource/coordinator.ts')).toContain('api.search(term, usableSources, yellowFilter, { signal })');
     expect(read('src/core/playback/verified-media.ts')).toContain('findVerifiedIpadResource({');
     expect(tmdbDetail).toContain('▶ 开始播放');
     expect(bangumiDetail).toContain('▶ 开始播放');
