@@ -815,8 +815,9 @@ describe('poster → metadata detail → explicit playback flow', () => {
     const metadataSection = tmdbDetail.slice(0, startIndex);
     const playbackSection = tmdbDetail.slice(startIndex);
     expect(metadataSection).not.toContain('api.search(');
-    expect(playbackSection).toContain('findVerifiedIpadResource({');
+    expect(playbackSection).toContain('findMediaResource(');
     expect(source('src/lib/ipad-edition/playback-coordinator.ts')).toContain('api.search(term, usableSources, yellowFilter, { signal })');
+    expect(source('src/core/playback/verified-media.ts')).toContain('findVerifiedIpadResource({');
     expect(tmdbDetail).toContain('onClick={() => void startPlayback()}');
     expect(tmdbDetail).toContain('▶ 开始播放');
     expect(playbackSection).toContain(".replace('/watch?', '/ipad-edition/watch?')");
