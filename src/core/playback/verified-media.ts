@@ -1,7 +1,7 @@
 import type { MediaRecord } from '../contracts/media';
 import { resolveMedia } from '../media/resolve-media';
 import { findVerifiedIpadResource, type IpadResourceSearch } from '@/core/resource/coordinator';
-import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
+import { appendIpadIdentityParams } from '@/core/playback/route-identity';
 
 /** Unified identity-bound entrypoint; never confuse a catalogue ID with a CMS ID. */
 export function findMediaResource(media: MediaRecord, options: Omit<IpadResourceSearch,'expected'>) {
