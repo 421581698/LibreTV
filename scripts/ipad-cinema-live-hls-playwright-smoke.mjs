@@ -19,11 +19,38 @@ const licensedOpenFilm = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
 const browser = await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
 const page = await browser.newPage({viewport:{width:1194,height:834},deviceScaleFactor:2,isMobile:true,hasTouch:true});
 const fetched = new Set();
-page.on('request', request => {
-  if (sources.some(url=>request.url().startsWith(new URL(url).origin))) fetched.add(new URL(request.url()).origin);
-});
+const network = [];
 const failures = [];
-page.on('pageerror', error => failures.push(error.message));
+const safeOrigin = raw => {
+  try { return new URL(raw).origin; } catch { return 'invalid-url'; }
+};
+const sanitize = value => String(value || '')
+  .replace(/https?:\/\/[^\s"'<>]+/g, match => safeOrigin(match) + '/[redacted]')
+  .slice(0, 300);
+const observeRequest = request => {
+  const origin = safeOrigin(request.url());
+  const isMedia = [new URL(sources[0]).origin, new URL(sources[1]).origin,
+    new URL(licensedOpenFilm).origin].includes(origin);
+  const isProxy = request.url().startsWith(base + '/api/proxy');
+  return isMedia || isProxy;
+};
+page.on('request', request => {
+  if (observeRequest(request)) fetched.add(safeOrigin(request.url()));
+});
+page.on('requestfailed', request => {
+  if (observeRequest(request)) network.push({
+    type: 'requestfailed', origin: safeOrigin(request.url()),
+    resourceType: request.resourceType(), reason: sanitize(request.failure()?.errorText),
+  });
+});
+page.on('response', response => {
+  const request = response.request();
+  if (observeRequest(request) && response.status() >= 400) network.push({
+    type: 'http-error', origin: safeOrigin(request.url()),
+    resourceType: request.resourceType(), status: response.status(),
+  });
+});
+page.on('pageerror', error => failures.push(sanitize(error.message)));
 page.setDefaultTimeout(90000);
 try {
   await page.route('**/api/status', route=>route.fulfill({
@@ -56,12 +83,22 @@ try {
   const video = page.locator('.netflix-player-frame video');
   await video.waitFor({state:'attached',timeout:45000});
   async function verifyPlaying(label){
-    await page.waitForFunction(async ()=>{
+    // Trigger muted user-gesture-free playback before waiting for readiness.
+    // Waiting for readyState first can deadlock players that defer media loading
+    // until play() is requested. It is still mandatory to decode real frames.
+    await video.evaluate(node => {
+      node.muted = true;
+      node.preload = 'auto';
+      if (node.paused) void node.play().catch(() => {});
+    });
+    await page.waitForFunction(()=>{
       const node=document.querySelector('.netflix-player-frame video');
-      if (!node || node.readyState < 2 || node.videoWidth <= 0 || node.videoHeight <= 0) return false;
+      if (!node) return false;
       node.muted=true;
-      if(node.paused) await node.play().catch(()=>{});
-      return !node.paused && Number.isFinite(node.currentTime);
+      if (node.paused && node.readyState >= 2) void node.play().catch(()=>{});
+      return !node.paused && node.readyState >= 2 &&
+        node.videoWidth > 0 && node.videoHeight > 0 &&
+        Number.isFinite(node.currentTime);
     },undefined,{timeout:90000,polling:250});
     const baseline=await video.evaluate(node=>node.currentTime);
     await page.waitForFunction((start)=>{
@@ -103,7 +140,42 @@ try {
   await fs.writeFile('artifacts/ipad-visual-audit/real-media/report.json',JSON.stringify(result,null,2));
   console.log(JSON.stringify(result));
 } catch (error) {
-  console.error('FAIL Preview real HLS smoke:',error instanceof Error ? error.stack : String(error));
+  const diagnostic = await page.evaluate(() => {
+    const video = document.querySelector('.netflix-player-frame video');
+    const currentSrc = video?.currentSrc || video?.src || '';
+    let srcOrigin = '';
+    try { srcOrigin = currentSrc ? new URL(currentSrc).origin : ''; } catch { srcOrigin = 'invalid-url'; }
+    const locationParams = new URLSearchParams(location.search);
+    return {
+      route: location.pathname,
+      source: locationParams.get('source'),
+      index: locationParams.get('index'),
+      video: video ? {
+        readyState: video.readyState, networkState: video.networkState,
+        width: video.videoWidth, height: video.videoHeight,
+        currentTime: Number.isFinite(video.currentTime) ? video.currentTime : null,
+        paused: video.paused, ended: video.ended, seeking: video.seeking,
+        errorCode: video.error?.code ?? null, srcOrigin,
+      } : null,
+      videoElementCount: document.querySelectorAll('.netflix-player-frame video').length,
+    };
+  }).catch(() => ({ diagnosticUnavailable: true }));
+  await fs.mkdir('artifacts/ipad-visual-audit/real-media', {recursive:true});
+  await page.screenshot({
+    path: 'artifacts/ipad-visual-audit/real-media/failure.png',
+    animations: 'disabled',
+  }).catch(() => {});
+  const report = {
+    result: 'FAIL', mode: 'Preview Chromium real public HLS playback',
+    failure: sanitize(error instanceof Error ? error.message : error),
+    diagnostic, network: network.slice(-60),
+    browserErrors: failures.slice(-20), requestedOrigins: [...fetched],
+    cmsFilmIdentityVerified: false, licensedOpenFilmPlayback: false,
+    commercialCmsFilmPlayback: false, physicalIpadSafari: false,
+  };
+  await fs.writeFile('artifacts/ipad-visual-audit/real-media/report.json',
+    JSON.stringify(report,null,2));
+  console.error('FAIL Preview real HLS smoke:', JSON.stringify(report));
   process.exitCode=1;
 } finally {
   await browser.close();
