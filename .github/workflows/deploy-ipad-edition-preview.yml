@@ -195,7 +195,7 @@ jobs:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "120000"
           PLAYWRIGHT_DOWNLOAD_NO_PROGRESS: "1"
         run: |
-          "$RUNNER_TEMP/ipad-audit/node_modules/.bin/playwright" install chromium
+          "$RUNNER_TEMP/ipad-audit/node_modules/.bin/playwright" install chromium chrome
       - name: Playwright CMS source-switch and Cinema UI regression
         if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
         timeout-minutes: 8

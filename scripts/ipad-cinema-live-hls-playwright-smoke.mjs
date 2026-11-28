@@ -16,7 +16,7 @@ const sources = [
 const title = 'Cinema 公开 HLS 播放验收';
 // Big Buck Bunny (c) 2008 Blender Foundation, CC BY 3.0, https://peach.blender.org/about/
 const licensedOpenFilm = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
-const browser = await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+const browser = await chromium.launch({channel:'chrome',headless:true,args:['--autoplay-policy=no-user-gesture-required']});
 const page = await browser.newPage({viewport:{width:1194,height:834},deviceScaleFactor:2,isMobile:true,hasTouch:true});
 const fetched = new Set();
 const network = [];
@@ -53,6 +53,13 @@ page.on('response', response => {
 page.on('pageerror', error => failures.push(sanitize(error.message)));
 page.setDefaultTimeout(90000);
 try {
+  const codecSupport = await page.evaluate(() => ({
+    mse: typeof MediaSource !== 'undefined',
+    h264: typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('video/mp4; codecs="avc1.64001e"'),
+    aac: typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"'),
+  }));
+  console.log('Preview Chrome MSE codec support:', JSON.stringify(codecSupport));
+  if (!codecSupport.h264 || !codecSupport.aac) throw new Error('Preview Chrome lacks required H.264/AAC MSE support');
   await page.route('**/api/status', route=>route.fulfill({
     status:200,contentType:'application/json',
     body:JSON.stringify({passwordRequired:false,verified:true,version:'real-hls-preview-test',
