@@ -41,3 +41,7 @@ describe('catalogue-driven iPad identity for all media types', () => {
     expect(assessIpadMovieIdentity(far,{title:'蜘蛛侠：英雄远征',originalTitle:'Spider-Man: Brand New Day',years:['2019']}).status).toBe('uncertain');
   });
 });
+
+ it('prefers detail category over stale search category', () => {
+  expect(matchesIpadMovieIdentity({titles:['Example'],type:'movie'}, {title:'Example',typeNames:['电影','电视剧']})).toBe(true);
+ });

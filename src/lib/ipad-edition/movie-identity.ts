@@ -22,7 +22,8 @@ const yearOf = (value?: string): string | undefined => value?.match(/(?:19|20)\d
 
 function incompatibleType(expected: IpadMovieIdentity['type'], typeNames: readonly (string | undefined)[]): boolean {
   if (!expected) return false;
-  const known = typeNames.filter((value): value is string => Boolean(value?.trim()));
+  // Detail category takes precedence over a stale search-list category.
+  const known = typeNames.filter((value): value is string => Boolean(value?.trim())).slice(0, 1);
   if (expected === 'movie') return known.some((name) =>
     /电视剧|電視劇|连续剧|連續劇|国产剧|美剧|韩剧|日剧|劇集|剧集|影集|短剧|短劇|\b(?:tv\s*(?:series|show|drama)|series|short drama)\b/i.test(name));
   return known.some((name) => /^(?:电影|電影|movie|film)$/i.test(name.trim()));
@@ -75,4 +76,15 @@ export function assessIpadMovieIdentity(
 
 export function matchesIpadMovieIdentity(expected: IpadMovieIdentity, actual: IpadCandidateIdentity): boolean {
   return assessIpadMovieIdentity(expected, actual).status === 'verified';
+}
+
+/** Explain the actual evidence rather than presenting uncertainty as a wrong title. */
+export function explainIpadIdentity(assessment: IpadIdentityAssessment): string {
+  const labels: Record<IpadIdentityReason, string> = {
+    'missing-title': '资源缺少片名', 'different-title': '片名或目录别名不同',
+    'different-original-title': '原始片名未能与目录别名对应',
+    'different-year': '发行年份存在冲突', 'conflicting-year-metadata': '搜索与详情年份不同',
+    'different-media-type': '影视类型不同', 'missing-corroboration': '缺少独立核验依据',
+  };
+  return assessment.reasons.map(reason => labels[reason]).join('；');
 }

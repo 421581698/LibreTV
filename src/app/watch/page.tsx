@@ -1,6 +1,6 @@
 'use client';
 
-import { matchesIpadMovieIdentity } from '@/lib/ipad-edition/movie-identity';
+import { assessIpadMovieIdentity, explainIpadIdentity } from '@/lib/ipad-edition/movie-identity';
 import { readIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 import { useAutomaticIpadPlaybackRecovery } from '@/lib/ipad-edition/useAutomaticPlaybackRecovery';
 import { historyIdFor } from '@/lib/history-id';
@@ -203,15 +203,16 @@ function WatchContent() {
   const detailTitle = detailQuery.data?.videoInfo?.title?.trim() || '';
   const expectedMediaType = searchParams.get('identityType');
   const expectedIpadIdentity = readIpadIdentityParams(new URLSearchParams(searchParams.toString()), titleParam);
-  const identityMismatch = isIpadEditionPlayback && Boolean(vodId && titleParam.trim() && detailQuery.data &&
-    !matchesIpadMovieIdentity({
+  const identityAssessment = isIpadEditionPlayback && vodId && titleParam.trim() && detailQuery.data ?
+    assessIpadMovieIdentity({
       ...expectedIpadIdentity,
     }, {
       title: detailTitle,
       originalTitle: detailQuery.data.videoInfo?.originalTitle,
       years: [detailQuery.data.videoInfo?.year, searchParams.get('identitySearchYear') || undefined],
       typeNames: [detailQuery.data.videoInfo?.typeName],
-    }));
+    }) : null;
+  const identityMismatch = Boolean(identityAssessment && identityAssessment.status !== 'verified');
   // No new intermediate UI: on mismatch, silently verify other enabled providers
   // before showing the existing fail-closed playback error.
   const requiresAutomaticRecovery = isIpadEditionPlayback && Boolean(vodId && titleParam.trim() && (
@@ -1101,8 +1102,8 @@ function WatchContent() {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <div className="text-center max-w-md">
-          <h1 className="text-content font-medium mb-2">影片资源不匹配</h1>
-          <p className="text-sm text-muted mb-4">请求影片：{titleParam}；资源返回：{detailTitle || '未知'}。已停止播放，请重新选择正确资源。</p>
+          <h1 className="text-content font-medium mb-2">{identityAssessment?.status === 'uncertain' ? '影片资源暂未确认' : '影片资源不匹配'}</h1>
+          <p className="text-sm text-muted mb-4">请求影片：{titleParam}；资源返回：{detailTitle || '未知'}。{identityAssessment ? explainIpadIdentity(identityAssessment) : ''}。自动核验未找到可确认的资源，暂未播放。</p>
           <Link href="/ipad-edition" className="btn-primary">返回首页</Link>
         </div>
       </div>
