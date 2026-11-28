@@ -67,9 +67,10 @@ describe('iPad Edition poster navigation and explicit playback', () => {
   });
 
   it('continue-watching cards jump directly to the player and preserve resume context', () => {
-    expect(continueWatching).toContain('buildContinueWatchingUrl(item)');
+    expect(continueWatching).toContain('buildCoreContinueWatchingUrl(item)');
+    expect(continueWatching).toContain("from '@/core/state/saved-media'");
     expect(continueWatching).toContain('className="ipad-edition__continue-card"');
-    const resumeUrl = read('src/lib/continue-watching-url.ts');
+    const resumeUrl = read('src/core/state/saved-media.ts');
     expect(resumeUrl).toContain("return '/ipad-edition/watch?' + params.toString()");
     expect(resumeUrl).toContain("params.set('position'");
     expect(resumeUrl).toContain("index: String(Math.max(0, item.episodeIndex))");
