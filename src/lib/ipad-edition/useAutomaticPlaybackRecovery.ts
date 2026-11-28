@@ -28,8 +28,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
   const { enabled, expected, sourceKey, vodId, index, query, router, requestKey = 'initial', resumePosition } = options;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const key = sourceKey + '|' + vodId + '|' + query + '|' + requestKey;
-  const targetTitle = expected.titles[0] || '';
-  const originalTitle = expected.titles[1] || '';
+  const allTitles = JSON.stringify(expected.titles);
   const expectedYear = expected.year;
   const expectedType = expected.type;
 
@@ -51,7 +50,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       const current = ipadResourceKey(sourceKey, vodId);
       const excluded = new Set([...tried, current]);
       const result = await findVerifiedIpadResource({
-        expected: { titles: [targetTitle, originalTitle], year: expectedYear, type: expectedType },
+        expected: { titles: JSON.parse(allTitles) as string[], year: expectedYear, type: expectedType },
         sources, yellowFilter: state.yellowFilter, signal: controller.signal,
         excluded, maxDetails: 12, requiredEpisodeCount: Math.max(1, index + 1),
       });
@@ -87,7 +86,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
     // The query string is the identity of a recovery attempt; a new playback
     // request is allowed its own attempt without background polling.
   }, [enabled, key, sourceKey, vodId, index, query, router, failedKey, resumePosition,
-    targetTitle, originalTitle, expectedYear, expectedType]);
+    allTitles, expectedYear, expectedType]);
 
   return enabled && failedKey !== key;
 }

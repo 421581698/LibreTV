@@ -1,4 +1,4 @@
-/** Catalogue identity is independent of provider playback identity. */
+/** Catalogue and provider IDs are separate, even when their numeric values coincide. */
 export type MediaKind = 'movie' | 'tv';
 export interface LocalizedTitle { locale: string; title: string }
 export interface MediaIdentity {
@@ -12,4 +12,8 @@ export interface MediaResource {
   mediaId: string;
   providerKey: string;
   providerItemId: string;
+}
+export interface MediaRecord extends MediaIdentity {
+  aliases: readonly string[];
+  releaseYear?: string;
 }

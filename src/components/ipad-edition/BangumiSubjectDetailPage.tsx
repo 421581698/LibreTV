@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
-import { findVerifiedIpadResource } from '@/lib/ipad-edition/playback-coordinator';
-import { catalogueTitleAliases } from '@/lib/ipad-edition/catalogue-aliases';
-import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
+import { fromBangumiMedia } from '@/core/adapters/bangumi';
+import { resolveMedia } from '@/core/media/resolve-media';
+import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { IpadCinemaDetailLayout } from '@/components/ipad-edition/IpadCinemaDetailLayout';
 import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
@@ -44,6 +44,9 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const customImageProxy = useAppStore((state) => state.customImageProxy);
   const qualityMap = useAppStore((state) => state.qualityMap);
   const [subject, setSubject] = useState<BangumiSubject | null>(null);
+  const coreType = /剧场版|电影|movie|film/i.test(subject?.platform || '') ? 'movie' : 'tv';
+  const coreMedia = useMemo(() => subject ? fromBangumiMedia(subject,id,coreType) : null, [subject,id,coreType]);
+  const coreDisplay = useMemo(() => coreMedia ? resolveMedia(coreMedia,titleFallback) : null, [coreMedia,titleFallback]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
@@ -134,15 +137,9 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
     setStatus('正在查找资源并评估历史播放流畅度…');
     try {
       // Bangumi names belong to the same subject ID; no guessed title aliases.
-      const title = subject?.name_cn || subject?.name || titleFallback;
-      const movieType = /剧场版|电影|movie|film/i.test(subject?.platform || '') ? 'movie' : 'tv';
-      const expected = {
-        titles: catalogueTitleAliases({ title, original_title: subject?.name }, titleFallback),
-        year: subject?.date?.slice(0, 4) || undefined,
-        type: movieType as 'movie' | 'tv',
-      };
-      const match = await findVerifiedIpadResource({
-        expected, sources, yellowFilter, signal: controller.signal,
+      if (!coreMedia) throw new Error('影视档案尚未加载完成');
+      const title = coreDisplay?.title || titleFallback;
+      const match = await findMediaResource(coreMedia, { sources, yellowFilter, signal: controller.signal,
         rank: (items) => rankMovieCandidatesByQuality(
           items, qualityMap, playbackHealth, Date.now(), playbackResourceHealth,
         ),
@@ -157,7 +154,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         title, sourceUrl: match.item.sourceUrl || match.source.url,
       }).replace('/watch?', '/ipad-edition/watch?');
       const params = new URLSearchParams(url.split('?')[1] || '');
-      appendIpadIdentityParams(params, expected, match.item.year);
+      appendMediaIdentityParams(params, coreMedia, match.item.year);
       router.push('/ipad-edition/watch?' + params.toString());
     } catch (error) {
       if (!controller.signal.aborted) setStatus(error instanceof Error ? error.message : '播放资源查询失败，请稍后重试。');
@@ -172,7 +169,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
     }
   };
 
-  const title = subject?.name_cn || subject?.name || titleFallback;
+  const title = coreDisplay?.title || titleFallback;
   const poster = tmdbArtwork?.poster || subject?.images?.large || subject?.images?.common || subject?.images?.medium || posterFallback;
   const year = subject?.date?.slice(0, 4) || '';
   const tags = (subject?.tags || []).slice(0, 16).map((tag) => tag.name).filter((tag): tag is string => Boolean(tag));

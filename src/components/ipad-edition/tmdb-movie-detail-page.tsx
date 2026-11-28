@@ -12,9 +12,10 @@ import { selectCinemaTitleLogo } from '@/lib/ipad-edition/cinema-artwork-policy'
 import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
 import { resolveSource, useAppStore, isInDisabledSubscription, isSourceDisabled } from '@/lib/store';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
-import { findVerifiedIpadResource } from '@/lib/ipad-edition/playback-coordinator';
-import { catalogueTitleAliases, type CatalogueTitleMetadata } from '@/lib/ipad-edition/catalogue-aliases';
-import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
+import { fromTmdbMedia } from '@/core/adapters/tmdb';
+import { resolveMedia } from '@/core/media/resolve-media';
+import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
+import type { CatalogueTitleMetadata } from '@/lib/ipad-edition/catalogue-aliases';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig } from '@/lib/types';
 
@@ -59,6 +60,8 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   const [person, setPerson] = useState<TmdbPersonDetails | null>(null);
   const [personLoading, setPersonLoading] = useState(false);
   const favoriteSource = `tmdb:${type}`;
+  const media = useMemo(() => movie ? fromTmdbMedia(movie, type, id, titleFallback) : null, [movie,type,id,titleFallback]);
+  const mediaDisplay = useMemo(() => media ? resolveMedia(media,titleFallback) : null, [media,titleFallback]);
   const saved = useLiveQuery(async () => Boolean(await db.favorites.get(favoriteIdFor(favoriteSource, id))), [favoriteSource, id]);
   const [saving, setSaving] = useState(false);
   const personRequest = useRef<AbortController | null>(null);
@@ -94,18 +97,18 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     void (async () => {
       try {
         if (localStorage.getItem(key) !== '1') return;
-        await addFavorite({ sourceKey: favoriteSource, sourceName: 'TMDB', vodId: id, title: movie.title || movie.name || titleFallback, pic: imageUrl(movie.poster_path) || posterFallback });
+        await addFavorite({ sourceKey: favoriteSource, sourceName: 'TMDB', vodId: id, title: mediaDisplay?.title || titleFallback, pic: imageUrl(movie.poster_path) || posterFallback });
         localStorage.removeItem(key);
       } catch { setPlaybackStatus('旧片单迁移失败，请稍后重试。'); }
     })();
-  }, [movie, favoriteSource, id, type, titleFallback, posterFallback]);
+  }, [movie,mediaDisplay,favoriteSource,id,type,titleFallback,posterFallback]);
 
   const toggleSaved = async () => {
     if (saving || saved === undefined) return;
     setSaving(true);
     try {
       if (saved) await removeFavorite(favoriteSource, id);
-      else await addFavorite({ sourceKey: favoriteSource, sourceName: 'TMDB', vodId: id, title: movie?.title || movie?.name || titleFallback, pic: imageUrl(movie?.poster_path) || posterFallback });
+      else await addFavorite({ sourceKey: favoriteSource, sourceName: 'TMDB', vodId: id, title: mediaDisplay?.title || titleFallback, pic: imageUrl(movie?.poster_path) || posterFallback });
     } catch { setPlaybackStatus('片单保存失败，请重试。'); }
     finally { setSaving(false); }
   };
@@ -124,14 +127,9 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     setStartingPlayback(true);
     setPlaybackStatus('正在查找资源并评估历史播放流畅度…');
     try {
-      const primaryTitle = movie?.title || movie?.name || titleFallback;
-      const expected = {
-        titles: catalogueTitleAliases(movie, titleFallback),
-        year: (movie?.release_date || movie?.first_air_date || '').slice(0, 4),
-        type,
-      };
-      const match = await findVerifiedIpadResource({
-        expected,
+      if (!media) throw new Error('影视档案尚未加载完成');
+      const primaryTitle = mediaDisplay?.title || titleFallback;
+      const match = await findMediaResource(media, {
         sources, yellowFilter, signal: controller.signal,
         rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
           Date.now(), playbackResourceHealth),
@@ -144,7 +142,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
         sourceUrl: match.item.sourceUrl || match.source.url,
       }).replace('/watch?', '/ipad-edition/watch?');
       const verifiedParams = new URLSearchParams(watchUrl.split('?')[1] || '');
-      appendIpadIdentityParams(verifiedParams, expected, match.item.year);
+      appendMediaIdentityParams(verifiedParams, media, match.item.year);
       if (!controller.signal.aborted) router.push('/ipad-edition/watch?' + verifiedParams.toString());
     } catch (error) {
       if (!controller.signal.aborted) setPlaybackStatus(error instanceof Error ? error.message : '播放资源查询失败，请稍后重试。');
@@ -178,7 +176,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     }
   };
 
-  const title = movie?.title || movie?.name || titleFallback;
+  const title = mediaDisplay?.title || titleFallback;
   // Language-neutral artwork is a useful signal for text-free backdrops, not a guarantee.
   const neutralBackdrop = (movie?.images?.backdrops || [])
     .filter((item) => item.iso_639_1 === null &&
