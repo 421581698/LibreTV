@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/client-api';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
-import { findMovieMatch } from '@/lib/movie-title-match';
+import { findVerifiedIpadResource } from '@/lib/ipad-edition/playback-coordinator';
+import { catalogueTitleAliases } from '@/lib/ipad-edition/catalogue-aliases';
+import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 import { IpadCinemaDetailLayout } from '@/components/ipad-edition/IpadCinemaDetailLayout';
 import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import { resolveSource, useAppStore, isInDisabledSubscription, isSourceDisabled } from '@/lib/store';
-import type { SearchResultItem, SourceConfig } from '@/lib/types';
+import type { SourceConfig } from '@/lib/types';
 
 type BangumiSubject = {
   id: number;
@@ -125,58 +126,49 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
       return;
     }
     const controller = new AbortController();
-    playbackRequest.current?.abort(); playbackRequest.current = controller;
+    let timedOut = false;
+    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
+    playbackRequest.current?.abort();
+    playbackRequest.current = controller;
     setStarting(true);
     setStatus('正在查找资源并评估历史播放流畅度…');
     try {
-      const titles = [...new Set([subject?.name_cn, subject?.name, titleFallback].filter((value): value is string => Boolean(value?.trim())))];
-      const failures = new Set<string>();
-      const matches: Array<{ item: SearchResultItem; source: SourceConfig }> = [];
-      const seen = new Set<string>();
-      for (const title of titles) {
-        const response = await api.search(title, sources, yellowFilter, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        response.failures.forEach((failure) => failures.add(failure.sourceKey));
-        for (const item of response.list) {
-          if (!findMovieMatch(title, [item])) continue;
-          const source = sources.find((candidate) => candidate.key === item.sourceKey);
-          if (!source) continue;
-          const key = `${item.sourceKey}:${item.vodId}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          matches.push({ item, source });
-        }
-        if (matches.length) break;
-      }
-      if (!matches.length) {
-        setStatus(failures.size
-          ? '没有匹配到播放资源；另有 ' + failures.size + ' 个点播源请求失败，请检查源状态后重试。'
-          : '暂未找到匹配的播放资源。作品资料仍可继续浏览，请稍后重试或检查点播源。');
+      // Bangumi names belong to the same subject ID; no guessed title aliases.
+      const title = subject?.name_cn || subject?.name || titleFallback;
+      const movieType = /剧场版|电影|movie|film/i.test(subject?.platform || '') ? 'movie' : 'tv';
+      const expected = {
+        titles: catalogueTitleAliases({ title, original_title: subject?.name }, titleFallback),
+        year: subject?.date?.slice(0, 4) || undefined,
+        type: movieType as 'movie' | 'tv',
+      };
+      const match = await findVerifiedIpadResource({
+        expected, sources, yellowFilter, signal: controller.signal,
+        rank: (items) => rankMovieCandidatesByQuality(
+          items, qualityMap, playbackHealth, Date.now(), playbackResourceHealth,
+        ),
+      });
+      if (controller.signal.aborted) return;
+      if (!match) {
+        setStatus('未找到通过身份核验且包含可播放分集的资源，请稍后重试。');
         return;
       }
-      const ranked = rankMovieCandidatesByQuality(
-        matches.map(({ item }) => item),
-        qualityMap,
-        playbackHealth,
-        Date.now(),
-        playbackResourceHealth,
-      );
-      const best = ranked[0];
-      const match = matches.find(({ item }) => item.sourceKey === best.sourceKey && item.vodId === best.vodId);
-      if (!match) throw new Error('无法确定可用播放线路，请重试。');
-      setStatus(`已比较 ${matches.length} 条候选线路，按历史播放稳定性优先排序；无历史记录的线路保留为后备。`);
-      if (!controller.signal.aborted) router.push(buildWatchUrl({
-        sourceKey: match.source.key,
-        vodId: match.item.vodId,
-        index: 0,
-        title: subject?.name_cn || subject?.name || titleFallback,
-        sourceUrl: match.item.sourceUrl || match.source.url,
-      }).replace('/watch?', '/ipad-edition/watch?'));
-      return;
-    } catch (reason) {
-      if (!controller.signal.aborted) setStatus(reason instanceof Error ? reason.message : '播放资源查询失败，请稍后重试。');
+      const url = buildWatchUrl({
+        sourceKey: match.source.key, vodId: match.item.vodId, index: 0,
+        title, sourceUrl: match.item.sourceUrl || match.source.url,
+      }).replace('/watch?', '/ipad-edition/watch?');
+      const params = new URLSearchParams(url.split('?')[1] || '');
+      appendIpadIdentityParams(params, expected, match.item.year);
+      router.push('/ipad-edition/watch?' + params.toString());
+    } catch (error) {
+      if (!controller.signal.aborted) setStatus(error instanceof Error ? error.message : '播放资源查询失败，请稍后重试。');
     } finally {
-      if (!controller.signal.aborted) setStarting(false);
+      window.clearTimeout(timeout);
+      if (timedOut && playbackRequest.current === controller) {
+        setStatus('自动资源核验超时；请稍后重新点击播放。');
+        setStarting(false);
+      } else if (!controller.signal.aborted) {
+        setStarting(false);
+      }
     }
   };
 

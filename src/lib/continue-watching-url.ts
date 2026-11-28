@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '@/lib/db';
+import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 
 /** Build a direct player URL for Continue Watching; never detour through the detail page. */
 export function buildContinueWatchingUrl(item: Pick<HistoryEntry,
@@ -13,12 +14,10 @@ export function buildContinueWatchingUrl(item: Pick<HistoryEntry,
   if (item.sourceUrl) params.set('sourceUrl', item.sourceUrl);
   // History metadata is advisory: the player independently verifies detail identity.
   const year = item.year?.match(/(?:19|20)\d{2}/)?.[0];
-  if (year) params.set('identityYear', year);
-  if (item.typeName && /电视剧|電視劇|连续剧|連續劇|影集|剧集|劇集|短剧|短劇|tv|series/i.test(item.typeName)) {
-    params.set('identityType', 'tv');
-  } else if (item.typeName && /电影|電影|movie|film/i.test(item.typeName)) {
-    params.set('identityType', 'movie');
-  }
+  let type: 'movie' | 'tv' | undefined;
+  if (item.typeName && /电视剧|電視劇|连续剧|連續劇|影集|剧集|劇集|短剧|短劇|tv|series/i.test(item.typeName)) type = 'tv';
+  else if (item.typeName && /电影|電影|movie|film/i.test(item.typeName)) type = 'movie';
+  appendIpadIdentityParams(params, { titles: [item.title], year, type });
   if (Number.isFinite(item.playbackPosition) && item.playbackPosition > 5) {
     params.set('position', String(Math.floor(item.playbackPosition)));
   }

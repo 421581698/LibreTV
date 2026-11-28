@@ -52,7 +52,7 @@ describe('iPad Edition poster navigation and explicit playback', () => {
     expect(bangumiDetail).toContain("fetch('/api/bangumi/subject?'");
     const startIndex = bangumiDetail.indexOf('const startPlayback = async () => {');
     expect(bangumiDetail.slice(0, startIndex)).not.toContain('api.search(');
-    expect(bangumiDetail.slice(startIndex)).toContain('api.search(title, sources, yellowFilter, { signal: controller.signal })');
+    expect(bangumiDetail.slice(startIndex)).toContain('findVerifiedIpadResource({');
   });
 
   it('both TMDB and Bangumi detail pages search only after the Start Playback button is tapped', () => {

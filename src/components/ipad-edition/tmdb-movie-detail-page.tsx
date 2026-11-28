@@ -13,11 +13,13 @@ import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
 import { resolveSource, useAppStore, isInDisabledSubscription, isSourceDisabled } from '@/lib/store';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { findVerifiedIpadResource } from '@/lib/ipad-edition/playback-coordinator';
+import { catalogueTitleAliases, type CatalogueTitleMetadata } from '@/lib/ipad-edition/catalogue-aliases';
+import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig } from '@/lib/types';
 
 type TmdbPerson = { id: number; name: string; character?: string; profile_path?: string | null; job?: string };
-type TmdbTitle = {
+type TmdbTitle = CatalogueTitleMetadata & {
   id: number; title?: string; name?: string; original_title?: string; original_name?: string;
   overview?: string; poster_path?: string | null; backdrop_path?: string | null; vote_average?: number;
   images?: { logos?: { file_path?: string | null; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number }[]; backdrops?: { file_path?: string | null; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number }[] };
@@ -123,13 +125,13 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     setPlaybackStatus('正在查找资源并评估历史播放流畅度…');
     try {
       const primaryTitle = movie?.title || movie?.name || titleFallback;
-      const originalTitle = movie?.original_title || movie?.original_name || '';
+      const expected = {
+        titles: catalogueTitleAliases(movie, titleFallback),
+        year: (movie?.release_date || movie?.first_air_date || '').slice(0, 4),
+        type,
+      };
       const match = await findVerifiedIpadResource({
-        expected: {
-          titles: [primaryTitle, originalTitle],
-          year: (movie?.release_date || movie?.first_air_date || '').slice(0, 4),
-          type,
-        },
+        expected,
         sources, yellowFilter, signal: controller.signal,
         rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
           Date.now(), playbackResourceHealth),
@@ -142,11 +144,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
         sourceUrl: match.item.sourceUrl || match.source.url,
       }).replace('/watch?', '/ipad-edition/watch?');
       const verifiedParams = new URLSearchParams(watchUrl.split('?')[1] || '');
-      const releaseYear = (movie?.release_date || movie?.first_air_date || '').slice(0, 4);
-      if (releaseYear) verifiedParams.set('identityYear', releaseYear);
-      if (match.item.year) verifiedParams.set('identitySearchYear', match.item.year);
-      verifiedParams.set('identityType', type);
-      if (originalTitle) verifiedParams.set('identityOriginalTitle', originalTitle);
+      appendIpadIdentityParams(verifiedParams, expected, match.item.year);
       if (!controller.signal.aborted) router.push('/ipad-edition/watch?' + verifiedParams.toString());
     } catch (error) {
       if (!controller.signal.aborted) setPlaybackStatus(error instanceof Error ? error.message : '播放资源查询失败，请稍后重试。');

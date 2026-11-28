@@ -2,7 +2,7 @@ import { api } from '../client-api';
 import { getMovieSearchTerms, matchesMovieTitle } from '../movie-title-match';
 import { validateSourceUrl } from '../utils';
 import type { SearchResultItem, SourceConfig } from '../types';
-import { assessIpadMovieIdentity, type IpadMovieIdentity } from './movie-identity';
+import { assessIpadMovieIdentity, ipadIdentityKey, type IpadMovieIdentity } from './movie-identity';
 import { getRejectedIpadResourceKeys, recordIpadResourceVerdict } from './resource-registry';
 
 export interface VerifiedIpadResource {
@@ -44,9 +44,10 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
   if (!usableSources.length) return undefined;
   const terms = Array.from(new Set(expected.titles.flatMap((title) => getMovieSearchTerms(title)))).slice(0, 6);
   const matches = new Map<string, { item: SearchResultItem; source: SourceConfig }>();
-  const knownWrong = getRejectedIpadResourceKeys();
+  const target = ipadIdentityKey(expected);
+  const knownWrong = getRejectedIpadResourceKeys(target);
   const diagnose = (record: IpadResourceDiagnostic) => {
-    recordIpadResourceVerdict(record);
+    recordIpadResourceVerdict(record, target);
     onDiagnostic?.(record);
   };
 

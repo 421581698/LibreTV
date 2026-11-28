@@ -1,50 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { findMovieMatch, getMovieSearchTerms, matchesMovieTitle } from './movie-title-match';
+import { findMovieMatch, getMovieSearchTerms, matchesMovieTitle, normalizeMovieTitle } from './movie-title-match';
 import type { SearchResultItem } from './types';
 
 const item = (name: string): SearchResultItem => ({
-  sourceKey: 'test',
-  sourceName: '测试源',
-  vodId: '1',
-  name,
+  sourceKey: 'test', sourceName: '测试源', vodId: '1', name,
 });
 
-describe('movie title matching', () => {
-  it('matches the Spider-Man film by its English title when the homepage uses the Chinese title', () => {
-    expect(findMovieMatch('蜘蛛侠：崭新之日', [item('Spider-Man: Brand New Day')])?.name)
-      .toBe('Spider-Man: Brand New Day');
+describe('catalogue-driven multilingual movie title matching', () => {
+  it('uses same-work original and translated names supplied at runtime', () => {
+    const aliases = ['Dune', '沙丘', 'デューン 砂の惑星'];
+    expect(findMovieMatch('沙丘', [item('Dune')], aliases)?.name).toBe('Dune');
+    expect(findMovieMatch('沙丘', [item('デューン 砂の惑星')], aliases)?.name).toBe('デューン 砂の惑星');
+    expect(findMovieMatch('沙丘', [item('Dune: Part Two')], aliases)).toBeUndefined();
   });
-
-  it('matches known Chinese aliases', () => {
-    expect(findMovieMatch('蜘蛛侠：崭新之日', [item('蜘蛛侠4')])?.name).toBe('蜘蛛侠4');
-    expect(findMovieMatch('蜘蛛侠：崭新之日', [item('蜘蛛侠：英雄重生')])?.name)
-      .toBe('蜘蛛侠：英雄重生');
+  it('never invents the English title from a Chinese one', () => {
+    expect(matchesMovieTitle('沙丘', 'Dune')).toBe(false);
+    expect(matchesMovieTitle('沙丘', 'Dune', ['Dune'])).toBe(true);
   });
-
-  it('ignores release year and common quality suffixes', () => {
-    expect(findMovieMatch('蜘蛛侠：崭新之日', [item('蜘蛛侠：崭新之日 2026 4K')])?.name)
-      .toBe('蜘蛛侠：崭新之日 2026 4K');
+  it('matches Unicode width, punctuation and a separate release year', () => {
+    expect(matchesMovieTitle('天空之城', '天空之城（1986）')).toBe(true);
+    expect(matchesMovieTitle('Amélie', 'Ａｍéｌｉｅ')).toBe(true);
   });
-
-  it('does not select a different Spider-Man film by loose substring matching', () => {
-    expect(findMovieMatch('蜘蛛侠：崭新之日', [item('蜘蛛侠：英雄远征')])).toBeUndefined();
+  it('keeps internal numeric titles and distinct installments separate', () => {
+    expect(normalizeMovieTitle('Blade Runner 2049')).not.toBe(normalizeMovieTitle('Blade Runner'));
+    expect(matchesMovieTitle('Blade Runner 2049', 'Blade Runner')).toBe(false);
+    expect(matchesMovieTitle('Dune', 'Dune: Part Two')).toBe(false);
   });
-
-  it('provides original and localized fallback search terms', () => {
-    expect(getMovieSearchTerms('蜘蛛侠：崭新之日')).toContain('Spider-Man: Brand New Day');
+  it('deduplicates runtime aliases and bounds the search fan-out', () => {
+    expect(getMovieSearchTerms('Dune', ['Ｄｕｎｅ', '沙丘', '沙丘'])).toEqual(['Dune', '沙丘']);
+    expect(getMovieSearchTerms('Dune', Array.from({ length: 30 }, (_, i) => 'alias-' + i)).length).toBeLessThanOrEqual(12);
   });
-});
-
-describe('playback identity', () => {
-  it('rejects unrelated short drama for Far From Home', () => {
-    expect(matchesMovieTitle('蜘蛛侠：英雄远征', '短剧')).toBe(false);
-    expect(matchesMovieTitle('蜘蛛侠：英雄远征', '蜘蛛侠：英雄远征（2019）')).toBe(true);
-    expect(matchesMovieTitle('蜘蛛侠：英雄远征', '')).toBe(false);
+  it('retains an older Spider-Man case solely as a metadata-fed regression', () => {
+    const aliases = ['蜘蛛侠：英雄远征', 'Spider-Man: Far From Home', '蜘蛛人：離家日'];
+    expect(findMovieMatch('蜘蛛侠：英雄远征', [item('Spider-Man: Far From Home')], aliases)).toBeDefined();
+    expect(findMovieMatch('蜘蛛侠：英雄远征', [item('蜘蛛侠：英雄归来')], aliases)).toBeUndefined();
   });
-});
-
-it('accepts Far From Home aliases but not other Spider-Man films', () => {
-  expect(matchesMovieTitle('蜘蛛侠：英雄远征', 'Spider-Man: Far From Home')).toBe(true);
-  expect(matchesMovieTitle('蜘蛛侠：英雄远征', '蜘蛛侠：英雄归来')).toBe(false);
-  expect(getMovieSearchTerms('蜘蛛侠：英雄远征')).toContain('Spider-Man: Far From Home');
 });

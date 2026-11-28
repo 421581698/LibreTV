@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/client-api';
 import type { SourceConfig, SearchResultItem } from '@/lib/types';
-import { buildWatchUrl, cn } from '@/lib/utils';
+import { buildWatchUrl, cn, validateSourceUrl } from '@/lib/utils';
 import { useAppStore, resolveSource } from '@/lib/store';
 import { compareQualityEvidence, qualityKey, qualityLabel } from '@/lib/quality';
 import { useToast } from './toast';
@@ -15,7 +15,8 @@ import { useFocusTrap } from './use-focus-trap';
 import { QualityBadge } from './quality-badge';
 import { useQualityProbe } from './use-quality-probe';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
-import { findMovieMatch } from '@/lib/movie-title-match';
+import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
+import { readIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 import { matchesIpadMovieIdentity } from '@/lib/ipad-edition/movie-identity';
 
 /**
@@ -59,14 +60,11 @@ export function SwitchSourceModal({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const isIpadCinema = pathname === '/ipad-edition/watch';
-  const expectedOriginalTitle = isIpadCinema ? searchParams.get('identityOriginalTitle') || '' : '';
-  const expectedYear = isIpadCinema ? searchParams.get('identityYear') || '' : '';
-  const typeValue = isIpadCinema ? searchParams.get('identityType') : null;
-  const expectedType = typeValue === 'movie' || typeValue === 'tv' ? typeValue : undefined;
+  const expectedIdentity = readIpadIdentityParams(new URLSearchParams(searchParams.toString()), currentTitle);
   const candidateMatchesIdentity = (
     candidate: Candidate, detail: Awaited<ReturnType<typeof api.detailSpeed>>['detail'],
   ) => !isIpadCinema || Boolean(detail && matchesIpadMovieIdentity({
-    titles: [currentTitle, expectedOriginalTitle], year: expectedYear, type: expectedType,
+    ...expectedIdentity,
   }, {
     title: detail.videoInfo?.title || '',
     originalTitle: detail.videoInfo?.originalTitle,
@@ -130,29 +128,41 @@ export function SwitchSourceModal({
       // 1) 并行搜索所有选中源
       setPhase('searching');
       try {
-        const { list } = await api.search(currentTitle, sources, store.yellowFilter, { signal: controller.signal });
-        if (cancelled) return;
-
-        // 匹配口径：优先完全同名，其次名称以标题开头（兼容「小偷 HD」「小偷[电影解说]」这类修饰名）。
-        // 都没有则不展示该源——不再兜底取搜索第一条，避免把搜到的其他影片（如搜「小偷」
-        // 命中的《宝贝 小偷与大盗》）误当成换源目标。
+        const aliases = expectedIdentity.titles.slice(1);
+        const terms = isIpadCinema ? getMovieSearchTerms(currentTitle, aliases).slice(0, 6) : [currentTitle];
+        const allHits: SearchResultItem[] = [];
+        for (const term of terms) {
+          if (controller.signal.aborted) return;
+          const { list } = await api.search(term, sources, store.yellowFilter, { signal: controller.signal });
+          if (cancelled) return;
+          allHits.push(...list);
+        }
         const title = currentTitle.trim();
         const matched: Candidate[] = [];
-        for (const s of sources) {
-          const hits = list.filter((r) => r.sourceKey === s.key);
-          const exact = isIpadCinema
-            ? hits.find((r) => [title, expectedOriginalTitle].some((expected) =>
-              Boolean(expected && findMovieMatch(expected, [r]))))
-            : hits.find((r) => (r.name || '').trim() === title) ??
-              hits.find((r) => (r.name || '').trim().startsWith(title));
-          if (exact) matched.push({ source: s, result: exact });
+        const seen = new Set<string>();
+        for (const source of sources) {
+          const hits = allHits.filter((result) => result.sourceKey === source.key);
+          const candidates = isIpadCinema
+            ? hits.filter((result) => matchesMovieTitle(title, result.name, aliases)).slice(0, 4)
+            : [hits.find((result) => (result.name || '').trim() === title) ??
+               hits.find((result) => (result.name || '').trim().startsWith(title))].filter(
+                 (result): result is SearchResultItem => Boolean(result));
+          for (const result of candidates) {
+            const key = source.key + ':' + result.vodId;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            matched.push({ source, result });
+          }
         }
 
         // 2) 并发测速（详情接口耗时）并获取集数
         setPhase('testing');
         await Promise.all(
           matched.map(async (c) => {
-            const r = await api.detailSpeed(c.result.vodId, c.source, controller.signal);
+            const r = await api.detailSpeed(c.result.vodId,
+              isIpadCinema && c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl)
+                ? { ...c.source, url: c.result.sourceUrl } : c.source,
+              controller.signal);
             if (cancelled) return;
             const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
             c.ok = trusted;
@@ -181,7 +191,7 @@ export function SwitchSourceModal({
       retestAbortRef.current?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTitle, store.yellowFilter]);
+  }, [currentTitle, store.yellowFilter, searchParams, isIpadCinema]);
 
   const { qualities, probing, progress, probe, retry } = useQualityProbe(sources);
 
@@ -270,7 +280,9 @@ export function SwitchSourceModal({
     const controller = new AbortController();
     retestAbortRef.current = controller;
     try {
-      const r = await api.detailSpeed(c.result.vodId, c.source, controller.signal);
+      const r = await api.detailSpeed(c.result.vodId,
+              isIpadCinema && c.result.sourceUrl ? { ...c.source, url: c.result.sourceUrl } : c.source,
+              controller.signal);
       if (controller.signal.aborted) return;
       const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
       setCandidates((prev) =>
@@ -303,14 +315,17 @@ export function SwitchSourceModal({
       vodId: c.result.vodId,
       index: targetIndex,
       title: isIpadCinema ? currentTitle : c.result.name || currentTitle,
-      sourceUrl: c.source.url,
+      sourceUrl: isIpadCinema && c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl)
+        ? c.result.sourceUrl : c.source.url,
       detail: c.source.detail,
     });
     if (isIpadCinema) {
       const metadata = new URLSearchParams();
-      if (expectedYear) metadata.set('identityYear', expectedYear);
-      if (expectedType) metadata.set('identityType', expectedType);
-      if (expectedOriginalTitle) metadata.set('identityOriginalTitle', expectedOriginalTitle);
+      for (const [key, value] of searchParams.entries()) {
+        if (key.startsWith('identity') && value) metadata.append(key, value);
+      }
+      if (c.result.year) metadata.set('identitySearchYear', c.result.year);
+      else metadata.delete('identitySearchYear');
       if (metadata.toString()) watchUrl += '&' + metadata.toString();
     }
     // Preserve time only when the same episode index survives the source switch.

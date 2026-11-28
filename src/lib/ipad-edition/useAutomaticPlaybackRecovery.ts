@@ -47,6 +47,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
         .map((source) => [source!.key, source!] as const)).values());
       const params = new URLSearchParams(query);
       const tried = (params.get('recoveryTried') || '').split(',').filter(Boolean).slice(-5);
+      if (tried.length >= 5) { setFailedKey(key); return; }
       const current = ipadResourceKey(sourceKey, vodId);
       const excluded = new Set([...tried, current]);
       const result = await findVerifiedIpadResource({

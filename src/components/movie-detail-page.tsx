@@ -13,6 +13,7 @@ import { LoadingState, ErrorState } from '@/components/states';
 import { addFavorite, addSearchHistory, db, removeFavorite } from '@/lib/db';
 import { favoriteIdFor } from '@/lib/favorite-id';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
+import { readIpadIdentityParams, appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 import { formatRemarks } from '@/lib/remarks';
 import { isMovieType } from '@/lib/cms-parser';
 import type { SourceConfig, VideoDetail } from '@/lib/types';
@@ -223,14 +224,23 @@ export function MovieDetailPage({ watchPath = '/watch' }: { watchPath?: '/watch'
   const play = useCallback((index: number) => {
     if (!sourceKey || !vodId || !episodes[index]) return;
     void addSearchHistory(displayTitle).catch(() => {});
-    router.push(buildWatchUrl({
-      sourceKey,
-      vodId,
-      index,
-      title: displayTitle,
+    const isIpad = watchPath === '/ipad-edition/watch';
+    const watchUrl = buildWatchUrl({
+      sourceKey, vodId, index,
+      // The original search title is the playback expectation; never replace
+      // it with untrusted detail metadata before verifying identity.
+      title: isIpad ? title : displayTitle,
       sourceUrl: source?.url || sourceUrl || undefined,
-    }).replace('/watch?', watchPath + '?'));
-  }, [sourceKey, vodId, episodes, displayTitle, router, source, sourceUrl, watchPath]);
+    });
+    if (isIpad) {
+      const identity = readIpadIdentityParams(new URLSearchParams(params.toString()), title);
+      const next = new URLSearchParams(watchUrl.split('?')[1] || '');
+      appendIpadIdentityParams(next, identity, params.get('identityYear') || undefined);
+      router.push('/ipad-edition/watch?' + next.toString());
+      return;
+    }
+    router.push(watchUrl.replace('/watch?', watchPath + '?'));
+  }, [sourceKey, vodId, episodes, displayTitle, title, params, router, source, sourceUrl, watchPath]);
 
   const toggleFavorite = async () => {
     if (!sourceKey || !vodId) return;

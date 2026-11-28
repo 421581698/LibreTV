@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   try {
     const payload = await fetchTmdbJson<Record<string, unknown> & { poster_path?: string | null; backdrop_path?: string | null; images?: { posters?: TmdbPosterImage[]; backdrops?: TmdbPosterImage[] } }>(`/${type}/${id}`, {
       language,
-      append_to_response: 'images,credits,videos,release_dates,content_ratings',
+      append_to_response: 'images,credits,videos,release_dates,content_ratings,translations,alternative_titles',
       // Include transparent title art for the cinematic detail page; server-only TMDB request.
       // TMDB returns localized and language-neutral logo variants in the appended images response.
       include_image_language: 'zh,null,en',

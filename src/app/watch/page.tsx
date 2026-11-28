@@ -1,6 +1,7 @@
 'use client';
 
 import { matchesIpadMovieIdentity } from '@/lib/ipad-edition/movie-identity';
+import { readIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 import { useAutomaticIpadPlaybackRecovery } from '@/lib/ipad-edition/useAutomaticPlaybackRecovery';
 import { historyIdFor } from '@/lib/history-id';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -201,12 +202,10 @@ function WatchContent() {
   const isReadableTitle = (value: string) => Boolean(value.trim()) && !/^[a-z0-9_-]+$/i.test(value.trim());
   const detailTitle = detailQuery.data?.videoInfo?.title?.trim() || '';
   const expectedMediaType = searchParams.get('identityType');
-  const identityOriginalTitle = searchParams.get('identityOriginalTitle') || '';
-  const identityYear = searchParams.get('identityYear') || '';
-  const identityType = expectedMediaType === 'movie' || expectedMediaType === 'tv' ? expectedMediaType : undefined;
+  const expectedIpadIdentity = readIpadIdentityParams(new URLSearchParams(searchParams.toString()), titleParam);
   const identityMismatch = isIpadEditionPlayback && Boolean(vodId && titleParam.trim() && detailQuery.data &&
     !matchesIpadMovieIdentity({
-      titles: [titleParam, identityOriginalTitle], year: identityYear, type: identityType,
+      ...expectedIpadIdentity,
     }, {
       title: detailTitle,
       originalTitle: detailQuery.data.videoInfo?.originalTitle,
@@ -220,7 +219,7 @@ function WatchContent() {
   ));
   const identityRecoveryPending = useAutomaticIpadPlaybackRecovery({
     enabled: Boolean(verified && requiresAutomaticRecovery),
-    expected: { titles: [titleParam, identityOriginalTitle], year: identityYear, type: identityType },
+    expected: expectedIpadIdentity,
     sourceKey, vodId, index: indexParam, query: searchParams.toString(), router,
     requestKey: runtimeRecoveryRequested ? String(runtimeRecovery.attempt) : 'initial',
     resumePosition: runtimeRecoveryRequested ? runtimeRecovery.position : undefined,
@@ -1226,11 +1225,14 @@ function WatchContent() {
                     if (isIpadEditionPlayback) {
                       // Background source recovery only, bounded to two requests
                       // for the same film/episode. Never open a new selection UI.
-                      setRuntimeRecovery((previous) => ({
-                        episodeKey: recoveryEpisodeKey,
-                        attempt: previous.episodeKey === recoveryEpisodeKey ? Math.min(2, previous.attempt + 1) : 1,
-                        position,
-                      }));
+                      setRuntimeRecovery((previous) => {
+                        if (previous.episodeKey === recoveryEpisodeKey && previous.attempt >= 2) return previous;
+                        return {
+                          episodeKey: recoveryEpisodeKey,
+                          attempt: previous.episodeKey === recoveryEpisodeKey ? previous.attempt + 1 : 1,
+                          position,
+                        };
+                      });
                       return;
                     }
                     setSwitchOpen(true);

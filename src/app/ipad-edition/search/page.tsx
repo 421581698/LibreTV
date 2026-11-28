@@ -10,6 +10,7 @@ import { resolveSource, useAppStore } from '@/lib/store';
 import { validateSourceUrl } from '@/lib/utils';
 import type { SearchResultItem } from '@/lib/types';
 import { fromCmsSearchResult } from '@/lib/poster';
+import { appendIpadIdentityParams } from '@/lib/ipad-edition/playback-identity-route';
 
 function IpadSearchContent() {
   const { preferences } = useFridayGlass();
@@ -138,6 +139,12 @@ function IpadSearchContent() {
     });
     if (item.pic) next.set('pic', item.pic);
     if (item.sourceUrl) next.set('sourceUrl', item.sourceUrl);
+    const category = item.typeName || '';
+    const type = /电视剧|電視劇|连续剧|連續劇|影集|剧集|劇集|短剧|短劇|tv|series/i.test(category)
+      ? 'tv' : /电影|電影|movie|film/i.test(category) ? 'movie' : undefined;
+    appendIpadIdentityParams(next, {
+      titles: [item.name], year: item.year?.match(/(?:19|20)\d{2}/)?.[0], type,
+    });
     router.push('/ipad-edition/detail?' + next.toString());
   };
 
