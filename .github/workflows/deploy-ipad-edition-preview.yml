@@ -202,6 +202,12 @@ jobs:
         run: |
           mkdir -p artifacts/ipad-visual-audit/cms-playback
           node scripts/ipad-cinema-cms-playwright-smoke.mjs
+      - name: Preview real public HLS decode and episode switch (Chromium, not iPad Safari)
+        if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
+        timeout-minutes: 8
+        run: |
+          mkdir -p artifacts/ipad-visual-audit/real-media
+          node scripts/ipad-cinema-live-hls-playwright-smoke.mjs
       - name: Preview E2E three live Cinema effects and startup animations
         if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
         timeout-minutes: 8
