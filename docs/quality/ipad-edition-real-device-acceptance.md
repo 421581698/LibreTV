@@ -4,7 +4,7 @@
 
 ## 两种不同证据，严禁混淆
 
-1. **Preview Chromium + 真实公开 HLS 视频**：`scripts/ipad-cinema-live-hls-playwright-smoke.mjs`。在 LibreTV Cinema 页面通过公开的 Apple BipBop fMP4 / Mux AES-128 资源解码视频并检查播放进度、切集。该流程使用模拟 CMS 目录元数据，仅证明真实媒体流经过浏览器播放器；不证明 CMS 上的某部电影正确，也不证明 iPad Safari。
+1. **Preview Chromium + 真实公开 HLS 视频**：`scripts/ipad-cinema-live-hls-playwright-smoke.mjs`。在 LibreTV Cinema 页面通过 Apple BipBop fMP4、Mux AES-128，以及 Blender Foundation 授权的短片 *Big Buck Bunny* 的公开 HLS 资源解码视频、检查播放进度与切集。*Big Buck Bunny* 版权所有 © 2008 Blender Foundation，采用 CC BY 3.0（官方许可说明：https://peach.blender.org/about/；播放测试源：https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8）。该流程使用模拟 CMS 元数据，可证明公开授权短片通过实际播放器解码；**不证明真实 CMS 目录映射正确，不等于用户的正式电影资源验收，也不证明 iPad Safari**。
 2. **真实 iPad Safari + 已获授权的实际点播影视**：必须由真实 iPad 设备操作并留下可审计证据。不能用 Chromium 的模拟视口或合成视频冒充。不要将播放 URL、Cookie、API Key、登录凭据写入公开报告。
 
 ## 真机验收表
