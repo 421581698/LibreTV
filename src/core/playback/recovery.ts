@@ -15,6 +15,7 @@ export interface IpadRecoveryOptions {
   query: string;
   requestKey?: string;
   resumePosition?: number;
+  episodeLabel?: string;
   router: { replace: (href: string) => void };
 }
 
@@ -25,7 +26,7 @@ export interface IpadRecoveryOptions {
  * other unrelated films solely to achieve playback success.
  */
 export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): boolean {
-  const { enabled, expected, sourceKey, vodId, index, query, router, requestKey = 'initial', resumePosition } = options;
+  const { enabled, expected, sourceKey, vodId, index, query, router, requestKey = 'initial', resumePosition, episodeLabel } = options;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const key = sourceKey + '|' + vodId + '|' + query + '|' + requestKey;
   const allTitles = JSON.stringify(expected.titles);
@@ -53,6 +54,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
         expected: { titles: JSON.parse(allTitles) as string[], year: expectedYear, type: expectedType },
         sources, yellowFilter: state.yellowFilter, signal: controller.signal,
         excluded, maxDetails: 12, requiredEpisodeCount: Math.max(1, index + 1),
+        requiredEpisodeLabel: episodeLabel,
       });
       if (controller.signal.aborted) return;
       if (!result) {
@@ -69,7 +71,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       params.set('sourceUrl', result.item.sourceUrl || result.source.url);
       if (result.item.year) params.set('identitySearchYear', result.item.year);
       else params.delete('identitySearchYear');
-      params.set('index', String(Math.max(0, index)));
+      params.set('index', String(result.episodeIndex));
       if (resumePosition !== undefined && Number.isFinite(resumePosition) && resumePosition > 5) {
         params.set('position', String(Math.floor(resumePosition)));
       }
@@ -86,7 +88,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
     // The query string is the identity of a recovery attempt; a new playback
     // request is allowed its own attempt without background polling.
   }, [enabled, key, sourceKey, vodId, index, query, router, failedKey, resumePosition,
-    allTitles, expectedYear, expectedType]);
+    allTitles, expectedYear, expectedType, episodeLabel]);
 
   return enabled && failedKey !== key;
 }

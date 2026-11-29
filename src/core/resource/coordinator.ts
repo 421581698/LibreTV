@@ -1,4 +1,4 @@
-import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
+import { resolveIpadCrossSourceEpisodeIndex, resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { api, type LiveProbeResult } from '@/lib/client-api';
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { validateSourceUrl } from '@/lib/utils';
@@ -11,6 +11,7 @@ export interface VerifiedIpadResource {
   item: SearchResultItem;
   source: SourceConfig;
   episodeCount: number;
+  episodeIndex: number;
 }
 
 export interface IpadResourceDiagnostic {
@@ -28,6 +29,7 @@ export interface IpadResourceSearch {
   excluded?: ReadonlySet<string>;
   maxDetails?: number;
   requiredEpisodeCount?: number;
+  requiredEpisodeLabel?: string;
   rank?: (items: SearchResultItem[]) => SearchResultItem[];
   onDiagnostic?: (record: IpadResourceDiagnostic) => void;
 }
@@ -117,7 +119,10 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         typeNames: [detail.videoInfo?.typeName, entry.item.typeName],
       } }]);
       const requiredIndex = Math.max(0, (options.requiredEpisodeCount ?? 1) - 1);
-      const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], requiredIndex);
+      const matchedIndex = resolveIpadCrossSourceEpisodeIndex(
+        detail.episodes ?? [], detail.episodeItems, requiredIndex, options.requiredEpisodeLabel,
+      );
+      const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], matchedIndex);
       const playable = Boolean(episode && validateSourceUrl(episode));
       if (assessment.playableByIdentityPolicy && playable) {
         // Existing live probe checks HLS playlists/segments with SSRF and host
@@ -140,7 +145,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         }
         diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
           verdict: assessment.identity, reasons: assessment.reasons });
-        return { ...entry, episodeCount: detail.episodes.length };
+        return { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex };
       }
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
         verdict: playable ? assessment.identity : 'unavailable',

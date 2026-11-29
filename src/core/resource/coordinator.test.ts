@@ -193,6 +193,39 @@ describe('iPad automatic playback coordinator', () => {
     expect(probe).toHaveBeenCalledWith(['https://video.example/second.mp4'], expect.any(AbortSignal));
   });
 
+  it('recovers the exact numbered episode when another provider reorders its list', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/two.mp4', 'https://video.example/one.mp4'],
+      episodeItems: [
+        { title: 'EP02', url: 'https://video.example/two.mp4' },
+        { title: 'EP01', url: 'https://video.example/one.mp4' },
+      ],
+    } as never);
+    const probe = vi.spyOn(api, 'liveProbe');
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      requiredEpisodeCount: 2, requiredEpisodeLabel: '第02集',
+    });
+    expect(result?.episodeIndex).toBe(0);
+    expect(probe).toHaveBeenCalledWith(['https://video.example/two.mp4'], expect.any(AbortSignal));
+  });
+
+  it('refuses a source whose numbered episode labels contradict the target', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/one.mp4'],
+      episodeItems: [{ title: 'EP01', url: 'https://video.example/one.mp4' }],
+    } as never);
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      requiredEpisodeCount: 2, requiredEpisodeLabel: '第02集',
+    });
+    expect(result).toBeUndefined();
+  });
+
   it('stops immediately on cancelled playback', async () => {
     const search = vi.spyOn(api, 'search');
     const controller = new AbortController();

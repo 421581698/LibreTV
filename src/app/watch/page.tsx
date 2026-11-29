@@ -243,6 +243,8 @@ function WatchContent() {
     sourceKey, vodId, index: indexParam, query: searchParams.toString(), router,
     requestKey: runtimeRecoveryRequested ? String(runtimeRecovery.attempt) : 'initial',
     resumePosition: runtimeRecoveryRequested ? runtimeRecovery.position : undefined,
+    episodeLabel: identityAssessment?.status === 'verified'
+      ? detailQuery.data?.episodeItems?.[indexParam]?.title : undefined,
   });
   const identityExitRef = useRef('');
   useEffect(() => {
