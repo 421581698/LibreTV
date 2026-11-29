@@ -1,0 +1,170 @@
+name: PR99 Isolated Seal Audit and Full Backup
+on:
+  push:
+    branches:
+      - feature/libretv-ipad-edition-product
+    paths:
+      - '.github/workflows/pr99-seal-audit.yml'
+      - 'docs/ipad-edition/**'
+      - 'scripts/dolby-vision/**'
+      - 'src/**'
+      - 'services/scrapling-collector/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr99-seal-audit
+  cancel-in-progress: true
+
+jobs:
+  audit-and-backup:
+    name: Detached merge proof, Dolby regressions and complete verified backup
+    if: github.ref == 'refs/heads/feature/libretv-ipad-edition-product'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout PR99 without persisting credentials
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read-only merge-tree checks for PR99, #100 and #114
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/pr99-seal
+          OUT=artifacts/pr99-seal
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags origin \
+            "+refs/heads/feature/libretv-ipad-edition-foundation:refs/remotes/origin/feature/libretv-ipad-edition-foundation" \
+            "+refs/heads/feature/libretv-ipad-edition-product:refs/remotes/origin/feature/libretv-ipad-edition-product" \
+            "+refs/heads/feature/ipad-css-important-cleanup:refs/remotes/origin/feature/ipad-css-important-cleanup" \
+            "+refs/heads/feature/ipad-player-interaction-fixes:refs/remotes/origin/feature/ipad-player-interaction-fixes"
+          BASE=refs/remotes/origin/feature/libretv-ipad-edition-foundation
+          test "$(git rev-parse refs/remotes/origin/feature/libretv-ipad-edition-product)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$BASE" HEAD
+          base_tree=$(git rev-parse "$BASE^{tree}")
+          head_tree=$(git rev-parse "HEAD^{tree}")
+          merge_tree=$(git merge-tree --write-tree "$BASE" HEAD)
+          test "$merge_tree" = "$head_tree"
+          {
+            echo "# PR #99 detached CI merge-tree proof"
+            echo ""
+            echo "- Exact head: $(git rev-parse HEAD)"
+            echo "- Base: $(git rev-parse "$BASE")"
+            echo "- Merge base: $(git merge-base "$BASE" HEAD)"
+            echo "- Base is verified ancestor: true"
+            echo "- Base tree: $base_tree"
+            echo "- HEAD tree: $head_tree"
+            echo "- git merge-tree result: $merge_tree"
+            echo "- Base into HEAD merge-tree: PASS (same tree; no worktree or refs mutated)"
+            echo "- GitHub API mergeable flag is independent and may still be false."
+          } > "$OUT/merge-summary.md"
+          for entry in "100:feature/ipad-css-important-cleanup" "114:feature/ipad-player-interaction-fixes"; do
+            number=$(printf '%s' "$entry" | cut -d: -f1)
+            branch=$(printf '%s' "$entry" | cut -d: -f2)
+            remote="refs/remotes/origin/$branch"
+            common=$(git merge-base HEAD "$remote")
+            git diff --name-only "$common" "$remote" > "$OUT/pr-$number-downstream-files.txt"
+            if git merge-tree --write-tree HEAD "$remote" > "$OUT/pr-$number-merge-tree.txt" 2>&1; then
+              result=clean
+            else
+              result=conflict_or_merge_error
+            fi
+            {
+              echo ""
+              echo "## Downstream PR #$number"
+              echo "- Head: $(git rev-parse "$remote")"
+              echo "- Common ancestor: $common"
+              echo "- Detached merge-tree status: $result"
+              echo "- Downstream changed file count: $(wc -l < "$OUT/pr-$number-downstream-files.txt")"
+              echo "- Merge-tree output: pr-$number-merge-tree.txt"
+              echo "- This is analysis only: NO integration performed."
+            } >> "$OUT/merge-summary.md"
+          done
+          cat "$OUT/merge-summary.md"
+      - name: Create, verify and checksum full-history bundle plus HEAD source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=artifacts/pr99-seal
+          mkdir -p "$OUT"
+          short=$(git rev-parse --short=12 HEAD)
+          git bundle create "$OUT/libretv-pr99-$short-full-history.bundle" HEAD
+          git bundle verify "$OUT/libretv-pr99-$short-full-history.bundle" > "$OUT/bundle-verify.txt" 2>&1
+          git archive --format=tar.gz --output="$OUT/libretv-pr99-$short-source.tar.gz" HEAD
+          (cd "$OUT" && sha256sum libretv-pr99-*.bundle libretv-pr99-*.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+          {
+            echo "# Backup verification"
+            echo "- Exact HEAD: $(git rev-parse HEAD)"
+            echo "- The bundle contains the complete Git history reachable from HEAD; no git credential files are exported."
+            echo "- Source archive includes tracked HEAD files only, not runner environment or secrets."
+            echo "- Bundle verification: PASS"
+            cat "$OUT/SHA256SUMS"
+          } > "$OUT/backup-report.md"
+          du -h "$OUT"/*bundle "$OUT"/*tar.gz
+          cat "$OUT/backup-report.md"
+      - name: Install Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Audit dedicated iPad playback behavior structural guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/pr99-seal
+          node --input-type=module <<'NODE' | tee artifacts/pr99-seal/edition-contracts.json
+          import fs from 'node:fs';
+          const read = p => fs.readFileSync(p,'utf8');
+          const wrap = read('src/app/ipad-edition/watch/page.tsx');
+          const watch = read('src/app/watch/page.tsx');
+          const player = read('src/components/player-shell.tsx');
+          const state = read('src/lib/watch-playback-state.ts');
+          const episodes = read('src/core/playback/episode-navigation.ts');
+          const cases = {
+            editionContext: wrap.includes('PlaybackEditionProvider edition="cinema-v4"'),
+            routeAwareCinemaFallback: watch.includes('isIpadEditionPlayback') && watch.includes('/ipad-edition'),
+            exactEpisodeIdentityGuard: episodes.includes('resolveIpadEpisodeUrl') && episodes.includes('isDistinctIpadEpisode'),
+            sharedPlaybackState: watch.includes('bindWatchPlaybackState') && state.includes('bindWatchPlaybackState'),
+            sharedSeek: player.includes('seekWatchPlayback') && state.includes('seekWatchPlayback'),
+            playerOwnership: player.includes('registerPlaybackControlOwner'),
+            shellLevelFullscreen: watch.includes('requestNativeFullscreenWithFallback'),
+            autoNextCancellation: watch.includes('cancelAutoNext') && watch.includes('[sourceKey, vodId, currentUrl, currentIndex, cancelAutoNext]'),
+            directClockAndThrottledProgress: watch.includes('onClock=') && watch.includes('onTimeUpdate='),
+          };
+          const ok=Object.values(cases).every(Boolean);
+          console.log(JSON.stringify({scope:'static structural guards, NOT behavioral or device equivalence',pass:ok,cases},null,2));
+          if(!ok) process.exitCode=1;
+          NODE
+      - name: Re-run HEVC, HLS, AV1 and episode-state targeted regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/pr99-seal
+          node --test scripts/dolby-vision/extract-av1-rpu.test.mjs scripts/dolby-vision/hevc-frame-mapper.test.mjs 2>&1 | tee artifacts/pr99-seal/hevc-av1-node-tests.log
+          npx vitest run \
+            scripts/dolby-vision/analyze-rpu.test.mjs \
+            src/core/playback/episode-navigation.test.ts \
+            src/lib/watch-playback-state.test.ts \
+            src/lib/dolby-vision/hls-frame-timeline.test.ts \
+            src/lib/dolby-vision/av1-obu-inspector.test.ts \
+            src/lib/dolby-vision/signed-rpu-envelope.test.ts \
+            src/lib/dolby-vision/rpu-evidence-contract.test.ts \
+            2>&1 | tee artifacts/pr99-seal/dolby-playback-vitest.log
+          python3 -m py_compile services/scrapling-collector/dv_hls_fmp4_assembly.py services/scrapling-collector/dv_hls_ingest.py services/scrapling-collector/dv_hls_source_gateway.py
+      - name: Upload complete audit and verified backup (not a production deploy)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr99-seal-audit-and-full-backup
+          path: artifacts/pr99-seal/
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 5
+
+# Run is strictly isolated: no branch write, no PR merge, no production deployment.
