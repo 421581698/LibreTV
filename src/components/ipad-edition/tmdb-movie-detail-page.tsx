@@ -135,16 +135,23 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       if (match && !controller.signal.aborted) {
         const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
         const queryKey = ['detail', source.key, String(match.item.vodId), source.url];
-        void queryClient.prefetchQuery({
-          queryKey,
-          queryFn: ({ signal }) => api.detail(String(match.item.vodId), source, signal),
-          staleTime: 5 * 60_000,
-        }).then(() => {
+        const warmEpisode = (detail?: VideoDetail) => {
           if (controller.signal.aborted) return;
-          const detail = queryClient.getQueryData<VideoDetail>(queryKey);
           const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
           if (episode && validateSourceUrl(episode)) warmIpadMedia(episode);
-        });
+        };
+        if (match.detail) {
+          // The coordinator already fetched and verified this exact CMS detail.
+          // Hydrate the watch route without another network request.
+          queryClient.setQueryData(queryKey, match.detail);
+          warmEpisode(match.detail);
+        } else {
+          void queryClient.prefetchQuery({
+            queryKey,
+            queryFn: ({ signal }) => api.detail(String(match.item.vodId), source, signal),
+            staleTime: 5 * 60_000,
+          }).then(() => warmEpisode(queryClient.getQueryData<VideoDetail>(queryKey)));
+        }
       }
       return match;
     }).catch(() => undefined).finally(() => window.clearTimeout(timeout));
