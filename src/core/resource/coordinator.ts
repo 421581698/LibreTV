@@ -326,7 +326,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
         active--;
         if (!settled) {
           pump();
-          if ((finished || inspected >= maxDetails) && active === 0 && queue.length === 0)
+          if ((finished && queue.length === 0 || inspected >= maxDetails) && active === 0)
             complete(undefined);
         }
       });
