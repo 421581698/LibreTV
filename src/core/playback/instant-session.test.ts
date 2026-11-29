@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beginIpadWarmPlayback, cancelIpadWarmMedia, takeIpadWarmMedia, warmIpadMedia } from './instant-session';
+import { armIpadWarmHandoff, beginIpadWarmPlayback, cancelIpadWarmMedia, releaseIpadWarmMediaOnDetailLeave, takeIpadWarmMedia, warmIpadMedia } from './instant-session';
 
 function fakeVideo(canPlayHls = true) {
   const attrs = new Map<string, string>();
@@ -78,6 +78,18 @@ describe('native iPad preload channel', () => {
     vi.stubGlobal('navigator', { connection: { saveData: true } });
     expect(warmIpadMedia('https://video.example/movie.mp4')).toBe(false);
     expect(document.createElement).not.toHaveBeenCalled();
+  });
+
+  it('cancels unseen buffering on normal detail exit but keeps an explicitly armed handoff', () => {
+    const url = 'https://video.example/movie.mp4';
+    warmIpadMedia(url);
+    releaseIpadWarmMediaOnDetailLeave();
+    expect(takeIpadWarmMedia(url)).toBeNull();
+
+    warmIpadMedia(url);
+    armIpadWarmHandoff(url);
+    releaseIpadWarmMediaOnDetailLeave();
+    expect(takeIpadWarmMedia(url)).not.toBeNull();
   });
 
   it('expires an unused preload after a bounded lifetime', () => {
