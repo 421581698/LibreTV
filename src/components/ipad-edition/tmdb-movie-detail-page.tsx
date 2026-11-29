@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { db, addFavorite, removeFavorite } from '@/lib/db';
 import { favoriteIdFor } from '@/lib/favorite-id';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -41,6 +42,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   id: string; type: 'movie' | 'tv'; titleFallback: string; posterFallback: string; backdropFallback: string; ratingFallback: string;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const selectedKeys = useAppStore((state) => state.selectedKeys);
   const customAPIs = useAppStore((state) => state.customAPIs);
   const envSources = useAppStore((state) => state.envSources);
@@ -121,6 +123,15 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       sources, yellowFilter, signal: controller.signal, fastStart: true,
       rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
         Date.now(), playbackResourceHealth),
+    }).then((match) => {
+      if (match && !controller.signal.aborted) {
+        const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
+        void queryClient.prefetchQuery({
+          queryKey: ['detail', source.key, String(match.item.vodId), source.url],
+          queryFn: ({ signal }) => api.detail(String(match.item.vodId), source, signal),
+        });
+      }
+      return match;
     }).catch(() => undefined).finally(() => window.clearTimeout(timeout));
     const entry = { media, sources, yellowFilter, controller, promise };
     preload.current = entry;
@@ -129,7 +140,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       window.clearTimeout(timeout);
       if (preload.current === entry) preload.current = null;
     };
-  }, [media, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth]);
+  }, [media, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth, queryClient]);
 
   const toggleSaved = async () => {
     if (saving || saved === undefined) return;
