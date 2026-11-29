@@ -50,6 +50,20 @@ describe('V5 in-flight handoff', () => {
     expect(await result).toMatchObject({ costMs: 20 });
     expect(takeStartupSegment(url)).toBeNull();
   });
+  it('invalidates a pending handoff when the player changes channels', async () => {
+    const url = 'https://v.example/old.ts';
+    let finish: (() => void) | undefined;
+    const task = new Promise<void>((resolve) => { finish = resolve; });
+    trackStartupSegment(url, task);
+    const waiting = awaitStartupSegment(url);
+    clearStartupSegments();
+    storeStartupSegment(url, new Uint8Array([4]).buffer, 9);
+    finish?.();
+    await vi.runAllTicks();
+    expect(await waiting).toBeNull();
+    expect(takeStartupSegment(url)?.costMs).toBe(9);
+  });
+
   it('falls back after 80ms and never waits on a different URL', async () => {
     const url = 'https://v.example/slow.ts';
     const task = new Promise<void>((resolve) => setTimeout(resolve, 200));
