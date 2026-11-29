@@ -9,6 +9,7 @@ import { resolveIpadEpisodeUrl } from './episode-navigation';
 import type { VerifiedIpadResource } from '@/core/resource/coordinator';
 
 const CHANNEL_TTL_MS = 35_000;
+let channelGeneration = 0;
 const SEGMENT_LIMIT_BYTES = STARTUP_SEGMENT_BUDGET / 2;
 /** Background prefetch is deliberately narrower than explicit player navigation. */
 export function isSafeStartupFetchUrl(raw: string): boolean {
@@ -72,6 +73,7 @@ export function getIpadStartupBufferPolicy(connection?: { saveData?: boolean; ef
   return { maxBufferLength: 30, maxMaxBufferLength: 60, maxBufferSize: 60_000_000 };
 }
 function releasePrimary(clearBytes: boolean): void {
+  channelGeneration += 1;
   if (primary) {
     primary.controller.abort();
     clearTimeout(primary.expires);
@@ -104,6 +106,7 @@ async function readBounded(response: Response, maxBytes: number): Promise<ArrayB
 }
 async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void> {
   const { controller, url } = entry;
+  const generation = channelGeneration;
   try {
     const list = await parseM3u8Playlist(url, 0, count === 1 ? 240 : 360,
       { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]), stripLeadAd: false });
@@ -120,24 +123,24 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
     let ready = 0;
     await Promise.all(urls.map((fragmentUrl) => {
       const task = (async () => {
-      if (!isSafeStartupFetchUrl(fragmentUrl)) return;
-      const started = performance.now();
-      try {
-        const response = await fetch(fragmentUrl, {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
-          credentials: 'omit', cache: 'no-store',
-        });
-        const data = await readBounded(response, SEGMENT_LIMIT_BYTES);
-        if (data && !controller.signal.aborted && primary === entry &&
-            storeStartupSegment(buildSegmentCacheKey(fragmentUrl), data, performance.now() - started)) ready++;
-      } catch {
-        // CORS, network or timeout: hls.js uses its original network fallback.
-      }
+        if (!isSafeStartupFetchUrl(fragmentUrl)) return;
+        const started = performance.now();
+        try {
+          const response = await fetch(fragmentUrl, {
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+            credentials: 'omit', cache: 'no-store',
+          });
+          const data = await readBounded(response, SEGMENT_LIMIT_BYTES);
+          if (data && !controller.signal.aborted && primary === entry && generation === channelGeneration &&
+              storeStartupSegment(buildSegmentCacheKey(fragmentUrl), data, performance.now() - started)) ready++;
+        } catch {
+          // CORS, network or timeout: hls.js uses its original network fallback.
+        }
       })();
       trackStartupSegment(buildSegmentCacheKey(fragmentUrl), task);
       return task;
     }));
-    if (primary === entry && !controller.signal.aborted)
+    if (primary === entry && !controller.signal.aborted && generation === channelGeneration)
       entry.state = ready === urls.length ? 'ready' : 'unavailable';
   } catch {
     if (primary === entry && !controller.signal.aborted) entry.state = 'unavailable';
