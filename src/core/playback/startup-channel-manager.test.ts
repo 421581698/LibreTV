@@ -85,13 +85,13 @@ describe('V4 global startup channel', () => {
       episodeIndex: 0, episodeCount: 1,
       detail: { episodes: ['https://backup.example/film.m3u8'] },
     };
-    expect(registerIpadStandby('tmdb:film:1', 'primary', backup as never)).toBe(true);
+    expect(registerIpadStandby('tmdb:film:1', 'primary:11', backup as never)).toBe(true);
     const firstKey = 'primary:11';
     expect(takeIpadStandby('tmdb:other:1', firstKey, 0, new Set())).toBeNull();
     expect(takeIpadStandby('tmdb:film:1', firstKey, 1, new Set())).toBeNull();
     expect(takeIpadStandby('tmdb:film:1', firstKey, 0, new Set(['backup:22']))).toBeNull();
     // The backup is keyed by provider, not film's CMS item ID.
-    expect(takeIpadStandby('tmdb:film:1', 'primary', 0, new Set())?.vodId).toBe('22');
+    expect(takeIpadStandby('tmdb:film:1', 'primary:11', 0, new Set())?.vodId).toBe('22');
     expect(takeIpadStandby('tmdb:film:1', 'primary', 0, new Set())).toBeNull();
   });
 });
