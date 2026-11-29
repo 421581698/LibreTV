@@ -75,6 +75,24 @@ describe('iPad automatic playback coordinator', () => {
     expect(attempts).toBe(2);
   });
 
+  it('fastStart does not wait for a stalled detail when another provider verifies', async () => {
+    vi.spyOn(api, 'search').mockResolvedValue({ list, failures: [] } as never);
+    let firstReleased = false;
+    let releaseFirst!: () => void;
+    const slow = new Promise<void>((resolve) => { releaseFirst = () => { firstReleased = true; resolve(); }; });
+    vi.spyOn(api, 'detail').mockImplementation(async (id) => {
+      if (id === '1') await slow;
+      return { videoInfo: { title: expected.titles[0] },
+        episodes: ['https://video.example/film.mp4'] } as never;
+    });
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal, fastStart: true,
+    });
+    expect(result?.item.vodId).toBe('2');
+    expect(firstReleased).toBe(false);
+    releaseFirst();
+  });
+
   it('fastStart never promotes a mismatched-title detail', async () => {
     const candidate = [{ sourceKey: 'good', sourceName: 'Good', vodId: 'wrong',
       name: 'Spider-Man: Far From Home' }];
