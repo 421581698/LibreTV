@@ -106,3 +106,61 @@ export function releaseIpadWarmMediaOnDetailLeave(): void {
 }
 
 export function cancelIpadWarmMedia() { dispose(); }
+
+
+/**
+ * Non-native HLS cannot safely transfer an MSE SourceBuffer between ArtPlayer
+ * instances. Best-effort warm only the initial HLS playlist via the browser
+ * HTTP cache; the real hls.js pipeline still owns decoding and media loading.
+ * Never fetch protected segment bytes, keys, or large playlists in this path.
+ */
+interface HlsWarm {
+  url: string;
+  controller: AbortController;
+  expires: ReturnType<typeof setTimeout>;
+  promise: Promise<void>;
+}
+let hlsWarm: HlsWarm | null = null;
+function cancelHlsWarm() {
+  if (!hlsWarm) return;
+  const current = hlsWarm;
+  hlsWarm = null;
+  current.controller.abort();
+  clearTimeout(current.expires);
+}
+export function warmIpadHlsManifest(url: string): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined' ||
+    !validateSourceUrl(url) || getMediaPlaybackKind(url) !== 'hls' ||
+    document.visibilityState !== 'visible') return false;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (conn?.saveData || /^(slow-)?2g$/.test(conn?.effectiveType ?? '')) return false;
+  if (hlsWarm?.url === url && !hlsWarm.controller.signal.aborted) return true;
+  cancelHlsWarm();
+  const controller = new AbortController();
+  const promise = fetch(url, { signal: controller.signal, cache: 'default', credentials: 'omit',
+    headers: { Accept: 'application/vnd.apple.mpegurl,application/x-mpegURL,*/*' },
+  }).then(async (response) => {
+    // Read only small public manifests; reject streaming unbounded contents.
+    if (!response.ok || Number(response.headers.get('content-length') || '0') > 128 * 1024) return;
+    const reader = response.body?.getReader();
+    if (!reader) return;
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 128 * 1024) { await reader.cancel(); break; }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }).catch(() => {});
+  const entry: HlsWarm = {
+    url, controller, promise,
+    expires: setTimeout(() => { if (hlsWarm === entry) cancelHlsWarm(); }, 30_000),
+  };
+  hlsWarm = entry;
+  return true;
+}
+export function releaseIpadHlsWarmOnDetailLeave() { cancelHlsWarm(); }
