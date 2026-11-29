@@ -63,6 +63,19 @@ export function warmIpadMedia(url: string): boolean {
   return true;
 }
 
+/** Start a ready, muted native buffer synchronously from the Play gesture. */
+export function beginIpadWarmPlayback(url: string): boolean {
+  const active = session;
+  if (!active || active.url !== url || active.video.error || active.video.readyState < 2) return false;
+  // Never play sound underneath the detail page while the route transitions.
+  active.video.muted = true;
+  void active.video.play().catch(() => {
+    // Safari can still require an on-screen gesture. The mounted player owns
+    // the existing manual Play fallback; no hidden autoplay retry occurs.
+  });
+  return true;
+}
+
 /**
  * ArtPlayer's documented proxy option can use this exact pre-created element.
  * Moving it keeps the browser's native buffer rather than opening a new stream.
