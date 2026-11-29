@@ -25,7 +25,7 @@ const FakeHls = { DefaultConfig: { loader: FakeNetworkLoader } };
 beforeEach(() => {
   vi.stubGlobal('window', { location: { pathname: '/ipad-edition/watch' } });
   vi.mocked(takeStartupSegment).mockReset();
-  vi.mocked(readCachedSegment).mockClear();
+  vi.mocked(readCachedSegment).mockReset().mockResolvedValue(null);
   networkLoad.mockReset();
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
