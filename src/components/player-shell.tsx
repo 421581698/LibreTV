@@ -9,6 +9,7 @@ import type { PlaybackSample } from '@/lib/playback-telemetry';
 import { getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
 import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
+import { getIpadStartupBufferPolicy } from '@/core/playback/startup-channel-manager';
 import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
@@ -910,13 +911,18 @@ export function PlayerShell({
   // 30s 常规缓冲、60s 上限；网络抖动由 HLS 自身重试与 ABR 处理。
   const buildHlsConfig = (): Partial<HlsConfig> => {
     const p = propsRef.current;
+    const ipadStartup = typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/ipad-edition/watch');
+    const connection = typeof navigator === 'undefined' ? undefined :
+      (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const buffer = ipadStartup ? getIpadStartupBufferPolicy(connection) : null;
     return {
       debug: false,
       enableWorker: true,
       backBufferLength: 30,
-      maxBufferLength: 30,
-      maxMaxBufferLength: 60,
-      maxBufferSize: 60 * 1000 * 1000,
+      maxBufferLength: buffer?.maxBufferLength ?? 30,
+      maxMaxBufferLength: buffer?.maxMaxBufferLength ?? 60,
+      maxBufferSize: buffer?.maxBufferSize ?? 60 * 1000 * 1000,
       maxBufferHole: 0.5,
       fragLoadingMaxRetry: 6,
       fragLoadingRetryDelay: 1000,
