@@ -19,6 +19,7 @@ import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title'
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { warmIpadMedia } from '@/core/playback/instant-session';
+import { markIpadPlayClick } from '@/core/playback/startup-metrics';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig, VideoDetail } from '@/lib/types';
 
@@ -168,6 +169,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       setPlaybackStatus('尚未启用可用点播源。请先在设置中启用点播源，再点击开始播放。');
       return;
     }
+    markIpadPlayClick();
     const controller = new AbortController();
     let timedOut = false;
     const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 20_000);
