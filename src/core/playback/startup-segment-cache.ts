@@ -38,3 +38,26 @@ export function takeStartupSegment(url: string): { data: ArrayBuffer; costMs: nu
   remove(url);
   return entry && entry.expires > Date.now() ? { data: entry.data, costMs: entry.costMs } : null;
 }
+
+/** Share only an already-running exact fragment request, never start a new one.
+ * A cold or slow prefetch must not hold up the player's normal network path. */
+const pending = new Map<string, Promise<unknown>>();
+export function trackStartupSegment(url: string, task: Promise<unknown>): void {
+  pending.set(url, task);
+  void task.catch(() => {}).finally(() => {
+    if (pending.get(url) === task) pending.delete(url);
+  });
+}
+export async function awaitStartupSegment(url: string, waitMs = 80): Promise<ReturnType<typeof takeStartupSegment>> {
+  const task = pending.get(url);
+  if (!task) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([task.catch(() => {}), new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, waitMs);
+    })]);
+    return takeStartupSegment(url);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
