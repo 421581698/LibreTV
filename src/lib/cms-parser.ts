@@ -195,7 +195,8 @@ export function parseDetail(
     ...(episodeItems.length > 0 ? { episodeItems: episodeItemsWithMetadata } : {}),
     videoInfo: {
       title: str(vod.vod_name),
-      originalTitle: str(vod.vod_en),
+      // vod_en is a CMS URL/search slug, not an authoritative original title.
+      originalTitle: str(vod.vod_original_title) || str(vod.original_title),
       cover: str(vod.vod_pic),
       desc: cmsDescriptionToText(vod.vod_content),
       typeName: str(vod.type_name),
