@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelIpadWarmMedia, takeIpadWarmMedia, warmIpadMedia } from './instant-session';
+import { beginIpadWarmPlayback, cancelIpadWarmMedia, takeIpadWarmMedia, warmIpadMedia } from './instant-session';
 
 function fakeVideo(canPlayHls = true) {
   const attrs = new Map<string, string>();
   const video = {
-    src: '', preload: '', muted: false, playsInline: false,
+    src: '', preload: '', muted: false, playsInline: false, readyState: 3,
     error: null as MediaError | null,
     dataset: {} as Record<string, string>,
     style: { cssText: '' },
     load: vi.fn(),
     pause: vi.fn(),
+    play: vi.fn().mockResolvedValue(undefined),
     remove: vi.fn(),
     canPlayType: vi.fn(() => canPlayHls ? 'probably' : ''),
     addEventListener: vi.fn(),
@@ -50,6 +51,18 @@ describe('native iPad preload channel', () => {
     expect(video.dataset.libretvWarmUrl).toBe(url);
     expect(video.load).toHaveBeenCalledTimes(1);
     expect(takeIpadWarmMedia(url)).toBeNull();
+  });
+
+  it('never autoplays while browsing and starts muted only on an exact user choice', () => {
+    const url = 'https://video.example/movie.mp4';
+    warmIpadMedia(url);
+    const video = vi.mocked(document.createElement).mock.results[0].value as ReturnType<typeof fakeVideo>;
+    expect(video.play).not.toHaveBeenCalled();
+    expect(beginIpadWarmPlayback('https://video.example/other.mp4')).toBe(false);
+    expect(video.play).not.toHaveBeenCalled();
+    expect(beginIpadWarmPlayback(url)).toBe(true);
+    expect(video.play).toHaveBeenCalledTimes(1);
+    expect(video.muted).toBe(true);
   });
 
   it('releases old prebuffers when another title replaces the session', () => {
