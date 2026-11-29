@@ -54,6 +54,27 @@ describe('iPad automatic playback coordinator', () => {
     releaseSlow();
   });
 
+
+  it('fastStart switches past a definitively broken stream without showing a source picker', async () => {
+    vi.spyOn(api, 'search').mockResolvedValue({ list, failures: [] } as never);
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/film.mp4'],
+    } as never);
+    let attempts = 0;
+    vi.spyOn(api, 'liveProbe').mockImplementation(async (urls) => ({
+      results: [{ url: urls[0], ok: ++attempts > 1,
+        status: attempts === 1 ? 404 : 206,
+        level: attempts === 1 ? undefined : 'segment' as const }],
+    }));
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      fastStart: true,
+    });
+    expect(result?.source.key).toBe('good');
+    expect(attempts).toBe(2);
+  });
+
   it('fastStart never promotes a mismatched-title detail', async () => {
     const candidate = [{ sourceKey: 'good', sourceName: 'Good', vodId: 'wrong',
       name: 'Spider-Man: Far From Home' }];
