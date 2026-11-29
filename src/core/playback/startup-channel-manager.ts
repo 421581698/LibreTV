@@ -56,9 +56,9 @@ let primary: PrimaryChannel | null = null;
 let standby: PreparedStandby | null = null;
 let explicitHandoff = false;
 
-export function ipadStartupSegmentCount(connection?: { saveData?: boolean; effectiveType?: string }): number {
+export function ipadStartupSegmentCount(connection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number }): number {
   if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) return 0;
-  return connection?.effectiveType === '3g' ? 1 : 2;
+  return connection?.effectiveType === '3g' || (connection?.downlink !== undefined && connection.downlink < 2) || (connection?.rtt !== undefined && connection.rtt > 500) ? 1 : 2;
 }
 export function getIpadStartupBufferPolicy(connection?: { saveData?: boolean; effectiveType?: string }): {
   maxBufferLength: number; maxMaxBufferLength: number; maxBufferSize: number;
@@ -66,7 +66,7 @@ export function getIpadStartupBufferPolicy(connection?: { saveData?: boolean; ef
   if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) {
     return { maxBufferLength: 10, maxMaxBufferLength: 20, maxBufferSize: 16_000_000 };
   }
-  if (connection?.effectiveType === '3g') {
+  if (ipadStartupSegmentCount(connection) === 1) {
     return { maxBufferLength: 16, maxMaxBufferLength: 30, maxBufferSize: 32_000_000 };
   }
   return { maxBufferLength: 30, maxMaxBufferLength: 60, maxBufferSize: 60_000_000 };
