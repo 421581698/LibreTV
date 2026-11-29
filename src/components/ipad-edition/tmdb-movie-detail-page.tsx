@@ -17,8 +17,10 @@ import { fromTmdbMedia, type TmdbCatalogue } from '@/core/adapters/tmdb';
 import { resolveMedia } from '@/core/media/resolve-media';
 import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title';
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
+import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
+import { warmIpadMedia } from '@/core/playback/instant-session';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
-import type { SourceConfig } from '@/lib/types';
+import type { SourceConfig, VideoDetail } from '@/lib/types';
 
 type TmdbPerson = { id: number; name: string; character?: string; profile_path?: string | null; job?: string };
 type TmdbTitle = TmdbCatalogue & {
@@ -117,6 +119,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   // or start audible playback until the viewer explicitly presses Play.
   useEffect(() => {
     if (!media || !sources.length) return;
+    router.prefetch('/ipad-edition/watch');
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     const promise = findMediaResource(media, {
@@ -126,9 +129,16 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     }).then((match) => {
       if (match && !controller.signal.aborted) {
         const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
+        const queryKey = ['detail', source.key, String(match.item.vodId), source.url];
         void queryClient.prefetchQuery({
-          queryKey: ['detail', source.key, String(match.item.vodId), source.url],
+          queryKey,
           queryFn: ({ signal }) => api.detail(String(match.item.vodId), source, signal),
+          staleTime: 5 * 60_000,
+        }).then(() => {
+          if (controller.signal.aborted) return;
+          const detail = queryClient.getQueryData<VideoDetail>(queryKey);
+          const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
+          if (episode && validateSourceUrl(episode)) warmIpadMedia(episode);
         });
       }
       return match;
@@ -140,7 +150,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       window.clearTimeout(timeout);
       if (preload.current === entry) preload.current = null;
     };
-  }, [media, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth, queryClient]);
+  }, [media, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth, queryClient, router]);
 
   const toggleSaved = async () => {
     if (saving || saved === undefined) return;
