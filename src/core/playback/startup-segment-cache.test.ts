@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearStartupSegments, startupSegmentBytes, storeStartupSegment,
-  takeStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
+  takeStartupSegment, trackStartupSegment, awaitStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-29T00:00:00Z')); clearStartupSegments(); });
 afterEach(() => { clearStartupSegments(); vi.useRealTimers(); });
@@ -34,5 +34,30 @@ describe('V4 bounded startup bytes', () => {
     storeStartupSegment(url, new Uint8Array([1]).buffer, 5);
     clearStartupSegments();
     expect(takeStartupSegment(url)).toBeNull();
+  });
+});
+
+describe('V5 in-flight handoff', () => {
+  it('transfers the exact pending fragment once without waiting the full deadline', async () => {
+    const url = 'https://v.example/pending.ts';
+    const task = new Promise<void>((resolve) => setTimeout(() => {
+      storeStartupSegment(url, new Uint8Array([7]).buffer, 20);
+      resolve();
+    }, 20));
+    trackStartupSegment(url, task);
+    const result = awaitStartupSegment(url);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await result).toMatchObject({ costMs: 20 });
+    expect(takeStartupSegment(url)).toBeNull();
+  });
+  it('falls back after 80ms and never waits on a different URL', async () => {
+    const url = 'https://v.example/slow.ts';
+    const task = new Promise<void>((resolve) => setTimeout(resolve, 200));
+    trackStartupSegment(url, task);
+    expect(await awaitStartupSegment(url + '?other')).toBeNull();
+    const result = awaitStartupSegment(url);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(await result).toBeNull();
+    await vi.advanceTimersByTimeAsync(120);
   });
 });
