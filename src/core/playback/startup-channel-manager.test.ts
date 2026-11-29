@@ -53,7 +53,7 @@ describe('V4 global startup channel', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('does not prefetch encrypted, byterange or fMP4 streams, leaving regular HLS fallback intact', async () => {
+  it('does not prefetch encrypted streams, leaving regular HLS fallback intact', async () => {
     vi.mocked(parseM3u8Playlist).mockResolvedValue({
       segments: [{ url: segment, duration: 6 }], byterange: false,
       aesConf: { method: 'AES-128', uri: 'https://video.example/key' },
@@ -63,6 +63,20 @@ describe('V4 global startup channel', () => {
     await vi.waitFor(() => expect(ipadStartupChannelStatus()).toBe('unavailable'));
     expect(fetch).not.toHaveBeenCalled();
     expect(startupSegmentBytes()).toBe(0);
+  });
+
+  it('prebuffers fMP4 initialization bytes together with the first media fragment', async () => {
+    const init = 'https://video.example/movie/init.mp4';
+    const frag = 'https://video.example/movie/chunk.m4s';
+    vi.mocked(parseM3u8Playlist).mockResolvedValue({
+      segments: [{ url: frag, duration: 4 }], initSegment: init,
+      totalDuration: 4, mediaSequence: 0, byterange: false,
+    } as never);
+    expect(startIpadStartupChannel(hls)).toBe(true);
+    await vi.waitFor(() => expect(ipadStartupChannelStatus()).toBe('ready'));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(takeStartupSegment(init)?.data.byteLength).toBe(3);
+    expect(takeStartupSegment(frag)?.data.byteLength).toBe(3);
   });
 
   it('releases unseen buffer on detail exit and preserves only an explicit Play handoff', async () => {
