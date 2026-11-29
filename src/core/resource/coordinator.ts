@@ -2,7 +2,7 @@ import { resolveIpadCrossSourceEpisodeIndex, resolveIpadEpisodeUrl } from '@/cor
 import { api, type LiveProbeResult } from '@/lib/client-api';
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { validateSourceUrl } from '@/lib/utils';
-import type { SearchResultItem, SourceConfig } from '@/lib/types';
+import type { SearchResultItem, SourceConfig, VideoDetail } from '@/lib/types';
 import { ipadIdentityKey, type IpadMovieIdentity } from '@/core/identity/assess-media';
 import { decideEvidence } from '@/core/evidence/decision';
 import { getRejectedIpadResourceKeys, recordIpadResourceVerdict } from '@/core/resource/verdict-registry';
@@ -12,6 +12,8 @@ export interface VerifiedIpadResource {
   source: SourceConfig;
   episodeCount: number;
   episodeIndex: number;
+  /** Reuse identity-verified detail in the player cache; never fetch it twice. */
+  detail?: VideoDetail;
 }
 
 export interface IpadResourceDiagnostic {
@@ -156,7 +158,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         }
         diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
           verdict: assessment.identity, reasons: assessment.reasons });
-        const verified = { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex };
+        const verified = { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex, detail };
         // A confirmed segment outranks a reachable-only or inconclusive source.
         // Keep at most two provisional checks so recovery remains bounded.
         if (options.fastStart || (probe?.ok && probe.level === 'segment')) return verified;
@@ -297,7 +299,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
           verdict: evidence.identity, reasons: evidence.reasons };
         recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
         options.onDiagnostic?.(diagnostic);
-        return { item, source, episodeCount: detail.episodes.length, episodeIndex };
+        return { item, source, episodeCount: detail.episodes.length, episodeIndex, detail };
       } catch {
         if (signal.aborted) break;
         options.onDiagnostic?.({ sourceKey: source.key, vodId: String(item.vodId),
