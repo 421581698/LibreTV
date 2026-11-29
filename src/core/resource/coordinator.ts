@@ -52,8 +52,10 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
     onDiagnostic?.(record);
   };
 
-  for (const term of terms) {
-    if (signal.aborted) return undefined;
+  let nextTerm = 0;
+  const searchWorker = async () => {
+  while (!signal.aborted && nextTerm < terms.length) {
+    const term = terms[nextTerm++];
     try {
       const response = await api.search(term, usableSources, yellowFilter, { signal });
       if (signal.aborted) return undefined;
@@ -73,6 +75,10 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
       ] });
     }
   }
+
+  };
+  await Promise.all(Array.from({ length: Math.min(3, terms.length) }, searchWorker));
+  if (signal.aborted) return undefined;
 
   const ranked = rank ? rank(Array.from(matches.values(), (value) => value.item)) :
     Array.from(matches.values(), (value) => value.item);
