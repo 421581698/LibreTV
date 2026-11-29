@@ -209,6 +209,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       }).replace('/watch?', '/ipad-edition/watch?');
       const verifiedParams = new URLSearchParams(watchUrl.split('?')[1] || '');
       appendMediaIdentityParams(verifiedParams, media, match.item.year);
+      verifiedParams.set('fastStart', '1');
       if (!controller.signal.aborted) router.push('/ipad-edition/watch?' + verifiedParams.toString());
     } catch (error) {
       if (!controller.signal.aborted) setPlaybackStatus(error instanceof Error ? error.message : '播放资源查询失败，请稍后重试。');
