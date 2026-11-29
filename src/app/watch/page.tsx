@@ -1,6 +1,6 @@
 'use client';
 
-import { assessIpadMovieIdentity, explainIpadIdentity } from '@/core/identity/assess-media';
+import { assessIpadMovieIdentity } from '@/core/identity/assess-media';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { useAutomaticIpadPlaybackRecovery } from '@/core/playback/recovery';
 import { historyIdFor } from '@/lib/history-id';
@@ -240,6 +240,15 @@ function WatchContent() {
     requestKey: runtimeRecoveryRequested ? String(runtimeRecovery.attempt) : 'initial',
     resumePosition: runtimeRecoveryRequested ? runtimeRecovery.position : undefined,
   });
+  const identityExitRef = useRef('');
+  useEffect(() => {
+    if (!verified || !identityMismatch || identityRecoveryPending) return;
+    const key = searchParams.toString();
+    if (identityExitRef.current === key) return;
+    identityExitRef.current = key;
+    toast('暂时没有可确认的播放资源，请稍后重试。', 'info');
+    router.replace(catalogueReturnHref || '/ipad-edition/search?q=' + encodeURIComponent(titleParam));
+  }, [verified, identityMismatch, identityRecoveryPending, searchParams, toast, router, catalogueReturnHref, titleParam]);
   const videoTitle = isReadableTitle(titleParam) ? titleParam.trim() : isReadableTitle(detailTitle) ? detailTitle : '未知视频';
   const displayedPosition = scrubbingPosition ?? watchClock.position;
   const hasFiniteDuration = Number.isFinite(watchClock.duration) && watchClock.duration > 0;
@@ -1117,27 +1126,7 @@ function WatchContent() {
     );
   }
   if (identityMismatch) {
-    const recoveryAction = "inline-flex min-h-11 items-center justify-center rounded-full border border-current/20 px-5 py-3 text-sm font-medium text-content no-underline";
-    return (
-      <main className="min-h-screen flex items-center justify-center px-4 py-12">
-        <section data-friday-material="cinema" className="w-full max-w-lg rounded-3xl border border-current/10 bg-white/60 dark:bg-black/30 backdrop-blur-xl p-6 text-center shadow-lg" aria-labelledby="identity-error-title">
-          <h1 id="identity-error-title" className="text-content text-xl font-semibold mb-3">{identityAssessment?.status === 'uncertain' ? '影片资源暂未确认' : '影片资源不匹配'}</h1>
-          <p className="text-sm text-muted mb-4">请求影片：{titleParam}；资源返回：{detailTitle || '未知'}。{identityAssessment ? explainIpadIdentity(identityAssessment) : ''}。自动核验未找到可确认的资源，暂未播放。</p>
-          <div className="flex flex-wrap justify-center gap-3">
-            {catalogueReturnHref ? <a href={catalogueReturnHref} className={recoveryAction}>返回影片详情</a> : null}
-            <a href={`/ipad-edition/search?q=${encodeURIComponent(titleParam)}`} className={recoveryAction}>重新搜索影片</a>
-            <a href="/ipad-edition" className={recoveryAction}>返回首页</a>
-          </div>
-          <details className="mt-5 text-left text-xs text-muted break-words">
-            <summary className="cursor-pointer text-center">查看身份核验详情</summary>
-            <p className="mt-3">目录片名及别名：{expectedIpadIdentity.titles.join(' / ') || '未提供'}</p>
-            <p>资源原始片名：{detailQuery.data?.videoInfo?.originalTitle || '未提供'}</p>
-            <p>目录年份：{expectedIpadIdentity.year || '未提供'}；资源年份：{detailQuery.data?.videoInfo?.year || '未提供'}</p>
-            <p>目录标识：{catalogueReturnId || '未提供'}</p>
-          </details>
-        </section>
-      </main>
-    );
+    return <div className="min-h-screen flex items-center justify-center" role="status" aria-label="正在处理播放请求"><Spinner size="lg" /></div>;
   }
   if (sourceUrlInvalid) {
     return (
