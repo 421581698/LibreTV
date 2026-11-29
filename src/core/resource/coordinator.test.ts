@@ -48,12 +48,29 @@ describe('iPad automatic playback coordinator', () => {
       list: [{ sourceKey: 'good', sourceName: 'Good', vodId: '3',
         name: '蜘蛛侠：英雄归来', year: '2017' }], failures: [],
     } as never);
-    const detail = vi.spyOn(api, 'detail');
+    const detail = vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: '蜘蛛侠：英雄归来', year: '2017' },
+      episodes: ['https://video.example/wrong.mp4'],
+    } as never);
     const result = await findVerifiedIpadResource({
       expected, sources, yellowFilter: false, signal: new AbortController().signal,
     });
     expect(result).toBeUndefined();
-    expect(detail).not.toHaveBeenCalled();
+    expect(detail).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers a noncanonical search label when authoritative detail matches', async () => {
+    vi.spyOn(api, 'search').mockResolvedValue({
+      list: [{ ...list[1], name: '供应商自定义显示名称' }], failures: [],
+    } as never);
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/film.mp4'],
+    } as never);
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(result?.source.key).toBe('good');
   });
 
   it('does not reuse excluded resources when recovering', async () => {

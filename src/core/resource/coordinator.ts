@@ -90,7 +90,6 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
   if (signal.aborted) return undefined;
 
   for (const item of resultsByTerm.flat()) {
-    if (!expected.titles.some((title) => title.trim() && matchesMovieTitle(title, item.name))) continue;
     const source = usableSources.find((candidate) => candidate.key === item.sourceKey);
     if (!source) continue;
     const key = ipadResourceKey(item.sourceKey, String(item.vodId));
@@ -98,8 +97,14 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
     matches.set(key, { item, source });
   }
 
-  const ranked = rank ? rank(Array.from(matches.values(), (value) => value.item)) :
-    Array.from(matches.values(), (value) => value.item);
+  const candidates = Array.from(matches.values(), (value) => value.item);
+  const exact = (item: SearchResultItem) => expected.titles.some(
+    (title) => title.trim() && matchesMovieTitle(title, item.name),
+  );
+  // Search labels are discovery hints, not authoritative detail metadata.
+  // Exact matches retain priority; other returned hits get a bounded detail check.
+  const order = (items: SearchResultItem[]) => rank ? rank(items) : items;
+  const ranked = [...order(candidates.filter(exact)), ...order(candidates.filter(item => !exact(item)))];
   const maxDetails = Math.min(24, Math.max(1, options.maxDetails ?? 12));
   let inspected = 0;
   let fallback: VerifiedIpadResource | undefined;
@@ -171,5 +176,5 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         verdict: 'unavailable', reasons: [error instanceof Error ? error.name : 'detail-failed'] });
     }
   }
-  return fallback;
+  return signal.aborted ? undefined : fallback;
 }
