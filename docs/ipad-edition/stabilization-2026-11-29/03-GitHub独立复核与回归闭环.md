@@ -5,7 +5,7 @@
 ## 1. 基准与证据来源
 
 - 复核前 HEAD：`9e0342591176ae7be0c8cdcef7950ba0faec77f7`；PR #99 为 open + Draft，base=`feature/libretv-ipad-edition-foundation`。
-- 本轮测试修正提交：`f45c1b9d44ac6461f81a3580e34a14d5c67177d3`，仅修改 `scripts/ipad-phone-viewport-preview-smoke.mjs`。修正后完整 CI 需以新 HEAD 结果重新验收。
+- 本轮测试修正提交：`f45c1b9d44ac6461f81a3580e34a14d5c67177d3`，仅修改 `scripts/ipad-phone-viewport-preview-smoke.mjs`。随后 d6167633 exact-SHA 八项 Actions 工作流均通过；其后每次提交仍需独立复验。
 - 原始失败工作流：[`46229962038`](https://github.com/421581698/LibreTV/actions/runs/46229962038)，job `141243334963`，完成时间 2026-11-29 05:52 UTC。
 - 成功的 exact-SHA 工作流（针对 9e034259）：[Verify](https://github.com/421581698/LibreTV/actions/runs/46229961997)、[Resource Playback](https://github.com/421581698/LibreTV/actions/runs/46229962000)、[HLS Browser](https://github.com/421581698/LibreTV/actions/runs/46229962057)、[HLS External](https://github.com/421581698/LibreTV/actions/runs/46229962035)、[Collector](https://github.com/421581698/LibreTV/actions/runs/46229962158)、[Redis](https://github.com/421581698/LibreTV/actions/runs/46229962059)、[Preview readiness](https://github.com/421581698/LibreTV/actions/runs/46229962175)。
 - 9e034259 的 14 个 commit check runs：**11 success / 1 neutral / 2 failure**。此前“2 长流程仍运行”已过时。
@@ -15,7 +15,7 @@
 
 | ID | 等级 | 位置 / 复现 | 证据 | 根因判定 | 修复提交 | 闭环状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| PR99-CI-001 | P1（封版门禁） | 9e034259 Preview workflow → phone Chromium audit：354px light/dark PASS，随后 375px light 点击菜单后 `.ipad-nav__sidebar.is-open` 等待超过 10s | job 141243334963，`scripts/ipad-phone-viewport-preview-smoke.mjs:40` | 未定；交互实际故障与 hydration/布局竞争均待区分，不得推定纯测试误报 | f45c1b9d | **待新 SHA CI 复验**；本次添加 handler/布局就绪门禁、失败截图、运行态诊断，不自动重试或掩盖失败 |
+| PR99-CI-001 | P1（封版门禁） | 9e034259 Preview workflow → phone Chromium audit：354px light/dark PASS，随后 375px light 点击菜单后 `.ipad-nav__sidebar.is-open` 等待超过 10s | job 141243334963，`scripts/ipad-phone-viewport-preview-smoke.mjs:40` | 未定；交互实际故障与 hydration/布局竞争均待区分，不得推定纯测试误报 | f45c1b9d | **9c4c 以前的 d6167633 exact-SHA Preview 回归已通过**（354/375/390/430px × light/dark 8/8）；未独立证明生产环境根因，只关闭本次 CI 门禁；未掩盖失败 |
 | PR99-CI-002 | 外部阻断 | Workers Builds: libretv 返回 failure | check 141243349938；既有台账记载 build minutes exhausted | 既有证据指向 Cloudflare 构建分钟配额；不能用其解释 PR99-CI-001 | 无 | 待配额恢复后复查，不擅改生产设置 |
 | PR99-STACK-001 | 整合风险 | #100 / #114 均以 #99 为 base；其各自分支已经与 #99 HEAD diverged | GitHub compare API，详见 §3 | 上下游共改或重放的风险，未验证安全合并 | 无 | 封版整合前复核；不 cherry-pick、不改其他 PR |
 | PR99-MERGE-001 | 平台状态冲突 | GitHub mergeable=false；base→head 比较 ahead=2870、behind=0 | GitHub PR / compare API | base 是 head 祖先，但 GitHub 的 dirty 标记不能仅据 behind=0 断言为缓存错误 | 无 | 待隔离、只读合并树验证；不 rebase、不改 base |
@@ -62,3 +62,47 @@ GitHub `compare` 的 diverged/ahead/behind 是分支差异计数，**不等同**
 
 ---
 内容由 AI 根据上述 GitHub 实际记录编制；所有状态均绑定具体 SHA，不以该文档本身替代测试。
+
+
+## 6. 同批次离线合并树、Dolby 专项与完整仓库备份（9c4c15ff）
+
+本节是 **2026-11-29 06:41 UTC** GitHub Runner 的实际执行证据，审计 commit `9c4c15ffd2090ba9992691c81f25b09a9caa5c40`。新工作流：[PR99 Isolated Seal Audit and Full Backup](https://github.com/421581698/LibreTV/actions/runs/46234604353)。所有 Git 操作发生在 Actions 临时 checkout 中，未合并、未更新分支引用，也未部署生产。
+
+### 合并树证明（独立于 GitHub mergeable 字段）
+
+| 对象 | 真正执行的检查 | 结果 |
+| --- | --- | --- |
+| 基础分支 → PR #99 | `git merge-base --is-ancestor BASE HEAD` + `git merge-tree --write-tree BASE HEAD`，比较计算树与 HEAD 树 | **PASS**；两者均为 `6ffcc5b9cb5a15935e4f9d67151b9e85c8321560` |
+| PR #100 → #99 | `git merge-tree --write-tree HEAD origin/feature/ipad-css-important-cleanup` | **CONFLICT**；`.github/workflows/deploy-ipad-edition-preview.yml`、`.github/workflows/ipad-edition-verify.yml` |
+| PR #114 → #99 | `git merge-tree --write-tree HEAD origin/feature/ipad-player-interaction-fixes` | **CONFLICT**；`src/app/ipad-edition/watch/page.tsx`、`src/components/player-shell.tsx`、`src/components/switch-source.tsx` |
+
+因此：#99 相对基础分支的 Git 合并树无冲突，**但不表示 GitHub 当前的 PR 合并权限/计算状态已恢复**；两个下游 PR 确有冲突，禁止无审计直接整体合入。#100 旧版 Preview 触发/门禁与现行六项 exact-SHA 门禁冲突；#114 的独立 `IpadEditionWatchPlayer` 架构与 #99 当前共享 `WatchPage` + `PlaybackEditionProvider` 架构不一致，**保留现行安全守卫，不 cherry-pick 老分支**。
+
+### #114 行为回归与 Dolby 分层验收
+
+- `edition-contracts.json`：9 个静态结构守卫 PASS（仅结构检查，**不等于行为或硬件等价证明**）。
+- Node `extract-av1-rpu` + HEVC frame mapper：**22/22 通过**，包含 T.35/EMDF、RPU、MP4/IVF 时间戳及拒绝歧义路径。
+- Vitest：**53 通过、1 跳过**（6 个测试文件），涵盖 HLS 帧时间轴、AV1 OBU、RPU Ed25519 证据、选集及播放状态。
+- 上一完整 Preview `d6167633`：CMS 换源、公开 HLS 解码、控件和小屏浏览器交互成功。**真实授权 CMS 的剧集身份绑定、iPad Safari、HDR/Dolby 实际显示输出仍未验收。**
+- HEVC / HLS / AV1 的解析、签名证据、时序证明分别记录；任何元数据 PASS 均不能证明 Dolby 原生解码、RPU 驱动动态渲染或 HDR 显示链路。
+
+### 全量备份与校验
+
+- Git full-history bundle（HEAD `9c4c15ff`）：`libretv-pr99-9c4c15ffd209-full-history.bundle`（9,479,671 B），`git bundle verify` **PASS**，SHA-256 `f0d3655a927c56cf915dd3175da03217db6ff3edb1c74d751a982c86695aa871`。
+- Git HEAD tracked-source archive：`libretv-pr99-9c4c15ffd209-source.tar.gz`（1,844,796 B），SHA-256 `dd42065114d0d9291e29517cb8619fe693ba8ec80186c960816a1c25ca49abf8`。
+- 两份备份连同合并树报告、测试日志、SHA256SUMS 均已由 GitHub Actions 上传为 [artifact 15299556471](https://github.com/421581698/LibreTV/actions/runs/46234604353/artifacts/15299556471)，保留 30 天。Git bundle 只包含仓库历史中的已追踪对象；不含 Runner 环境变量和私有部署凭据。
+
+### 外部依赖明确保留，不影响其余任务
+
+| 门禁 | 当前状态 | 无法据现有证据宣称的事情 |
+| --- | --- | --- |
+| TestSprite | **NOT RUN**，Preview 作业的 `TESTSPRITE_PROJECT_ID` 为空 | 不能用其脚本步骤绿色推断 TestSprite 通过 |
+| 正式 CMS | **BLOCKED**：无用户授权源、凭据与确切 episode→asset 绑定实测 | 公开 HLS Smoke 不代表电影剧集合法授权或身份正确 |
+| iPad Safari | **BLOCKED**：无真实 iPad Safari 操作证据 | Chromium 触摸模拟非真机 |
+| HDR / Dolby Vision 硬件 | **BLOCKED**：无兼容硬件与显示链路证据 | RPU 解析和帧映射不能证明原生 HDR/DV 输出 |
+| Cloudflare Workers Builds | **独立 external failure**：先前配额证据仍需配额恢复后的最新复核 | 不把全部 Actions 通过冒称所有第三方 Check 通过 |
+
+本次文件更新会形成更新的分支 HEAD：**9c4c15ff 的证明和备份不会自动转移到更新 HEAD**；新提交必须让隔离审计与 CI 重新跑完才算完成新的封版基线。
+
+---
+本次新增证据归档由 AI 根据 GitHub Actions 可检查运行结果编制，任何未运行项目均不计 PASS。
