@@ -9,7 +9,14 @@ export function resolveIpadEpisodeUrl(
   directUrl = '',
 ): string {
   if (!Number.isSafeInteger(index) || index < 0) return '';
-  if (episodes.length > 0) return index < episodes.length ? episodes[index] || '' : '';
+  if (episodes.length > 0) {
+    if (index >= episodes.length) return '';
+    const url = episodes[index] || '';
+    // Identical provider URLs for two episode identities cannot prove that a
+    // different episode is being played. Reject them on direct links as well.
+    if (url && episodes.indexOf(url) !== index) return '';
+    return url;
+  }
   return index === 0 ? directUrl : '';
 }
 
