@@ -204,7 +204,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
   let notify: (() => void) | undefined;
   let finished = false;
   let nextTerm = 0;
-  let dispatch: (() => void) | undefined;
+  const dispatch: { current?: () => void } = {};
   const wake = () => { const waiter = notify; notify = undefined; waiter?.(); };
   signal.addEventListener('abort', wake, { once: true });
   const enqueue = (items: SearchResultItem[]) => {
@@ -231,7 +231,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
         Number(expected.titles.some((title) => matchesMovieTitle(title, a.item.name))));
     }
     wake();
-    dispatch?.();
+    dispatch.current?.();
   };
   const searchWorker = async () => {
     while (!workerSignal.aborted && nextTerm < terms.length) {
@@ -248,7 +248,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
     }
   };
   const workers = Array.from({ length: Math.min(3, terms.length) }, searchWorker);
-  void Promise.all(workers).then(() => { finished = true; wake(); dispatch?.(); });
+  void Promise.all(workers).then(() => { finished = true; wake(); dispatch.current?.(); });
   const maxDetails = Math.min(24, Math.max(1, options.maxDetails ?? 12));
   let inspected = 0;
   let active = 0;
@@ -337,7 +337,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
       complete(undefined);
   };
   // Streaming callbacks can schedule a detail worker even when another detail is in flight.
-  dispatch = pump;
+  dispatch.current = pump;
   pump();
   // Streaming search callbacks wake this dispatcher as soon as a result arrives.
   const awaiting = (async () => {
