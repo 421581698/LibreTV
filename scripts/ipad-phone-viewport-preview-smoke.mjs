@@ -31,13 +31,33 @@ try {
         const response = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.locator('[data-ipad-edition="true"]').waitFor({ state: 'attached', timeout: 30000 });
         await page.locator('.ipad-nav__topbar').waitFor({ state: 'visible', timeout: 30000 });
+        // Wait for the React click handler and compact layout to settle.
         await page.waitForFunction(() => {
           const button = document.querySelector('.ipad-nav__menu-button');
-          return button && Object.keys(button).some(key => key.startsWith('__reactProps$'));
+          const propsKey = button && Object.keys(button).find(key => key.startsWith('__reactProps$'));
+          return Boolean(propsKey && typeof button[propsKey]?.onClick === 'function'
+            && document.querySelector('[data-ipad-edition="true"]')?.getAttribute('data-ipad-layout') === 'compact');
         }, undefined, { timeout: 25000 });
+        await page.evaluate(() => new Promise(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const closedInitially = await page.locator('.ipad-nav__menu-button').getAttribute('aria-expanded') === 'false';
         await page.locator('.ipad-nav__menu-button').click();
-        await page.locator('.ipad-nav__sidebar.is-open').waitFor({ state: 'visible', timeout: 10000 });
+        try {
+          await page.locator('.ipad-nav__sidebar.is-open').waitFor({ state: 'visible', timeout: 10000 });
+        } catch (error) {
+          // Never retry/mask an actual missed click; preserve evidence and fail.
+          const diagnostics = await page.evaluate(() => ({
+            buttonExpanded: document.querySelector('.ipad-nav__menu-button')?.getAttribute('aria-expanded'),
+            sidebarClass: document.querySelector('#ipad-edition-sidebar')?.className,
+            shellOpen: document.querySelector('[data-ipad-edition="true"]')?.getAttribute('data-ipad-sidebar-open'),
+            layout: document.querySelector('[data-ipad-edition="true"]')?.getAttribute('data-ipad-layout'),
+            pathname: location.pathname,
+          }));
+          await page.screenshot({ path: `${out}/FAILED-${viewport.name}-${theme}.png`, fullPage: true });
+          results.push({ viewport: viewport.name, theme, failed: true,
+            reason: 'drawer did not open after click', diagnostics, errors });
+          throw new Error(`Drawer interaction failed on ${viewport.name}/${theme}: ${JSON.stringify(diagnostics)}; ${String(error)}`);
+        }
         const opened = await page.locator('.ipad-nav__menu-button').getAttribute('aria-expanded') === 'true';
         await page.keyboard.press('Escape');
         await page.locator('.ipad-nav__sidebar.is-open').waitFor({ state: 'hidden', timeout: 10000 });
