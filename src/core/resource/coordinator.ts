@@ -102,7 +102,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
       } }]);
       const requiredIndex = Math.max(0, (options.requiredEpisodeCount ?? 1) - 1);
       const episode = detail.episodes?.[requiredIndex];
-      const playable = Boolean(episode?.url && validateSourceUrl(episode.url));
+      const playable = Boolean(episode && validateSourceUrl(episode));
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
         verdict: playable ? assessment.identity : 'unavailable',
         reasons: playable ? assessment.reasons : ['missing-or-invalid-episode-url'] });
