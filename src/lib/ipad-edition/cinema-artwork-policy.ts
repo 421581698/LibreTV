@@ -9,7 +9,7 @@ export type CinemaLogoAsset = {
 
 /** An oversized or ultra-wide canvas should not obscure the underlying film artwork. */
 export function selectCinemaTitleLogo(logos: readonly CinemaLogoAsset[] | undefined): string | undefined {
-  const languageRank = (language: string | null | undefined) => language === 'zh-CN' || language === 'zh-Hans' ? 0 : language === 'en' ? 1 : language == null ? 2 : 3;
+  const languageRank = (language: string | null | undefined) => language === 'zh-CN' || language === 'zh-Hans' ? 0 : language === 'zh' ? 1 : language === 'en' ? 2 : language == null ? 3 : 4;
   return (logos ?? [])
     .filter((item) => {
       const width = item.width ?? 0;
@@ -20,7 +20,7 @@ export function selectCinemaTitleLogo(logos: readonly CinemaLogoAsset[] | undefi
         && Number.isFinite(width) && Number.isFinite(height)
         && width >= 180 && height >= 32
         && aspect >= 0.65 && aspect <= 4.5
-        && (item.iso_639_1 === 'zh-CN' || item.iso_639_1 === 'zh-Hans' || item.iso_639_1 === 'en' || item.iso_639_1 == null);
+        && (item.iso_639_1 === 'zh-CN' || item.iso_639_1 === 'zh-Hans' || item.iso_639_1 === 'zh' || item.iso_639_1 === 'en' || item.iso_639_1 == null);
     })
     .sort((a, b) => languageRank(a.iso_639_1) - languageRank(b.iso_639_1)
       || (b.vote_average ?? 0) - (a.vote_average ?? 0)
