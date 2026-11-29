@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { armIpadWarmHandoff, beginIpadWarmPlayback, cancelIpadWarmMedia, releaseIpadWarmMediaOnDetailLeave, takeIpadWarmMedia, warmIpadMedia } from './instant-session';
+import { armIpadWarmHandoff, beginIpadWarmPlayback, cancelIpadWarmMedia, releaseIpadWarmMediaOnDetailLeave, takeIpadWarmMedia, warmIpadMedia, warmIpadHlsManifest, releaseIpadHlsWarmOnDetailLeave } from './instant-session';
 
 function fakeVideo(canPlayHls = true) {
   const attrs = new Map<string, string>();
@@ -36,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cancelIpadWarmMedia();
+  releaseIpadHlsWarmOnDetailLeave();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -90,6 +91,25 @@ describe('native iPad preload channel', () => {
     armIpadWarmHandoff(url);
     releaseIpadWarmMediaOnDetailLeave();
     expect(takeIpadWarmMedia(url)).not.toBeNull();
+  });
+
+  it('warms only one non-native HLS manifest, respects data saver and bounds repeated requests', async () => {
+    const abort = vi.fn();
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: true, headers: { get: () => '16' },
+      body: { getReader: () => ({ read: async () => ({ done: true }), releaseLock: () => {}, cancel: abort }) },
+    });
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('fetch', fetcher);
+    const url = 'https://video.example/film.m3u8';
+    expect(warmIpadHlsManifest(url)).toBe(true);
+    expect(warmIpadHlsManifest(url)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    releaseIpadHlsWarmOnDetailLeave();
+    vi.stubGlobal('navigator', { connection: { saveData: true } });
+    expect(warmIpadHlsManifest(url)).toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('expires an unused preload after a bounded lifetime', () => {
