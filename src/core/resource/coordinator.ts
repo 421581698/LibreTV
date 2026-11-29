@@ -249,64 +249,104 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
   void Promise.all(workers).then(() => { finished = true; wake(); });
   const maxDetails = Math.min(24, Math.max(1, options.maxDetails ?? 12));
   let inspected = 0;
-  try {
-    while (!signal.aborted && inspected < maxDetails) {
-      if (!queue.length) {
-        if (finished) break;
-        await new Promise<void>((resolve) => { notify = resolve; });
-        continue;
-      }
-      const { item, source } = queue.shift()!;
-      const url = item.sourceUrl || source.url;
-      if (!validateSourceUrl(url)) continue;
-      inspected++;
-      try {
-        const detail = await api.detail(String(item.vodId), { ...source, url }, AbortSignal.any([signal, AbortSignal.timeout(2500)]));
-        if (signal.aborted) break;
-        const evidence = decideEvidence([{ kind: 'catalogue', expected, candidate: {
-          title: detail.videoInfo?.title || '', originalTitle: detail.videoInfo?.originalTitle,
-          years: [detail.videoInfo?.year, item.year],
-          typeNames: [detail.videoInfo?.typeName, item.typeName],
-        } }]);
-        const episodeIndex = resolveIpadCrossSourceEpisodeIndex(
-          detail.episodes ?? [], detail.episodeItems,
-          Math.max(0, (options.requiredEpisodeCount ?? 1) - 1), options.requiredEpisodeLabel);
-        const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], episodeIndex);
-        if (!evidence.playableByIdentityPolicy || !episode || !validateSourceUrl(episode)) {
-          const verdict = episode ? evidence.identity : 'unavailable';
-          const reasons = episode ? evidence.reasons : ['missing-or-invalid-episode-url'];
-          recordIpadResourceVerdict({ sourceKey: source.key, vodId: String(item.vodId),
-            verdict, reasons }, ipadIdentityKey(expected));
-          options.onDiagnostic?.({ sourceKey: source.key, vodId: String(item.vodId), verdict, reasons });
-          continue;
-        }
-        let probe: LiveProbeResult | undefined;
-        try {
-          const outcome = await api.liveProbe([episode], AbortSignal.any([signal, AbortSignal.timeout(800)]));
-          if (signal.aborted) break;
-          probe = outcome.results.find((result) => result.url === episode);
-        } catch {
-          if (signal.aborted) break;
-        }
-        if (hasDefinitivePlaybackFailure(probe)) {
-          const diagnostic: IpadResourceDiagnostic = { sourceKey: source.key, vodId: String(item.vodId),
-            verdict: 'unavailable', reasons: ['playback-probe-definitive-failure'] };
+  let active = 0;
+  let settled = false;
+  const concurrency = 3;
+  let finish: ((match: VerifiedIpadResource | undefined) => void) | undefined;
+  const answer = new Promise<VerifiedIpadResource | undefined>((resolve) => { finish = resolve; });
+  const complete = (match: VerifiedIpadResource | undefined) => {
+    if (settled) return;
+    settled = true;
+    finish?.(match);
+    wake();
+  };
+  const verify = async ({ item, source }: { item: SearchResultItem; source: SourceConfig }) => {
+    const url = item.sourceUrl || source.url;
+    if (!validateSourceUrl(url)) return;
+    try {
+      const detail = await api.detail(String(item.vodId), { ...source, url },
+        AbortSignal.any([workerSignal, AbortSignal.timeout(2500)]));
+      if (workerSignal.aborted) return;
+      const evidence = decideEvidence([{ kind: 'catalogue', expected, candidate: {
+        title: detail.videoInfo?.title || '', originalTitle: detail.videoInfo?.originalTitle,
+        years: [detail.videoInfo?.year, item.year],
+        typeNames: [detail.videoInfo?.typeName, item.typeName],
+      } }]);
+      const episodeIndex = resolveIpadCrossSourceEpisodeIndex(
+        detail.episodes ?? [], detail.episodeItems,
+        Math.max(0, (options.requiredEpisodeCount ?? 1) - 1), options.requiredEpisodeLabel);
+      const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], episodeIndex);
+      if (!evidence.playableByIdentityPolicy || !episode || !validateSourceUrl(episode)) {
+        const verdict = episode ? evidence.identity : 'unavailable';
+        const reasons = episode ? evidence.reasons : ['missing-or-invalid-episode-url'];
+        const diagnostic: IpadResourceDiagnostic = {
+          sourceKey: source.key, vodId: String(item.vodId), verdict, reasons,
+        };
+        if (!workerSignal.aborted) {
           recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
           options.onDiagnostic?.(diagnostic);
-          continue;
         }
+        return;
+      }
+      let probe: LiveProbeResult | undefined;
+      try {
+        const outcome = await api.liveProbe([episode],
+          AbortSignal.any([workerSignal, AbortSignal.timeout(800)]));
+        if (workerSignal.aborted) return;
+        probe = outcome.results.find((result) => result.url === episode);
+      } catch {
+        if (workerSignal.aborted) return;
+      }
+      if (hasDefinitivePlaybackFailure(probe)) {
         const diagnostic: IpadResourceDiagnostic = { sourceKey: source.key, vodId: String(item.vodId),
-          verdict: evidence.identity, reasons: evidence.reasons };
+          verdict: 'unavailable', reasons: ['playback-probe-definitive-failure'] };
         recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
         options.onDiagnostic?.(diagnostic);
-        return { item, source, episodeCount: detail.episodes.length, episodeIndex, detail };
-      } catch {
-        if (signal.aborted) break;
-        options.onDiagnostic?.({ sourceKey: source.key, vodId: String(item.vodId),
-          verdict: 'unavailable', reasons: ['detail-failed'] });
+        return;
       }
+      const diagnostic: IpadResourceDiagnostic = { sourceKey: source.key, vodId: String(item.vodId),
+        verdict: evidence.identity, reasons: evidence.reasons };
+      recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
+      options.onDiagnostic?.(diagnostic);
+      complete({ item, source, episodeCount: detail.episodes.length, episodeIndex, detail });
+    } catch {
+      if (!workerSignal.aborted) options.onDiagnostic?.({ sourceKey: source.key,
+        vodId: String(item.vodId), verdict: 'unavailable', reasons: ['detail-failed'] });
     }
-    return undefined;
+  };
+  // Start a small bounded number of provider checks in parallel; a 2.5-second
+  // timeout on one CMS must not hold up a healthy provider already in the queue.
+  const pump = () => {
+    while (!settled && !workerSignal.aborted && active < concurrency &&
+      inspected < maxDetails && queue.length) {
+      const entry = queue.shift()!;
+      inspected++;
+      active++;
+      void verify(entry).finally(() => {
+        active--;
+        if (!settled) {
+          pump();
+          if ((finished || inspected >= maxDetails) && active === 0 && queue.length === 0)
+            complete(undefined);
+        }
+      });
+    }
+    if (!settled && ((finished && !queue.length) || inspected >= maxDetails) && active === 0)
+      complete(undefined);
+  };
+  // Existing search workers enqueue on independent stream callbacks.
+  // A callback can win even while other searches are still waiting on a slow source.
+  const originalWake = wake;
+  void originalWake;
+  const awaiting = (async () => {
+    while (!settled && !workerSignal.aborted) {
+      pump();
+      if (settled) break;
+      await new Promise<void>((resolve) => { notify = resolve; });
+    }
+  })();
+  try {
+    return await Promise.race([answer, awaiting.then(() => undefined)]);
   } finally {
     stop.abort();
     signal.removeEventListener('abort', wake);
