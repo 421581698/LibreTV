@@ -29,7 +29,7 @@ export interface IpadRecoveryOptions {
 export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): boolean {
   const { enabled, expected, sourceKey, vodId, index, query, router, requestKey = 'initial', resumePosition, episodeLabel } = options;
   const resumeRef = useRef(resumePosition);
-  useEffect(() => { resumeRef.current = resumePosition; }, [resumePosition]);
+  resumeRef.current = resumePosition;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const key = sourceKey + '|' + vodId + '|' + query + '|' + requestKey;
   const allTitles = JSON.stringify(expected.titles);
@@ -58,7 +58,9 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       const candidate = takeIpadStandby(
         params.get('mediaId') || '', current, index, excluded, episodeLabel);
       const prepared = candidate && sources.some((s) =>
-        s.key === candidate.sourceKey && validateSourceUrl(candidate.sourceUrl)) ? candidate : null;
+        s.key === candidate.sourceKey && s.url === candidate.sourceUrl &&
+        validateSourceUrl(candidate.sourceUrl) &&
+        !isSourceDisabled(state, s.key) && !isInDisabledSubscription(state, s.key)) ? candidate : null;
       const result = prepared ? undefined : await findVerifiedIpadResource({
         expected: { titles: JSON.parse(allTitles) as string[], year: expectedYear, type: expectedType },
         sources, yellowFilter: state.yellowFilter, signal: controller.signal,
@@ -73,8 +75,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       const nextKey = prepared
         ? ipadResourceKey(prepared.sourceKey, prepared.vodId)
         : ipadResourceKey(result!.source.key, String(result!.item.vodId));
-      if (excluded.has(nextKey) || (prepared && !sources.some((s) =>
-        s.key === prepared.sourceKey && validateSourceUrl(prepared.sourceUrl)))) {
+      if (excluded.has(nextKey)) {
         setFailedKey(key);
         return;
       }
