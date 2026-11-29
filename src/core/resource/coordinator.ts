@@ -53,21 +53,16 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
     onDiagnostic?.(record);
   };
 
+  const resultsByTerm: SearchResultItem[][] = terms.map(() => []);
   let nextTerm = 0;
   const searchWorker = async () => {
   while (!signal.aborted && nextTerm < terms.length) {
-    const term = terms[nextTerm++];
+    const termIndex = nextTerm++;
+    const term = terms[termIndex];
     try {
       const response = await api.search(term, usableSources, yellowFilter, { signal });
       if (signal.aborted) return undefined;
-      for (const item of response.list) {
-        if (!expected.titles.some((title) => title.trim() && matchesMovieTitle(title, item.name))) continue;
-        const source = usableSources.find((candidate) => candidate.key === item.sourceKey);
-        if (!source) continue;
-        const key = ipadResourceKey(item.sourceKey, String(item.vodId));
-        if (options.excluded?.has(key) || knownWrong.has(key) || matches.has(key)) continue;
-        matches.set(key, { item, source });
-      }
+      resultsByTerm[termIndex] = response.list;
     } catch (error) {
       if (signal.aborted) return undefined;
       // A failed provider must not prevent another enabled provider from working.
@@ -80,6 +75,15 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
   };
   await Promise.all(Array.from({ length: Math.min(3, terms.length) }, searchWorker));
   if (signal.aborted) return undefined;
+
+  for (const item of resultsByTerm.flat()) {
+    if (!expected.titles.some((title) => title.trim() && matchesMovieTitle(title, item.name))) continue;
+    const source = usableSources.find((candidate) => candidate.key === item.sourceKey);
+    if (!source) continue;
+    const key = ipadResourceKey(item.sourceKey, String(item.vodId));
+    if (options.excluded?.has(key) || knownWrong.has(key) || matches.has(key)) continue;
+    matches.set(key, { item, source });
+  }
 
   const ranked = rank ? rank(Array.from(matches.values(), (value) => value.item)) :
     Array.from(matches.values(), (value) => value.item);

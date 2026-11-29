@@ -122,6 +122,27 @@ describe('iPad automatic playback coordinator', () => {
     expect(result?.source.key).toBe('good');
   });
 
+  it('preserves primary alias priority when a secondary alias responds first', async () => {
+    let releasePrimary!: () => void;
+    const primaryGate = new Promise<void>((resolve) => { releasePrimary = resolve; });
+    vi.spyOn(api, 'search').mockImplementation(async (term) => {
+      if (term === expected.titles[0]) {
+        await primaryGate;
+        return { list: [list[0]], failures: [] } as never;
+      }
+      releasePrimary();
+      return { list: [list[1]], failures: [] } as never;
+    });
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/film.mp4'],
+    } as never);
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(result?.source.key).toBe('bad');
+  });
+
   it('stops immediately on cancelled playback', async () => {
     const search = vi.spyOn(api, 'search');
     const controller = new AbortController();
