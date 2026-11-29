@@ -14,6 +14,7 @@ interface WarmMediaSession {
   url: string;
   video: HTMLVideoElement;
   expires: ReturnType<typeof setTimeout>;
+  handoff: boolean;
 }
 let session: WarmMediaSession | null = null;
 
@@ -55,7 +56,8 @@ export function warmIpadMedia(url: string): boolean {
   // and never bypasses its media/autoplay rules.
   document.body.appendChild(video);
   const entry: WarmMediaSession = {
-    url, video, expires: setTimeout(() => { if (session === entry) dispose(); }, 45_000),
+    url, video, handoff: false,
+    expires: setTimeout(() => { if (session === entry) dispose(); }, 45_000),
   };
   session = entry;
   video.addEventListener('error', () => { if (session === entry) dispose(); }, { once: true });
@@ -91,6 +93,16 @@ export function takeIpadWarmMedia(url: string): HTMLVideoElement | null {
   current.video.muted = false;
   current.video.dataset.libretvWarmUrl = url;
   return current.video;
+}
+
+/** Keep the selected channel alive only for an explicit Play -> watch transition. */
+export function armIpadWarmHandoff(url: string): void {
+  if (session?.url === url) session.handoff = true;
+}
+
+/** Leaving detail for Home/Search must not keep streaming unseen video. */
+export function releaseIpadWarmMediaOnDetailLeave(): void {
+  if (session && !session.handoff) dispose();
 }
 
 export function cancelIpadWarmMedia() { dispose(); }
