@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useAppStore, resolveSource, isInDisabledSubscription, isSourceDisabled } from '@/lib/store';
 import { validateSourceUrl } from '@/lib/utils';
 import { findVerifiedIpadResource, ipadResourceKey } from '@/core/resource/coordinator';
@@ -28,6 +28,8 @@ export interface IpadRecoveryOptions {
  */
 export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): boolean {
   const { enabled, expected, sourceKey, vodId, index, query, router, requestKey = 'initial', resumePosition, episodeLabel } = options;
+  const resumeRef = useRef(resumePosition);
+  useEffect(() => { resumeRef.current = resumePosition; }, [resumePosition]);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const key = sourceKey + '|' + vodId + '|' + query + '|' + requestKey;
   const allTitles = JSON.stringify(expected.titles);
@@ -83,8 +85,9 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       if (nextYear) params.set('identitySearchYear', nextYear);
       else params.delete('identitySearchYear');
       params.set('index', String(prepared?.episodeIndex ?? result!.episodeIndex));
-      if (resumePosition !== undefined && Number.isFinite(resumePosition) && resumePosition > 5) {
-        params.set('position', String(Math.floor(resumePosition)));
+      const position = resumeRef.current;
+      if (position !== undefined && Number.isFinite(position) && position >= 0) {
+        params.set('position', String(Math.floor(position)));
       }
       params.set('recoveryTried', [...tried, current].slice(-5).join(','));
       // These belong to the previous provider, never re-use them on a new provider.
@@ -98,7 +101,7 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
     return () => { controller.abort(); clearTimeout(timeout); };
     // The query string is the identity of a recovery attempt; a new playback
     // request is allowed its own attempt without background polling.
-  }, [enabled, key, sourceKey, vodId, index, query, router, failedKey, resumePosition,
+  }, [enabled, key, sourceKey, vodId, index, query, router, failedKey,
     allTitles, expectedYear, expectedType, episodeLabel]);
 
   return enabled && failedKey !== key;
