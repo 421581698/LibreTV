@@ -152,7 +152,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
               Date.now(), playbackResourceHealth),
           }).then((backup) => {
             if (controller.signal.aborted || !backup ||
-                !registerIpadStandby(earlyMedia.id, match.source.key, backup)) return;
+                !registerIpadStandby(earlyMedia.id, match.source.key + ':' + match.item.vodId, backup)) return;
             const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
             if (backup.detail) queryClient.setQueryData(
               ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
