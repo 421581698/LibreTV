@@ -1131,5 +1131,5 @@
 }
 
 /* Shared cinematic title treatment when no official artwork is available. */
-.ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__content h1.ipad-cinema-title--artwork-fallback { font-family: "Songti SC", "Noto Serif CJK SC", "STSong", Georgia, serif; font-weight: 900; letter-spacing: .045em; line-height: 1.2; font-size: clamp(30px, 4vw, 52px); }
-.ipad-edition [data-ipad-detail="true"] .ipad-cinema-title--artwork-fallback > span { color: #f4e4c5; text-shadow: 0 2px 0 #78654c, 0 4px 14px #000; }
+.ipad-edition [data-ipad-detail="true"] .ipad-cinema-hero__content h1.ipad-cinema-title--artwork-fallback { font-family: inherit; font-weight: 750; letter-spacing: normal; line-height: 1.2; font-size: clamp(30px, 4vw, 52px); }
+.ipad-edition [data-ipad-detail="true"] .ipad-cinema-title--artwork-fallback > span { color: inherit; text-shadow: 0 2px 12px #000; }
