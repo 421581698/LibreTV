@@ -226,6 +226,44 @@ describe('iPad automatic playback coordinator', () => {
     expect(result).toBeUndefined();
   });
 
+  it('prefers a segment-confirmed backup over an inconclusive primary probe', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/film.mp4'],
+    } as never);
+    let calls = 0;
+    vi.spyOn(api, 'liveProbe').mockImplementation(async (urls) => ({
+      results: [++calls === 1
+        ? { url: urls[0], ok: false, timedOut: true, error: '探测超时' }
+        : { url: urls[0], ok: true, level: 'segment' as const, status: 206 }],
+    }));
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(result?.source.key).toBe('good');
+    expect(calls).toBe(2);
+  });
+
+  it('retains the reachable fallback if both probes remain inconclusive', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/film.mp4'],
+    } as never);
+    let calls = 0;
+    vi.spyOn(api, 'liveProbe').mockImplementation(async (urls) => ({
+      results: [++calls === 1
+        ? { url: urls[0], ok: true, level: 'head' as const, status: 200 }
+        : { url: urls[0], ok: false, timedOut: true, error: '探测超时' }],
+    }));
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(result?.source.key).toBe('bad');
+    expect(calls).toBe(2);
+  });
+
   it('stops immediately on cancelled playback', async () => {
     const search = vi.spyOn(api, 'search');
     const controller = new AbortController();

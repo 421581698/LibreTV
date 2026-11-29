@@ -102,6 +102,9 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
     Array.from(matches.values(), (value) => value.item);
   const maxDetails = Math.min(24, Math.max(1, options.maxDetails ?? 12));
   let inspected = 0;
+  let fallback: VerifiedIpadResource | undefined;
+  let fallbackConfidence = -1;
+  let provisionalProbes = 0;
   for (const candidate of ranked) {
     if (signal.aborted || inspected >= maxDetails) break;
     const entry = matches.get(ipadResourceKey(candidate.sourceKey, String(candidate.vodId)));
@@ -145,7 +148,19 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         }
         diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
           verdict: assessment.identity, reasons: assessment.reasons });
-        return { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex };
+        const verified = { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex };
+        // A confirmed segment outranks a reachable-only or inconclusive source.
+        // Keep at most two provisional checks so recovery remains bounded.
+        if (probe?.ok && probe.level === 'segment') return verified;
+        const confidence = probe?.ok
+          ? (probe.level === 'manifest' ? 2 : probe.level === 'head' ? 1 : 0)
+          : 0;
+        if (confidence > fallbackConfidence) {
+          fallback = verified;
+          fallbackConfidence = confidence;
+        }
+        if (++provisionalProbes >= 2) return fallback;
+        continue;
       }
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
         verdict: playable ? assessment.identity : 'unavailable',
@@ -156,5 +171,5 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         verdict: 'unavailable', reasons: [error instanceof Error ? error.name : 'detail-failed'] });
     }
   }
-  return undefined;
+  return fallback;
 }
