@@ -124,6 +124,19 @@ describe('extractM3u8FromText', () => {
 });
 
 describe('parseDetail', () => {
+  it('does not interpret CMS search slugs as original film titles', () => {
+    const detail = parseDetail({ list: [{ vod_name: '示例电影',
+      vod_en: 'shilidianying', vod_play_url: '正片$https://media.example/film.m3u8' }] }, source);
+    expect(detail.videoInfo.originalTitle).toBeUndefined();
+    expect(detail.episodes).toEqual(['https://media.example/film.m3u8']);
+  });
+
+  it('preserves explicitly supplied original titles for identity checks', () => {
+    const detail = parseDetail({ list: [{ vod_name: '示例电影',
+      vod_en: 'shilidianying', vod_original_title: 'Example Film' }] }, source);
+    expect(detail.videoInfo.originalTitle).toBe('Example Film');
+  });
+
   it('解析详情并提取分集', () => {
     const data = {
       list: [{
