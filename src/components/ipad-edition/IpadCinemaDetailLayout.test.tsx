@@ -16,16 +16,17 @@ describe('iPad Cinema Detail V3 shell', () => {
   it('keeps the original text title and existing actions when no logo exists', () => {
     const html = renderToStaticMarkup(<IpadCinemaDetailLayout {...base} />);
     expect(html).toContain('蜘蛛侠：崭新之日');
+    expect(html).toContain('ipad-cinema-title--artwork-fallback');
     expect(html).toContain('开始播放');
     // Overflow is measured on the client; no unnecessary More button during SSR.
     expect(html).not.toContain('ipad-cinema-overview-toggle');
     expect(html).not.toContain('ipad-cinema-title-logo');
   });
 
-  it('keeps the canonical Chinese title instead of unverified regional artwork', () => {
+  it('preserves artwork for Chinese titles with canonical accessible name', () => {
     const html = renderToStaticMarkup(<IpadCinemaDetailLayout {...base} title="钢铁侠" titleLogoUrl="https://image.tmdb.org/t/p/w500/logo.png" />);
     expect(html).toContain('钢铁侠');
-    expect(html).not.toContain('ipad-cinema-title-logo');
+    expect(html).toContain('ipad-cinema-title-logo');
   });
 
   it('shows a transparent title artwork slot and lower-right credits when available', () => {

@@ -47,8 +47,7 @@ export function IpadCinemaDetailLayout({
   const [overviewCanExpand, setOverviewCanExpand] = useState(false);
   const overviewRef = useRef<HTMLParagraphElement>(null);
   const [unavailableLogoUrl, setUnavailableLogoUrl] = useState('');
-  // TMDB language-only artwork cannot establish a regional Chinese title.
-  const showLogo = Boolean(titleLogoUrl && unavailableLogoUrl !== titleLogoUrl && !/[\u3400-\u9fff]/u.test(displayTitle));
+  const showLogo = Boolean(titleLogoUrl && unavailableLogoUrl !== titleLogoUrl);
 
   useEffect(() => {
     if (!overview || overviewExpanded || !overviewRef.current) return;
@@ -102,7 +101,7 @@ export function IpadCinemaDetailLayout({
         </header>
         <div className={overviewExpanded ? 'ipad-cinema-hero__content is-overview-expanded' : 'ipad-cinema-hero__content'}>
           <div className="ipad-cinema-kicker">{eyebrow}</div>
-          <h1 className={showLogo ? 'ipad-cinema-title--logo' : undefined}>
+          <h1 className={showLogo ? 'ipad-cinema-title--logo' : 'ipad-cinema-title--artwork-fallback'}>
             {showLogo ? (
               <SmartImage
                 url={titleLogoUrl}
@@ -116,7 +115,7 @@ export function IpadCinemaDetailLayout({
                 minimumWidth={180}
                 onExhausted={() => setUnavailableLogoUrl(titleLogoUrl || '')}
               />
-            ) : displayTitle}
+            ) : <span>{displayTitle}</span>}
           </h1>
           {originalTitle && originalTitle !== title ? <p className="ipad-cinema-original">{originalTitle}</p> : null}
           {metadata ? <div className="ipad-cinema-meta">{metadata}</div> : null}

@@ -8,11 +8,12 @@ describe('Cinema artwork policy', () => {
       { file_path: '/english.png', width: 540, height: 210, iso_639_1: 'en' },
     ])).toBe('/english.png');
   });
-  it('prioritizes an appropriately proportioned Chinese logo', () => {
+  it('prioritizes explicitly simplified Chinese artwork over English and rejects ambiguous Chinese artwork', () => {
     expect(selectCinemaTitleLogo([
       { file_path: '/english.png', width: 540, height: 210, iso_639_1: 'en' },
-      { file_path: '/zh.png', width: 490, height: 150, iso_639_1: 'zh' },
+      { file_path: '/zh.png', width: 490, height: 150, iso_639_1: 'zh-Hans' },
     ])).toBe('/zh.png');
+    expect(selectCinemaTitleLogo([{ file_path: '/ambiguous.png', width: 490, height: 150, iso_639_1: 'zh' }])).toBeUndefined();
     expect(selectCinemaTitleLogo([{ file_path: '/bad.jpg', width: 500, height: 200 }])).toBeUndefined();
     expect(selectCinemaTitleLogo([{ file_path: '/bad.png', width: 200, height: 0 }])).toBeUndefined();
   });
