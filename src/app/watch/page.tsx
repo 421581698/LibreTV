@@ -1096,9 +1096,9 @@ function WatchContent() {
           <p className="text-sm text-muted mb-4">
             该视频来自点播源「{sourceKey}」，但它可能已被删除。请在设置中重新添加后重试。
           </p>
-          <Link href="/" className="btn-primary">
+          <a href={isIpadEditionPlayback ? "/ipad-edition" : "/"} className="btn-primary">
             返回首页
-          </Link>
+          </a>
         </div>
       </div>
     );
@@ -1109,7 +1109,10 @@ function WatchContent() {
         <div className="text-center max-w-md">
           <h1 className="text-content font-medium mb-2">{identityAssessment?.status === 'uncertain' ? '影片资源暂未确认' : '影片资源不匹配'}</h1>
           <p className="text-sm text-muted mb-4">请求影片：{titleParam}；资源返回：{detailTitle || '未知'}。{identityAssessment ? explainIpadIdentity(identityAssessment) : ''}。自动核验未找到可确认的资源，暂未播放。</p>
-          <Link href="/ipad-edition" className="btn-primary">返回首页</Link>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link href={`/ipad-edition/search?q=${encodeURIComponent(titleParam)}`} className="btn-primary">重新搜索影片</Link>
+            <a href="/ipad-edition" className="btn-primary">返回首页</a>
+          </div>
         </div>
       </div>
     );
@@ -1124,9 +1127,9 @@ function WatchContent() {
           <p className="text-sm text-muted mb-4">
             当前视频携带的数据源地址未通过安全校验。为避免请求不安全的地址，播放页已停止加载。
           </p>
-          <Link href="/" className="btn-primary">
+          <a href={isIpadEditionPlayback ? "/ipad-edition" : "/"} className="btn-primary">
             返回首页
-          </Link>
+          </a>
         </div>
       </div>
     );
