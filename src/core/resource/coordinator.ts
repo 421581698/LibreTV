@@ -55,6 +55,7 @@ export function hasDefinitivePlaybackFailure(result: LiveProbeResult | undefined
  * the provider detail must also pass identity checks and include episodes.
  */
 export async function findVerifiedIpadResource(options: IpadResourceSearch): Promise<VerifiedIpadResource | undefined> {
+  if (options.fastStart) return findFastStartIpadResource(options);
   const { expected, sources, yellowFilter, signal, rank, onDiagnostic } = options;
   if (signal.aborted || !sources.length || !expected.titles.some((title) => title.trim())) return undefined;
   const usableSources = sources.filter((source) => validateSourceUrl(source.url));
@@ -179,4 +180,133 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
     }
   }
   return signal.aborted ? undefined : fallback;
+}
+
+/**
+ * Detail-page fast path. Streaming callbacks let a healthy provider advance to
+ * identity/detail/probe immediately, without waiting for slow providers or all
+ * translated-title searches. Kept separate from the exhaustive recovery path.
+ */
+async function findFastStartIpadResource(options: IpadResourceSearch): Promise<VerifiedIpadResource | undefined> {
+  const { expected, yellowFilter, signal } = options;
+  if (signal.aborted || !expected.titles.some((title) => title.trim())) return undefined;
+  const sources = options.sources.filter((source) => validateSourceUrl(source.url));
+  if (!sources.length) return undefined;
+  const bySource = new Map(sources.map((source) => [source.key, source]));
+  const terms = getMovieSearchTerms(expected.titles[0] || '', expected.titles.slice(1));
+  const rejected = getRejectedIpadResourceKeys(ipadIdentityKey(expected));
+  const seen = new Set<string>();
+  const queue: Array<{ item: SearchResultItem; source: SourceConfig }> = [];
+  const stop = new AbortController();
+  const workerSignal = AbortSignal.any([signal, stop.signal]);
+  let notify: (() => void) | undefined;
+  let finished = false;
+  let nextTerm = 0;
+  const wake = () => { const waiter = notify; notify = undefined; waiter?.(); };
+  signal.addEventListener('abort', wake, { once: true });
+  const enqueue = (items: SearchResultItem[]) => {
+    if (workerSignal.aborted) return;
+    for (const item of items) {
+      const source = bySource.get(item.sourceKey);
+      if (!source || !item.vodId) continue;
+      const key = ipadResourceKey(item.sourceKey, String(item.vodId));
+      if (seen.has(key) || rejected.has(key) || options.excluded?.has(key)) continue;
+      seen.add(key);
+      queue.push({ item, source });
+    }
+    if (queue.length) {
+      // Exact titles go first; historical source quality decides ties.
+      const rank = options.rank;
+      if (rank) {
+        const order = new Map(rank(queue.map((entry) => entry.item)).map((item, index) =>
+          [ipadResourceKey(item.sourceKey, String(item.vodId)), index]));
+        queue.sort((a, b) => (order.get(ipadResourceKey(a.item.sourceKey, String(a.item.vodId))) ?? 999) -
+          (order.get(ipadResourceKey(b.item.sourceKey, String(b.item.vodId))) ?? 999));
+      }
+      queue.sort((a, b) =>
+        Number(expected.titles.some((title) => matchesMovieTitle(title, b.item.name))) -
+        Number(expected.titles.some((title) => matchesMovieTitle(title, a.item.name))));
+    }
+    wake();
+  };
+  const searchWorker = async () => {
+    while (!workerSignal.aborted && nextTerm < terms.length) {
+      const term = terms[nextTerm++];
+      try {
+        const response = await api.search(term, sources, yellowFilter, {
+          signal: workerSignal,
+          onSource: (outcome) => { if (outcome.ok) enqueue(outcome.list); },
+        });
+        enqueue(response.list);
+      } catch {
+        // Failed search terms do not block a healthy source or a second alias.
+      }
+    }
+  };
+  const workers = Array.from({ length: Math.min(3, terms.length) }, searchWorker);
+  void Promise.all(workers).then(() => { finished = true; wake(); });
+  const maxDetails = Math.min(24, Math.max(1, options.maxDetails ?? 12));
+  let inspected = 0;
+  try {
+    while (!signal.aborted && inspected < maxDetails) {
+      if (!queue.length) {
+        if (finished) break;
+        await new Promise<void>((resolve) => { notify = resolve; });
+        continue;
+      }
+      const { item, source } = queue.shift()!;
+      const url = item.sourceUrl || source.url;
+      if (!validateSourceUrl(url)) continue;
+      inspected++;
+      try {
+        const detail = await api.detail(String(item.vodId), { ...source, url }, signal);
+        if (signal.aborted) break;
+        const evidence = decideEvidence([{ kind: 'catalogue', expected, candidate: {
+          title: detail.videoInfo?.title || '', originalTitle: detail.videoInfo?.originalTitle,
+          years: [detail.videoInfo?.year, item.year],
+          typeNames: [detail.videoInfo?.typeName, item.typeName],
+        } }]);
+        const episodeIndex = resolveIpadCrossSourceEpisodeIndex(
+          detail.episodes ?? [], detail.episodeItems,
+          Math.max(0, (options.requiredEpisodeCount ?? 1) - 1), options.requiredEpisodeLabel);
+        const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], episodeIndex);
+        if (!evidence.playableByIdentityPolicy || !episode || !validateSourceUrl(episode)) {
+          const verdict = episode ? evidence.identity : 'unavailable';
+          const reasons = episode ? evidence.reasons : ['missing-or-invalid-episode-url'];
+          recordIpadResourceVerdict({ sourceKey: source.key, vodId: String(item.vodId),
+            verdict, reasons }, ipadIdentityKey(expected));
+          options.onDiagnostic?.({ sourceKey: source.key, vodId: String(item.vodId), verdict, reasons });
+          continue;
+        }
+        let probe: LiveProbeResult | undefined;
+        try {
+          const outcome = await api.liveProbe([episode], AbortSignal.any([signal, AbortSignal.timeout(800)]));
+          if (signal.aborted) break;
+          probe = outcome.results.find((result) => result.url === episode);
+        } catch {
+          if (signal.aborted) break;
+        }
+        if (hasDefinitivePlaybackFailure(probe)) {
+          const diagnostic: IpadResourceDiagnostic = { sourceKey: source.key, vodId: String(item.vodId),
+            verdict: 'unavailable', reasons: ['playback-probe-definitive-failure'] };
+          recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
+          options.onDiagnostic?.(diagnostic);
+          continue;
+        }
+        const diagnostic: IpadResourceDiagnostic = { sourceKey: source.key, vodId: String(item.vodId),
+          verdict: evidence.identity, reasons: evidence.reasons };
+        recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
+        options.onDiagnostic?.(diagnostic);
+        return { item, source, episodeCount: detail.episodes.length, episodeIndex };
+      } catch {
+        if (signal.aborted) break;
+        options.onDiagnostic?.({ sourceKey: source.key, vodId: String(item.vodId),
+          verdict: 'unavailable', reasons: ['detail-failed'] });
+      }
+    }
+    return undefined;
+  } finally {
+    stop.abort();
+    signal.removeEventListener('abort', wake);
+  }
 }
