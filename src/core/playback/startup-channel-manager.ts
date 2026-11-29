@@ -10,6 +10,27 @@ import type { VerifiedIpadResource } from '@/core/resource/coordinator';
 
 const CHANNEL_TTL_MS = 35_000;
 const SEGMENT_LIMIT_BYTES = STARTUP_SEGMENT_BUDGET / 2;
+/** Background prefetch is deliberately narrower than explicit player navigation. */
+export function isSafeStartupFetchUrl(raw: string): boolean {
+  if (!validateSourceUrl(raw)) return false;
+  try {
+    const url = new URL(raw);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (!host || host === 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host.endsWith('.internal') ||
+        host === '[::1]' || host.startsWith('[fe80:') ||
+        host.startsWith('[fc') || host.startsWith('[fd')) return false;
+    const ip = host.split('.').map((part) => Number(part));
+    if (ip.length === 4 && ip.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)) {
+      if (ip[0] === 0 || ip[0] === 10 || ip[0] === 127 || ip[0] >= 224 ||
+          (ip[0] === 169 && ip[1] === 254) || (ip[0] === 192 && ip[1] === 168) ||
+          (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31) ||
+          (ip[0] === 100 && ip[1] >= 64 && ip[1] <= 127)) return false;
+    }
+    return true;
+  } catch { return false; }
+}
 export type StartupChannelState = 'idle' | 'buffering' | 'ready' | 'unavailable';
 interface PrimaryChannel {
   url: string;
@@ -82,7 +103,7 @@ async function readBounded(response: Response, maxBytes: number): Promise<ArrayB
 async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void> {
   const { controller, url } = entry;
   try {
-    const list = await parseM3u8Playlist(url, 0, count === 1 ? 480 : 720,
+    const list = await parseM3u8Playlist(url, 0, count === 1 ? 240 : 360,
       { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]), stripLeadAd: false });
     if (controller.signal.aborted || list.byterange || list.aesConf || !list.segments.length) {
       if (primary === entry) entry.state = 'unavailable';
@@ -96,12 +117,12 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
     ];
     let ready = 0;
     await Promise.all(urls.map(async (fragmentUrl) => {
-      if (!validateSourceUrl(fragmentUrl)) return;
+      if (!isSafeStartupFetchUrl(fragmentUrl)) return;
       const started = performance.now();
       try {
         const response = await fetch(fragmentUrl, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
-          credentials: 'omit', cache: 'default',
+          credentials: 'omit', cache: 'no-store',
         });
         const data = await readBounded(response, SEGMENT_LIMIT_BYTES);
         if (data && !controller.signal.aborted && primary === entry &&
@@ -120,7 +141,7 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
 export function startIpadStartupChannel(url: string): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined' ||
       typeof navigator === 'undefined' || document.visibilityState !== 'visible' ||
-      getMediaPlaybackKind(url) !== 'hls' || !validateSourceUrl(url)) return false;
+      getMediaPlaybackKind(url) !== 'hls' || !isSafeStartupFetchUrl(url)) return false;
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   const count = ipadStartupSegmentCount(connection);
   if (!count) return false;
