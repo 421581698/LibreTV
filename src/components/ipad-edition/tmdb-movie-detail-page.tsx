@@ -21,7 +21,7 @@ import type { SourceConfig } from '@/lib/types';
 
 type TmdbPerson = { id: number; name: string; character?: string; profile_path?: string | null; job?: string };
 type TmdbTitle = TmdbCatalogue & {
-  id: number; title?: string; name?: string; original_title?: string; original_name?: string;
+  id: number; original_language?: string; title?: string; name?: string; original_title?: string; original_name?: string;
   overview?: string; poster_path?: string | null; backdrop_path?: string | null; vote_average?: number;
   images?: { logos?: { file_path?: string | null; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number }[]; backdrops?: { file_path?: string | null; iso_639_1?: string | null; width?: number; height?: number; vote_average?: number }[] };
   videos?: { results?: { key?: string; site?: string; type?: string; official?: boolean; name?: string }[] };
@@ -199,7 +199,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   const releaseYear = (movie?.release_date || movie?.first_air_date || '').slice(0, 4);
   const runtime = movie?.runtime || movie?.episode_run_time?.[0];
   const rating = movie?.vote_average || Number(ratingFallback) || 0;
-  const logo = selectCinemaTitleLogo(movie?.images?.logos);
+  const logo = selectCinemaTitleLogo(movie?.images?.logos, movie?.original_language);
   const leadingCast = cast.slice(0, 3).map((member) => member.name).filter(Boolean).join('、');
   const trailers = movie?.videos?.results || [];
   const trailer = trailers.find((item) => item.site === 'YouTube' && item.type === 'Trailer' && item.official && /^[A-Za-z0-9_-]{11}$/.test(item.key || ''))
