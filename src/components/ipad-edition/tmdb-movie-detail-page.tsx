@@ -66,6 +66,10 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   const [personLoading, setPersonLoading] = useState(false);
   const favoriteSource = `tmdb:${type}`;
   const media = useMemo(() => movie ? fromTmdbMedia(movie, type, id, titleFallback) : null, [movie,type,id,titleFallback]);
+  // Start discovery from the poster title immediately; enrich identity only
+  // if this early attempt fails, without cancelling and repeating successful work.
+  const earlyMedia = useMemo(() => fromTmdbMedia({ title: titleFallback }, type, id, titleFallback),
+    [type, id, titleFallback]);
   const mediaDisplay = useMemo(() => media ? resolveMedia(media,titleFallback) : null, [media,titleFallback]);
   const saved = useLiveQuery(async () => Boolean(await db.favorites.get(favoriteIdFor(favoriteSource, id))), [favoriteSource, id]);
   const [saving, setSaving] = useState(false);
@@ -119,11 +123,11 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   // Resolve the resource while the viewer reads the detail page. Never navigate
   // or start audible playback until the viewer explicitly presses Play.
   useEffect(() => {
-    if (!media || !sources.length) return;
+    if (!earlyMedia.aliases.length || !sources.length) return;
     router.prefetch('/ipad-edition/watch');
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
-    const promise = findMediaResource(media, {
+    const promise = findMediaResource(earlyMedia, {
       sources, yellowFilter, signal: controller.signal, fastStart: true,
       rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
         Date.now(), playbackResourceHealth),
@@ -144,14 +148,14 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       }
       return match;
     }).catch(() => undefined).finally(() => window.clearTimeout(timeout));
-    const entry = { media, sources, yellowFilter, controller, promise };
+    const entry = { media: earlyMedia, sources, yellowFilter, controller, promise };
     preload.current = entry;
     return () => {
       controller.abort();
       window.clearTimeout(timeout);
       if (preload.current === entry) preload.current = null;
     };
-  }, [media, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth, queryClient, router]);
+  }, [earlyMedia, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth, queryClient, router]);
 
   const toggleSaved = async () => {
     if (saving || saved === undefined) return;
@@ -181,7 +185,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       if (!media) throw new Error('影视档案尚未加载完成');
       const primaryTitle = mediaDisplay?.title || titleFallback;
       const warm = preload.current;
-      let match = warm && warm.media === media && warm.sources === sources && warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
+      let match = warm && warm.media.id === media.id && warm.sources === sources && warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
         ? await warm.promise : undefined;
       if (controller.signal.aborted) return;
       if (!match) match = await findMediaResource(media, {
