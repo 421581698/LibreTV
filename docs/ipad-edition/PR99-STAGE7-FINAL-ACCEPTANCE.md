@@ -1,7 +1,7 @@
 # PR #99 · Stage 7 final acceptance ledger
 
 - Branch: `feature/libretv-ipad-edition-product` (Draft PR #99; no main merge, no production deployment).
-- Code candidate: `a14286b57616709c6b6fabb02a9d75762fee6ae7` (evidence for newer heads must be collected separately).
+- Code fixes through `a14286b57616709c6b6fabb02a9d75762fee6ae7`; this report is committed after those fixes. All seal gates must be checked against the latest PR head, not just the code-fix ancestor.
 - Status: **NOT SEALED / BLOCKED pending exact-HEAD evidence**.
 - Target: warm decoded first frame ≤500 ms; ready standby failover ≤1000 ms. These are **targets, not demonstrated SLAs**.
 
