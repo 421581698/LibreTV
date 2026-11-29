@@ -28,20 +28,32 @@ export async function GET(req: Request) {
   if (!/^[a-z]{2}-[A-Z]{2}$/.test(language)) {
     return NextResponse.json({ error: 'language 无效' }, { status: 400 });
   }
-  const cacheKey = `tmdb:details:${type}:${id}:${language}`;
+  const cacheKey = `tmdb:details:v2:${type}:${id}:${language}`;
   const cached = getCache<Record<string, unknown>>(cacheKey);
   if (cached) return NextResponse.json(cached, {
     headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400' },
   });
 
   try {
-    const payload = await fetchTmdbJson<Record<string, unknown> & { poster_path?: string | null; backdrop_path?: string | null; images?: { posters?: TmdbPosterImage[]; backdrops?: TmdbPosterImage[] } }>(`/${type}/${id}`, {
+    const payload = await fetchTmdbJson<Record<string, unknown> & { poster_path?: string | null; backdrop_path?: string | null; images?: { posters?: TmdbPosterImage[]; backdrops?: TmdbPosterImage[]; logos?: unknown[] } }>(`/${type}/${id}`, {
       language,
       append_to_response: 'images,credits,videos,release_dates,content_ratings,translations,alternative_titles',
       // Include transparent title art for the cinematic detail page; server-only TMDB request.
       // TMDB returns localized and language-neutral logo variants in the appended images response.
       include_image_language: 'zh,null,en',
     });
+    const originalLanguage = payload.original_language;
+    if (typeof originalLanguage === 'string' && /^[a-z]{2}$/.test(originalLanguage)
+      && originalLanguage !== 'zh' && originalLanguage !== 'en') {
+      try {
+        const originalImages = await fetchTmdbJson<{ logos?: unknown[] }>(`/${type}/${id}/images`, {
+          include_image_language: originalLanguage,
+        });
+        if (Array.isArray(originalImages.logos)) {
+          payload.images = { ...payload.images, logos: [...(payload.images?.logos ?? []), ...originalImages.logos] };
+        }
+      } catch { /* Optional original-language artwork must not block details. */ }
+    }
     const preferredPoster = selectPreferredTmdbPoster(payload.images?.posters, payload.poster_path);
     const preferredBackdrop = selectPreferredTmdbBackdrop(payload.images?.backdrops, payload.backdrop_path);
     const result = {
