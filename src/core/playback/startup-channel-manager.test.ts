@@ -101,6 +101,22 @@ describe('V4 global startup channel', () => {
     expect(ipadStartupChannelStatus()).toBe('ready');
   });
 
+  it('requires matching episode labels for multi-episode backup recovery', () => {
+    const source = { key: 'backup', name: 'Backup', url: 'https://backup.example/api.php' };
+    const result = {
+      source, item: { sourceKey: 'backup', vodId: '44', name: 'Series' },
+      episodeIndex: 1, episodeCount: 2,
+      detail: {
+        episodes: ['https://backup.example/1.m3u8', 'https://backup.example/2.m3u8'],
+        episodeItems: [{ title: '第1集', url: 'https://backup.example/1.m3u8' },
+          { title: '第2集', url: 'https://backup.example/2.m3u8' }],
+      },
+    };
+    expect(registerIpadStandby('series-1', 'primary:11', result as never)).toBe(true);
+    expect(takeIpadStandby('series-1', 'primary:11', 1, new Set(), '第3集')).toBeNull();
+    expect(takeIpadStandby('series-1', 'primary:11', 1, new Set(), ' 第2集 ')?.vodId).toBe('44');
+  });
+
   it('restricts prepared standby to the same media, first failing provider, and episode', () => {
     const backup = {
       source: { key: 'backup', name: 'Backup', url: 'https://backup.example/api.php' },
@@ -114,7 +130,7 @@ describe('V4 global startup channel', () => {
     expect(takeIpadStandby('tmdb:film:1', firstKey, 1, new Set())).toBeNull();
     expect(takeIpadStandby('tmdb:film:1', firstKey, 0, new Set(['backup:22']))).toBeNull();
     // The backup is keyed by provider, not film's CMS item ID.
-    expect(takeIpadStandby('tmdb:film:1', 'primary:11', 0, new Set())?.vodId).toBe('22');
+    expect(takeIpadStandby('tmdb:film:1', 'primary:11', 0, new Set(), '正片')?.vodId).toBe('22');
     expect(takeIpadStandby('tmdb:film:1', 'primary', 0, new Set())).toBeNull();
   });
 });
