@@ -2,6 +2,8 @@
 // may consume them. No persistent writes and no sharing with unrelated titles.
 export const STARTUP_SEGMENT_BUDGET = 8 * 1024 * 1024;
 const TTL_MS = 30_000;
+const pending = new Map<string, Promise<unknown>>();
+let generation = 0;
 interface Entry { data: ArrayBuffer; costMs: number; expires: number }
 const entries = new Map<string, Entry>();
 let bytes = 0;
@@ -43,8 +45,6 @@ export function takeStartupSegment(url: string): { data: ArrayBuffer; costMs: nu
 
 /** Share only an already-running exact fragment request, never start a new one.
  * A cold or slow prefetch must not hold up the player's normal network path. */
-const pending = new Map<string, Promise<unknown>>();
-let generation = 0;
 export function trackStartupSegment(url: string, task: Promise<unknown>): void {
   const currentGeneration = generation;
   pending.set(url, task);
