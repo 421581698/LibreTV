@@ -1,5 +1,5 @@
 import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
-import { api } from '@/lib/client-api';
+import { api, type LiveProbeResult } from '@/lib/client-api';
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { validateSourceUrl } from '@/lib/utils';
 import type { SearchResultItem, SourceConfig } from '@/lib/types';
@@ -33,6 +33,17 @@ export interface IpadResourceSearch {
 }
 
 export const ipadResourceKey = (sourceKey: string, vodId: string) => sourceKey + ':' + vodId;
+
+/**
+ * Probing is not decoding. Skip only definitely broken media URLs. Timeouts,
+ * blocked upstreams and 401/403/5xx are inconclusive on another device.
+ */
+export function hasDefinitivePlaybackFailure(result: LiveProbeResult | undefined): boolean {
+  if (!result || result.ok || result.timedOut) return false;
+  if (result.status === 404 || result.status === 410) return true;
+  return /^(返回内容不是有效的 m3u8|返回内容不是流媒体|playlist 中没有可用的流地址|源返回错误占位内容)/.test(result.error ?? '');
+}
+
 
 /**
  * Shared bounded background discovery for the detail-page Play action and
@@ -108,12 +119,32 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
       const requiredIndex = Math.max(0, (options.requiredEpisodeCount ?? 1) - 1);
       const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], requiredIndex);
       const playable = Boolean(episode && validateSourceUrl(episode));
+      if (assessment.playableByIdentityPolicy && playable) {
+        // Existing live probe checks HLS playlists/segments with SSRF and host
+        // limits. A bounded inconclusive probe cannot blacklist a valid film.
+        let probe: LiveProbeResult | undefined;
+        try {
+          const result = await api.liveProbe([episode], AbortSignal.any([
+            signal, AbortSignal.timeout(3000),
+          ]));
+          if (signal.aborted) return undefined;
+          probe = result.results.find((entry) => entry.url === episode);
+        } catch {
+          if (signal.aborted) return undefined;
+          // Probe transport errors do not prove a media stream is broken.
+        }
+        if (hasDefinitivePlaybackFailure(probe)) {
+          diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
+            verdict: 'unavailable', reasons: ['playback-probe-definitive-failure'] });
+          continue;
+        }
+        diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
+          verdict: assessment.identity, reasons: assessment.reasons });
+        return { ...entry, episodeCount: detail.episodes.length };
+      }
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
         verdict: playable ? assessment.identity : 'unavailable',
         reasons: playable ? assessment.reasons : ['missing-or-invalid-episode-url'] });
-      if (assessment.playableByIdentityPolicy && playable) {
-        return { ...entry, episodeCount: detail.episodes.length };
-      }
     } catch (error) {
       if (signal.aborted) return undefined;
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/client-api';
-import { findVerifiedIpadResource } from './coordinator';
+import { findVerifiedIpadResource, hasDefinitivePlaybackFailure } from './coordinator';
 
 const sources = [
   { key: 'bad', name: 'Bad', url: 'https://bad.example/api.php' },
@@ -16,6 +16,12 @@ const list = [
 ];
 
 const mockSearch = () => vi.spyOn(api, 'search').mockResolvedValue({ list, failures: [] } as never);
+
+beforeEach(() => {
+  vi.spyOn(api, 'liveProbe').mockImplementation(async (urls) => ({
+    results: urls.map((url) => ({ url, ok: true, status: 206, level: 'segment' as const })),
+  }));
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -141,6 +147,50 @@ describe('iPad automatic playback coordinator', () => {
       expected, sources, yellowFilter: false, signal: new AbortController().signal,
     });
     expect(result?.source.key).toBe('bad');
+  });
+
+  it('skips a verified candidate when the requested episode stream returns HTTP 404', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/film.mp4'],
+    } as never);
+    const probe = vi.spyOn(api, 'liveProbe').mockImplementation(async (urls) => ({
+      results: [{ url: urls[0], ok: false, status: 404, error: '入口响应 404' }],
+    }));
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(result).toBeUndefined();
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not mistake server timeouts or 403 for definitive stream failures', () => {
+    expect(hasDefinitivePlaybackFailure({
+      url: 'https://video.example/film.mp4', ok: false, timedOut: true,
+      status: 404, error: '探测超时',
+    })).toBe(false);
+    expect(hasDefinitivePlaybackFailure({
+      url: 'https://video.example/film.mp4', ok: false, status: 403, error: '入口响应 403',
+    })).toBe(false);
+    expect(hasDefinitivePlaybackFailure({
+      url: 'https://video.example/film.m3u8', ok: false, status: 200,
+      error: '返回内容不是有效的 m3u8',
+    })).toBe(true);
+  });
+
+  it('probes exactly the requested episode rather than another episode', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/first.mp4', 'https://video.example/second.mp4'],
+    } as never);
+    const probe = vi.spyOn(api, 'liveProbe');
+    await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      requiredEpisodeCount: 2,
+    });
+    expect(probe).toHaveBeenCalledWith(['https://video.example/second.mp4'], expect.any(AbortSignal));
   });
 
   it('stops immediately on cancelled playback', async () => {
