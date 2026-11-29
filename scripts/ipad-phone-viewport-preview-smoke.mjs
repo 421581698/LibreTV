@@ -37,8 +37,10 @@ try {
         }, undefined, { timeout: 25000 });
         const closedInitially = await page.locator('.ipad-nav__menu-button').getAttribute('aria-expanded') === 'false';
         await page.locator('.ipad-nav__menu-button').click();
+        await page.locator('.ipad-nav__sidebar.is-open').waitFor({ state: 'visible', timeout: 10000 });
         const opened = await page.locator('.ipad-nav__menu-button').getAttribute('aria-expanded') === 'true';
         await page.keyboard.press('Escape');
+        await page.locator('.ipad-nav__sidebar.is-open').waitFor({ state: 'hidden', timeout: 10000 });
         const closedAgain = await page.locator('.ipad-nav__menu-button').getAttribute('aria-expanded') === 'false';
         const metrics = await page.evaluate(() => {
           const root = document.querySelector('.ipad-edition');
