@@ -40,8 +40,8 @@ export function ipadIdentityKey(expected: IpadMovieIdentity): string {
 
 /**
  * Catalogue names are supplied by TMDB/Bangumi/owned history metadata.
- * CMS fields are advisory: contradictory original names/years are uncertain,
- * not proof of an unrelated asset; no movie-specific exceptions are allowed.
+ * Playback First: title match is the only identity admission criterion.
+ * Other CMS metadata is advisory and retained for diagnostics.
  */
 export function assessIpadMovieIdentity(
   expected: IpadMovieIdentity,
@@ -52,24 +52,22 @@ export function assessIpadMovieIdentity(
   if (!titles.some((title) => matchesMovieTitle(title, actual.title))) {
     return { status: 'rejected', reasons: ['different-title'] };
   }
+  const reasons: IpadIdentityReason[] = [];
   if (incompatibleType(expected.type, actual.typeNames ?? [])) {
-    return { status: 'rejected', reasons: ['different-media-type'] };
+    reasons.push('different-media-type');
   }
   const expectedYear = yearOf(expected.year);
   const detailYear = yearOf(actual.years?.[0]);
   const searchYear = yearOf(actual.years?.[1]);
   if (expectedYear && ((detailYear && detailYear !== expectedYear) ||
     (!detailYear && searchYear && searchYear !== expectedYear))) {
-    return { status: 'uncertain', reasons: ['different-year'] };
+    reasons.push('different-year');
   }
-  const reasons: IpadIdentityReason[] = [];
   if (expectedYear && detailYear === expectedYear && searchYear && searchYear !== expectedYear) {
     reasons.push('conflicting-year-metadata');
   }
   if (actual.originalTitle?.trim() && !titles.some((title) => matchesMovieTitle(title, actual.originalTitle!))) {
-    // A same-year CMS claim must not override an incompatible original title.
-    // Ask the shared coordinator for another provider instead of guessing.
-    return { status: 'uncertain', reasons: ['different-original-title', 'missing-corroboration'] };
+    reasons.push('different-original-title');
   }
   return { status: 'verified', reasons };
 }
