@@ -18,7 +18,7 @@ import { resolveMedia } from '@/core/media/resolve-media';
 import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title';
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
-import { warmIpadMedia, beginIpadWarmPlayback, armIpadWarmHandoff, releaseIpadWarmMediaOnDetailLeave } from '@/core/playback/instant-session';
+import { warmIpadMedia, warmIpadHlsManifest, releaseIpadHlsWarmOnDetailLeave, beginIpadWarmPlayback, armIpadWarmHandoff, releaseIpadWarmMediaOnDetailLeave } from '@/core/playback/instant-session';
 import { markIpadPlayClick } from '@/core/playback/startup-metrics';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig, VideoDetail } from '@/lib/types';
@@ -81,6 +81,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     personRequest.current?.abort();
     playbackRequest.current?.abort();
     releaseIpadWarmMediaOnDetailLeave();
+    releaseIpadHlsWarmOnDetailLeave();
   }, []);
 
   const sources = useMemo(() => selectedKeys.map((key) => resolveSource({ customAPIs, envSources }, key))
@@ -142,7 +143,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
         const warmEpisode = (detail?: VideoDetail) => {
           if (controller.signal.aborted) return;
           const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
-          if (episode && validateSourceUrl(episode) && warmIpadMedia(episode)) {
+          if (episode && validateSourceUrl(episode) && (warmIpadMedia(episode) || warmIpadHlsManifest(episode))) {
             const active = preload.current;
             if (active?.controller === controller) {
               active.episodeUrl = episode;
