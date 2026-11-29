@@ -248,7 +248,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
     }
   };
   const workers = Array.from({ length: Math.min(3, terms.length) }, searchWorker);
-  void Promise.all(workers).then(() => { finished = true; wake(); });
+  void Promise.all(workers).then(() => { finished = true; wake(); dispatch?.(); });
   const maxDetails = Math.min(24, Math.max(1, options.maxDetails ?? 12));
   let inspected = 0;
   let active = 0;
