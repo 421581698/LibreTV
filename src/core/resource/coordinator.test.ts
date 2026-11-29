@@ -77,6 +77,25 @@ describe('iPad automatic playback coordinator', () => {
     expect(result).toBeUndefined();
   });
 
+  it('searches trusted aliases beyond the previous six-term limit', async () => {
+    const titles = Array.from({ length: 12 }, (_, i) => 'Catalogue alias ' + i);
+    const search = vi.spyOn(api, 'search').mockImplementation(async (term) => ({
+      list: term === titles[11] ? [{ sourceKey: 'good', sourceName: 'Good',
+        vodId: 'alias-12', name: titles[11], year: '2020' }] : [],
+      failures: [],
+    } as never));
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: titles[11], year: '2020' },
+      episodes: [{ title: 'Film', url: 'https://video.example/film.mp4' }],
+    } as never);
+    const result = await findVerifiedIpadResource({
+      expected: { titles, year: '2020', type: 'movie' }, sources,
+      yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(search).toHaveBeenCalledTimes(12);
+    expect(result?.item.vodId).toBe('alias-12');
+  });
+
   it('stops immediately on cancelled playback', async () => {
     const search = vi.spyOn(api, 'search');
     const controller = new AbortController();
