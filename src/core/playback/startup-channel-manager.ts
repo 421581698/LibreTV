@@ -46,6 +46,8 @@ export interface PreparedStandby {
   vodId: string;
   sourceUrl: string;
   episodeIndex: number;
+  episodeCount: number;
+  episodeLabel?: string;
   episodeUrl: string;
   year?: string;
   expiresAt: number;
@@ -181,6 +183,8 @@ export function registerIpadStandby(mediaId: string, primaryKey: string, match: 
   standby = {
     mediaId, primaryKey, sourceKey: match.source.key, vodId: String(match.item.vodId),
     sourceUrl: match.item.sourceUrl || match.source.url, episodeIndex: match.episodeIndex,
+    episodeCount: match.episodeCount,
+    episodeLabel: match.detail?.episodeItems?.[match.episodeIndex]?.title,
     episodeUrl, year: match.item.year, expiresAt: Date.now() + CHANNEL_TTL_MS,
   };
   return true;
@@ -188,11 +192,17 @@ export function registerIpadStandby(mediaId: string, primaryKey: string, match: 
 /** Fast recovery accepts only the same item identity and the same episode index. */
 export function takeIpadStandby(
   mediaId: string, failedKey: string, episodeIndex: number, excluded: ReadonlySet<string>,
+  expectedEpisodeLabel?: string,
 ): PreparedStandby | null {
   const ready = standby;
   if (!ready || ready.mediaId !== mediaId ||
       ready.primaryKey !== failedKey || ready.episodeIndex !== episodeIndex ||
       ready.expiresAt <= Date.now() || excluded.has(ready.sourceKey + ':' + ready.vodId)) return null;
+  // Single-episode movies are unambiguous; multi-episode titles require
+  // matching labels or fall back to the existing cross-source episode resolver.
+  const norm = (value: string) => value.toLowerCase().replace(/\s+/g, '');
+  if (expectedEpisodeLabel && ready.episodeCount > 1 &&
+      norm(expectedEpisodeLabel) !== norm(ready.episodeLabel ?? '')) return null;
   standby = null;
   return ready;
 }
