@@ -114,10 +114,61 @@ try {
     path: 'artifacts/ipad-visual-audit/cms-playback/cms-episode-switch.png',
     animations: 'disabled',
   });
+  // Exercise the *real* IndexedDB persistence from the mocked CMS player
+  // through the detail screen. Fixture UI integration, not real CMS evidence.
+  const readRow = async (table, key) => page.evaluate(({ table, key }) => new Promise((resolve) => {
+    const opening = indexedDB.open('libretv');
+    opening.onerror = () => resolve(null);
+    opening.onsuccess = () => {
+      const database = opening.result;
+      if (!database.objectStoreNames.contains(table)) { database.close(); resolve(null); return; }
+      const transaction = database.transaction(table, 'readonly');
+      const request = transaction.objectStore(table).get(key);
+      request.onsuccess = () => { database.close(); resolve(request.result || null); };
+      request.onerror = () => { database.close(); resolve(null); };
+    };
+  }), { table, key });
+  const resourceKey = JSON.stringify(['friday-cms', 'ipad-cms-gate-fixture']);
+  let history = null;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    history = await readRow('history', resourceKey);
+    if (history?.episodeIndex === 1) break;
+    await page.waitForTimeout(500);
+  }
+  if (history?.episodeIndex !== 1 || history?.title !== 'Cinema CMS 绑定测试') {
+    throw new Error('Latest CMS episode was not persisted in real IndexedDB history: ' + JSON.stringify(history));
+  }
+  await page.route('**/api/tmdb/match?*', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: '{"match":null}',
+  }));
+  const detailParams = new URLSearchParams({
+    source: 'friday-cms', id: 'ipad-cms-gate-fixture',
+    title: 'Cinema CMS 绑定测试', sourceUrl: provider,
+  });
+  await page.goto(base + '/ipad-edition/detail?' + detailParams, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  const addButton = page.getByRole('button', { name: '加入收藏' });
+  await addButton.waitFor({ state: 'visible', timeout: 30000 });
+  await addButton.click();
+  await page.getByRole('button', { name: '取消收藏' }).waitFor({ state: 'visible', timeout: 10000 });
+  let favorite = await readRow('favorites', resourceKey);
+  if (favorite?.title !== 'Cinema CMS 绑定测试') {
+    throw new Error('CMS favorite did not persist in IndexedDB');
+  }
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  const removeButton = page.getByRole('button', { name: '取消收藏' });
+  await removeButton.waitFor({ state: 'visible', timeout: 30000 });
+  await removeButton.click();
+  await page.getByRole('button', { name: '加入收藏' }).waitFor({ state: 'visible', timeout: 10000 });
+  favorite = await readRow('favorites', resourceKey);
+  if (favorite) throw new Error('CMS favorite removal did not persist');
+  const historyAfter = await readRow('history', resourceKey);
+  if (historyAfter?.episodeIndex !== 1) throw new Error('Favorite flow erased playback history');
   console.log(JSON.stringify({
     result: 'PASS', mode: 'synthetic Playwright Chromium',
     lookupCount, retainedDuringLookup, retainedAfterLookup,
-    noLegacyUi: true, advanced, physicalIpadSafari: 'NOT TESTED',
+    noLegacyUi: true, advanced, historyPersisted: true,
+    favoriteAddedReloadedAndRemoved: true, historyPreservedAfterFavoriteFlow: true,
+    realCmsStreamPlayback: 'NOT TESTED', physicalIpadSafari: 'NOT TESTED',
   }));
 } catch (error) {
   console.error(error instanceof Error ? error.stack : String(error));
