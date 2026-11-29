@@ -150,7 +150,8 @@ jobs:
           npx vitest run \
             scripts/dolby-vision/analyze-rpu.test.mjs \
             src/core/playback/episode-navigation.test.ts \
-            src/lib/watch-playback-state.test.ts \
+            src/lib/watch-episode-shortcuts.test.ts \
+  src/lib/watch-playback-state.test.ts \
             src/lib/dolby-vision/hls-frame-timeline.test.ts \
             src/lib/dolby-vision/av1-obu-inspector.test.ts \
             src/lib/dolby-vision/signed-rpu-envelope.test.ts \

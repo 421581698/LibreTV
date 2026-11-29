@@ -106,3 +106,12 @@ GitHub `compare` 的 diverged/ahead/behind 是分支差异计数，**不等同**
 
 ---
 本次新增证据归档由 AI 根据 GitHub Actions 可检查运行结果编制，任何未运行项目均不计 PASS。
+
+## 7. 下游 #114 行为级修复：播放器快捷键焦点归属
+
+只读代码审计发现：此前 `src/app/watch/page.tsx` 的 `Alt+ArrowLeft/ArrowRight` 快捷键处理器仅检查 `altKey` 和集数边界，**未检查弹窗、内容编辑框、已处理事件和重复按键**。操作视频控制面板或输入文本时可能误触发剧集跳转。此缺陷属于真实代码级缺口（无需虚构设备复现），记为 `PR99-UX-001`，P2；未取得真机复现证据，不升级为 P1。
+
+- 最小修复：仅在 PR #99 现有共享 WatchPage 增加 `shouldHandleWatchEpisodeShortcut`，依据开关源面板、跳过面板、播放器面板、Cinema Panel、自动连播弹窗以及编辑元素焦点进行 fail-closed 键盘所有权检查。
+- 回归测试：`src/lib/watch-episode-shortcuts.test.ts`，覆盖可用热键、Modal/Panel、Ctrl/Meta、repeat、defaultPrevented、输入框/编辑器/对话框。
+- 不迁入 #114 的旧独立播放器，不改动 iPhone 专有控制器，不更改播放身份、资源绑定或存储业务规则。
+- 修复验证：**本提交时状态为待新的 exact-SHA CI 运行，不得直接标记 PASS**；真机 Safari 键盘/触控仍单独验收。

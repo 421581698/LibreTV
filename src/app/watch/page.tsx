@@ -37,6 +37,7 @@ import { resolveSource, useAppStore } from '@/lib/store';
 import { qualityKey } from '@/lib/quality';
 import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from '@/lib/player-fullscreen';
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
+import { shouldHandleWatchEpisodeShortcut } from '@/lib/watch-episode-shortcuts';
 import { useFridayGlassPlayback } from '@/components/friday/FridayGlassProvider';
 import { nextCinemaPlaybackRate, toggleCinemaPanel, shouldHoldCinemaControls } from '@/lib/cinema-v4-controls';
 import { isCinemaPlaybackEventCurrent, isCinemaPlaybackTransitionPending, resolveCinemaBoundPlaybackUrl, selectCinemaPlaybackMedia, type CinemaPlaybackMedia } from '@/lib/cinema-playback-gate';
@@ -1071,7 +1072,11 @@ function WatchContent() {
   // Alt+←/→ 集数切换快捷键
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!e.altKey) return;
+      // Do not change episodes while a modal, text editor, or nested
+      // interactive control owns the keyboard. Alt+arrow is not safe there.
+      if (!shouldHandleWatchEpisodeShortcut(e, Boolean(
+        switchOpen || skipPanelOpen || showPlayerPanel || cinemaPanel || showAutoNext
+      ))) return;
       if (e.key === 'ArrowLeft' && currentIndex > 0) {
         e.preventDefault();
         goEpisode(currentIndex - 1);
@@ -1087,7 +1092,7 @@ function WatchContent() {
     return () => {
       document.removeEventListener('keydown', handler);
     };
-  }, [currentIndex, episodes.length, goEpisode]);
+  }, [currentIndex, episodes.length, goEpisode, switchOpen, skipPanelOpen, showPlayerPanel, cinemaPanel, showAutoNext]);
   useEffect(() => {
     setCinemaPanel(null);
     setCinemaLocked(false);
