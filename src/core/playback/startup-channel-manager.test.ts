@@ -3,7 +3,7 @@ import { parseM3u8Playlist } from '@/lib/m3u8-parse';
 import { takeStartupSegment, startupSegmentBytes } from './startup-segment-cache';
 import {
   armIpadStartupChannelHandoff, cancelIpadStartupChannel,
-  getIpadStartupBufferPolicy, ipadStartupChannelStatus, ipadStartupSegmentCount,
+  getIpadStartupBufferPolicy, ipadStartupChannelStatus, ipadStartupSegmentCount, isSafeStartupFetchUrl,
   registerIpadStandby, releaseIpadStartupChannelOnDetailLeave,
   startIpadStartupChannel, takeIpadStandby,
 } from './startup-channel-manager';
@@ -40,6 +40,15 @@ describe('V4 global startup channel', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(takeStartupSegment(segment)?.data.byteLength).toBe(3);
     expect(takeStartupSegment(segment)).toBeNull();
+  });
+
+  it('never speculatively fetches localhost, private LAN, credentials or unsafe schemes', () => {
+    for (const target of [
+      'http://localhost/media.m3u8', 'http://127.0.0.1/film.m3u8',
+      'http://192.168.1.23/a.m3u8', 'http://169.254.169.254/video',
+      'https://user:pass@video.example/master.m3u8', 'file:///tmp/movie.m3u8',
+    ]) expect(isSafeStartupFetchUrl(target)).toBe(false);
+    expect(isSafeStartupFetchUrl(hls)).toBe(true);
   });
 
   it('does not request any bytes in data saver, and adapts HLS buffer limits', () => {
