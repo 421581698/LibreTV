@@ -156,6 +156,10 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
             const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
             if (backup.detail) queryClient.setQueryData(
               ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
+            // A small backup playlist warms its connection without a second
+            // decoder or duplicate media-segment download.
+            const backupEpisode = resolveIpadEpisodeUrl(backup.detail?.episodes ?? [], backup.episodeIndex);
+            if (backupEpisode) warmIpadHlsManifest(backupEpisode);
           }).catch(() => {});
         }
         const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
