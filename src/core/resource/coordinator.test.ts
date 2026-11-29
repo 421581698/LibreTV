@@ -25,7 +25,7 @@ describe('iPad automatic playback coordinator', () => {
     const detail = vi.spyOn(api, 'detail').mockImplementation(async (id) => ({
       videoInfo: { title: id === '1' ? 'Spider-Man: Brand New Day' : 'Spider-Man: Far From Home',
         year: id === '1' ? '2026' : '2019', sourceKey: 'unused', sourceName: 'unused' },
-      episodes: [{ title: '正片', url: 'https://video.example/film.mp4' }],
+      episodes: ['https://video.example/film.mp4'],
     } as never));
     const records: string[] = [];
     const result = await findVerifiedIpadResource({
@@ -54,7 +54,7 @@ describe('iPad automatic playback coordinator', () => {
     mockSearch();
     const detail = vi.spyOn(api, 'detail').mockResolvedValue({
       videoInfo: { title: 'Spider-Man: Far From Home', year: '2019' },
-      episodes: [{ title: '正片', url: 'https://video.example/film.mp4' }],
+      episodes: ['https://video.example/film.mp4'],
     } as never);
     const result = await findVerifiedIpadResource({
       expected, sources, yellowFilter: false, signal: new AbortController().signal,
@@ -68,7 +68,7 @@ describe('iPad automatic playback coordinator', () => {
     mockSearch();
     vi.spyOn(api, 'detail').mockResolvedValue({
       videoInfo: { title: 'Spider-Man: Far From Home', year: '2019' },
-      episodes: [{ title: '正片', url: 'https://video.example/film.mp4' }],
+      episodes: ['https://video.example/film.mp4'],
     } as never);
     const result = await findVerifiedIpadResource({
       expected, sources, yellowFilter: false, signal: new AbortController().signal,
@@ -86,7 +86,7 @@ describe('iPad automatic playback coordinator', () => {
     } as never));
     vi.spyOn(api, 'detail').mockResolvedValue({
       videoInfo: { title: titles[11], year: '2020' },
-      episodes: [{ title: 'Film', url: 'https://video.example/film.mp4' }],
+      episodes: ['https://video.example/film.mp4'],
     } as never);
     const result = await findVerifiedIpadResource({
       expected: { titles, year: '2020', type: 'movie' }, sources,
@@ -94,6 +94,18 @@ describe('iPad automatic playback coordinator', () => {
     });
     expect(search).toHaveBeenCalledTimes(12);
     expect(result?.item.vodId).toBe('alias-12');
+  });
+
+  it('skips an identity-matched resource with an invalid episode URL', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockImplementation(async (id) => ({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: [id === '1' ? 'invalid-url' : 'https://video.example/film.mp4'],
+    } as never));
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+    });
+    expect(result?.source.key).toBe('good');
   });
 
   it('stops immediately on cancelled playback', async () => {
