@@ -19,6 +19,7 @@ import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title'
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { warmIpadMedia, warmIpadHlsManifest, releaseIpadHlsWarmOnDetailLeave, beginIpadWarmPlayback, armIpadWarmHandoff, releaseIpadWarmMediaOnDetailLeave } from '@/core/playback/instant-session';
+import { startIpadStartupChannel, armIpadStartupChannelHandoff, releaseIpadStartupChannelOnDetailLeave, registerIpadStandby } from '@/core/playback/startup-channel-manager';
 import { markIpadPlayClick } from '@/core/playback/startup-metrics';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig, VideoDetail } from '@/lib/types';
@@ -82,6 +83,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     playbackRequest.current?.abort();
     releaseIpadWarmMediaOnDetailLeave();
     releaseIpadHlsWarmOnDetailLeave();
+    releaseIpadStartupChannelOnDetailLeave();
   }, []);
 
   const sources = useMemo(() => selectedKeys.map((key) => resolveSource({ customAPIs, envSources }, key))
@@ -138,12 +140,30 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
         Date.now(), playbackResourceHealth),
     }).then((match) => {
       if (match && !controller.signal.aborted) {
+        // One identity-verified secondary provider is prepared in the background.
+        // This never holds up the primary Play action or downloads a second video.
+        const standbySources = sources.filter((candidate) => candidate.key !== match.source.key).slice(0, 3);
+        if (standbySources.length) {
+          void findMediaResource(earlyMedia, {
+            sources: standbySources, yellowFilter,
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+            fastStart: true, maxDetails: 5,
+            rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
+              Date.now(), playbackResourceHealth),
+          }).then((backup) => {
+            if (controller.signal.aborted || !backup ||
+                !registerIpadStandby(earlyMedia.id, match.source.key, backup)) return;
+            const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
+            if (backup.detail) queryClient.setQueryData(
+              ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
+          }).catch(() => {});
+        }
         const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
         const queryKey = ['detail', source.key, String(match.item.vodId), source.url];
         const warmEpisode = (detail?: VideoDetail) => {
           if (controller.signal.aborted) return;
           const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
-          if (episode && validateSourceUrl(episode) && (warmIpadMedia(episode) || warmIpadHlsManifest(episode))) {
+          if (episode && validateSourceUrl(episode) && (warmIpadMedia(episode) || startIpadStartupChannel(episode) || warmIpadHlsManifest(episode))) {
             const active = preload.current;
             if (active?.controller === controller) {
               active.episodeUrl = episode;
@@ -229,6 +249,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       verifiedParams.set('fastStart', '1');
       if (warm?.resourceKey === match.source.key + ':' + match.item.vodId && warm.episodeUrl) {
         armIpadWarmHandoff(warm.episodeUrl);
+        armIpadStartupChannelHandoff(warm.episodeUrl);
       }
       if (!controller.signal.aborted) router.push('/ipad-edition/watch?' + verifiedParams.toString());
     } catch (error) {
