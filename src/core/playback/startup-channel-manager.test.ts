@@ -101,6 +101,20 @@ describe('V4 global startup channel', () => {
     expect(ipadStartupChannelStatus()).toBe('ready');
   });
 
+  it('ignores a late in-flight response after the old channel was cancelled', async () => {
+    let finish: ((response: Response) => void) | undefined;
+    const request = new Promise<Response>((resolve) => { finish = resolve; });
+    vi.stubGlobal('fetch', vi.fn(() => request));
+    expect(startIpadStartupChannel(hls)).toBe(true);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    cancelIpadStartupChannel();
+    finish?.(new Response(new Uint8Array([1, 2, 3])));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(startupSegmentBytes()).toBe(0);
+    expect(ipadStartupChannelStatus()).toBe('idle');
+  });
+
   it('drops stale primary fragments when the clicked episode URL differs', async () => {
     startIpadStartupChannel(hls);
     await vi.waitFor(() => expect(ipadStartupChannelStatus()).toBe('ready'));
