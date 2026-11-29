@@ -101,6 +101,15 @@ describe('V4 global startup channel', () => {
     expect(ipadStartupChannelStatus()).toBe('ready');
   });
 
+  it('drops stale primary fragments when the clicked episode URL differs', async () => {
+    startIpadStartupChannel(hls);
+    await vi.waitFor(() => expect(ipadStartupChannelStatus()).toBe('ready'));
+    expect(startupSegmentBytes()).toBeGreaterThan(0);
+    armIpadStartupChannelHandoff('https://video.example/other/episode.m3u8');
+    expect(ipadStartupChannelStatus()).toBe('idle');
+    expect(startupSegmentBytes()).toBe(0);
+  });
+
   it('requires matching episode labels for multi-episode backup recovery', () => {
     const source = { key: 'backup', name: 'Backup', url: 'https://backup.example/api.php' };
     const result = {
