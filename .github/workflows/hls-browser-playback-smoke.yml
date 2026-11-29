@@ -5,28 +5,6 @@ on:
     branches:
       - feature/homepage-cinema-lobby-order-2026-11-11
       - feature/libretv-ipad-edition-product
-    paths:
-      - 'src/**'
-      - ".github/workflows/deploy-ipad-edition-preview.yml"
-      - ".github/workflows/hls-browser-playback-smoke.yml"
-      - ".github/workflows/hls-external-smoke.yml"
-      - ".github/workflows/scrapling-collector.yml"
-      - ".github/workflows/resource-playback-verification.yml"
-      - ".github/workflows/ipad-edition-verify.yml"
-      - ".github/workflows/ipad-edition-redis-integration.yml"
-      - "scripts/ipad-edition-two-instance-cancel-smoke.mjs"
-      - "scripts/ipad-cinema-live-hls-playwright-smoke.mjs"
-      - 'src/lib/dolby/**'
-      - 'src/lib/dolby-vision/**'
-      - 'scripts/dolby-vision/**'
-      - 'services/dolby-vision-parser/**'
-      - 'scripts/hls-browser-playback-smoke.mjs'
-      - 'scripts/cinema-v51-browser-audio-smoke.mjs'
-      - '.github/workflows/hls-browser-playback-smoke.yml'
-      - 'src/lib/m3u8-downloader.ts'
-      - 'src/lib/m3u8-parse.ts'
-      - 'src/components/player-shell.tsx'
-      - 'src/components/live-player.tsx'
   pull_request:
     branches:
       - main
