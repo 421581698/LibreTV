@@ -10,7 +10,7 @@ export function appendIpadIdentityParams(params: URLSearchParams, expected: Ipad
   params.delete('identityOriginalTitle');
   params.delete('identityAlias');
   if (titles[1]) params.set('identityOriginalTitle', titles[1]); // legacy iPad URL
-  for (const title of titles.slice(2, 10)) params.append('identityAlias', title);
+  for (const title of titles.slice(2, 12)) params.append('identityAlias', title);
   if (expected.year) params.set('identityYear', expected.year);
   else params.delete('identityYear');
   if (expected.type) params.set('identityType', expected.type);
@@ -25,7 +25,7 @@ export function readIpadIdentityParams(params: URLSearchParams, title: string): 
   return {
     titles: getMovieSearchTerms(title, [
       params.get('identityOriginalTitle') || '',
-      ...params.getAll('identityAlias').slice(0, 8),
+      ...params.getAll('identityAlias').slice(0, 10),
     ]),
     year: params.get('identityYear') || undefined,
     type,
