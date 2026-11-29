@@ -1,0 +1,38 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearStartupSegments, startupSegmentBytes, storeStartupSegment,
+  takeStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-29T00:00:00Z')); clearStartupSegments(); });
+afterEach(() => { clearStartupSegments(); vi.useRealTimers(); });
+
+describe('V4 bounded startup bytes', () => {
+  it('only serves an exact URL once with the original measured network cost', () => {
+    const url = 'https://stream.example/film/segment0001.ts?token=a';
+    expect(storeStartupSegment(url, new Uint8Array([1, 2, 3]).buffer, 47)).toBe(true);
+    expect(takeStartupSegment('https://stream.example/film/segment0001.ts?token=b')).toBeNull();
+    expect(takeStartupSegment(url)).toMatchObject({ costMs: 47 });
+    expect(takeStartupSegment(url)).toBeNull();
+    expect(startupSegmentBytes()).toBe(0);
+  });
+
+  it('never exceeds the 8 MiB ceiling and discards older entries before new media', () => {
+    const size = STARTUP_SEGMENT_BUDGET / 2 + 32;
+    expect(storeStartupSegment('https://v.example/old.ts', new ArrayBuffer(size), 10)).toBe(true);
+    expect(storeStartupSegment('https://v.example/new.ts', new ArrayBuffer(size), 10)).toBe(true);
+    expect(startupSegmentBytes()).toBe(size);
+    expect(takeStartupSegment('https://v.example/old.ts')).toBeNull();
+    expect(takeStartupSegment('https://v.example/new.ts')?.data.byteLength).toBe(size);
+    expect(storeStartupSegment('https://v.example/huge.ts', new ArrayBuffer(STARTUP_SEGMENT_BUDGET + 1), 10)).toBe(false);
+  });
+
+  it('expires unused bytes after 30 seconds and clears them when leaving', () => {
+    const url = 'https://v.example/s.ts';
+    storeStartupSegment(url, new Uint8Array([1]).buffer, 5);
+    vi.advanceTimersByTime(30_001);
+    expect(takeStartupSegment(url)).toBeNull();
+    expect(startupSegmentBytes()).toBe(0);
+    storeStartupSegment(url, new Uint8Array([1]).buffer, 5);
+    clearStartupSegments();
+    expect(takeStartupSegment(url)).toBeNull();
+  });
+});
