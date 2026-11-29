@@ -168,6 +168,8 @@ export function ipadStartupChannelStatus(): StartupChannelState { return primary
 /** The explicit Play gesture is the only reason a detail-owned channel survives navigation. */
 export function armIpadStartupChannelHandoff(url: string): void {
   // Preserve the verified standby even when the primary uses native MP4/HLS.
+  // A mismatched primary belongs to an older media selection and must not transfer.
+  if (primary && primary.url !== url) releasePrimary(true);
   explicitHandoff = true;
   if (primary?.url === url) primary.handoff = true;
 }
