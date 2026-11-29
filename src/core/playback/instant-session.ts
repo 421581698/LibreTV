@@ -76,6 +76,7 @@ export function takeIpadWarmMedia(url: string): HTMLVideoElement | null {
   current.video.removeAttribute('style');
   current.video.removeAttribute('disablepictureinpicture');
   current.video.muted = false;
+  current.video.dataset.libretvWarmUrl = url;
   return current.video;
 }
 
