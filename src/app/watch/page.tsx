@@ -97,6 +97,7 @@ function WatchContent() {
   const vodId = searchParams.get('id') || '';
   const directUrl = searchParams.get('url') || '';
   const titleParam = searchParams.get('title') || '';
+  const fastStartMode = isIpadEditionPlayback && searchParams.get('fastStart') === '1';
   const catalogueIdHint = searchParams.get('mediaId');
   // Catalogue hints are used only for navigation, never playback authorization.
   const catalogueReturnId = verifiedCatalogueId(catalogueIdHint);
@@ -703,7 +704,7 @@ function WatchContent() {
     const timeout = setTimeout(() => {
       controller.abort();
       if (!disposed) setSettledCmsLookupKey(cmsLookupKey);
-    }, 2500);
+    }, fastStartMode ? 150 : 2500);
     const lookup = async () => {
       try {
         const [providerUrlSha256, playbackUrlSha256] = await Promise.all([
@@ -756,7 +757,7 @@ function WatchContent() {
     };
     void lookup();
     return () => { disposed = true; clearTimeout(timeout); controller.abort(); };
-  }, [cmsLookupKey, sourceKey, vodId, currentIndex, source?.url, currentUrl]);
+  }, [cmsLookupKey, sourceKey, vodId, currentIndex, source?.url, currentUrl, fastStartMode]);
 
   const activeCmsAssetBinding = cmsAssetBinding &&
     cmsAssetBinding.sourceKey === sourceKey &&
