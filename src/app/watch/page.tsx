@@ -96,6 +96,19 @@ function WatchContent() {
   const directUrl = searchParams.get('url') || '';
   const titleParam = searchParams.get('title') || '';
   const catalogueIdHint = searchParams.get('mediaId');
+  // Catalogue hints are used only for navigation, never playback authorization.
+  const catalogueReturnId = verifiedCatalogueId(catalogueIdHint);
+  const catalogueReturnParams = new URLSearchParams({ title: titleParam });
+  if (catalogueReturnId?.startsWith('tmdb:')) {
+    const [, type, id] = catalogueReturnId.split(':');
+    catalogueReturnParams.set('tmdbId', id);
+    catalogueReturnParams.set('tmdbType', type);
+  } else if (catalogueReturnId?.startsWith('bangumi:')) {
+    catalogueReturnParams.set('bangumiId', catalogueReturnId.split(':')[1]);
+  }
+  const catalogueReturnHref = catalogueReturnId
+    ? '/ipad-edition/detail?' + catalogueReturnParams.toString()
+    : undefined;
   const indexParam = parseInt(searchParams.get('index') || '0', 10) || 0;
   const [runtimeRecovery, setRuntimeRecovery] = useState({ episodeKey: '', attempt: 0, position: 0 });
   const recoveryEpisodeKey = sourceKey + ':' + vodId + ':' + indexParam;
@@ -1110,6 +1123,7 @@ function WatchContent() {
           <h1 className="text-content font-medium mb-2">{identityAssessment?.status === 'uncertain' ? '影片资源暂未确认' : '影片资源不匹配'}</h1>
           <p className="text-sm text-muted mb-4">请求影片：{titleParam}；资源返回：{detailTitle || '未知'}。{identityAssessment ? explainIpadIdentity(identityAssessment) : ''}。自动核验未找到可确认的资源，暂未播放。</p>
           <div className="flex flex-wrap justify-center gap-3">
+            {catalogueReturnHref ? <a href={catalogueReturnHref} className="btn-primary">返回影片详情</a> : null}
             <Link href={`/ipad-edition/search?q=${encodeURIComponent(titleParam)}`} className="btn-primary">重新搜索影片</Link>
             <a href="/ipad-edition" className="btn-primary">返回首页</a>
           </div>
