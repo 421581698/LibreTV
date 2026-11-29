@@ -1,6 +1,6 @@
 import type { IpadResourceDiagnostic } from '@/core/resource/coordinator';
 
-const KEY = 'libretv:ipad:resource-verdicts:v2';
+const KEY = 'libretv:ipad:resource-verdicts:v3';
 const MAX_RECORDS = 64;
 const TTL_MS = 10 * 60_000;
 interface StoredVerdict extends IpadResourceDiagnostic { at: number; target: string; }
@@ -39,6 +39,6 @@ export function recordIpadResourceVerdict(result: IpadResourceDiagnostic, target
 export function getRejectedIpadResourceKeys(target: string): Set<string> {
   return new Set(read().filter((entry) => entry.target === target &&
     entry.verdict === 'rejected' && entry.reasons.some((reason) =>
-      reason === 'different-title' || reason === 'different-media-type'))
+      reason === 'different-title'))
     .map((entry) => entry.sourceKey + ':' + entry.vodId));
 }
