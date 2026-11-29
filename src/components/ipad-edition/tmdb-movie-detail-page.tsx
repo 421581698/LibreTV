@@ -191,8 +191,9 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       return;
     }
     markIpadPlayClick();
+    const playbackMedia = media ?? earlyMedia;
     const activeWarm = preload.current;
-    if (media && activeWarm?.media.id === media.id && activeWarm.episodeUrl &&
+    if (activeWarm?.media.id === playbackMedia.id && activeWarm.episodeUrl &&
         activeWarm.sources === sources && !activeWarm.controller.signal.aborted) {
       beginIpadWarmPlayback(activeWarm.episodeUrl);
     }
@@ -204,13 +205,13 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     setStartingPlayback(true);
     setPlaybackStatus('正在查找资源并评估历史播放流畅度…');
     try {
-      if (!media) throw new Error('影视档案尚未加载完成');
+      if (!playbackMedia.aliases.length) throw new Error('缺少影片名称，请稍后重试。');
       const primaryTitle = mediaDisplay?.title || titleFallback;
       const warm = preload.current;
-      let match = warm && warm.media.id === media.id && warm.sources === sources && warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
+      let match = warm && warm.media.id === playbackMedia.id && warm.sources === sources && warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
         ? await warm.promise : undefined;
       if (controller.signal.aborted) return;
-      if (!match) match = await findMediaResource(media, {
+      if (!match) match = await findMediaResource(playbackMedia, {
         sources, yellowFilter, signal: controller.signal, fastStart: true,
         rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
           Date.now(), playbackResourceHealth),
@@ -219,11 +220,11 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       if (!match) throw new Error('没有通过身份核验的播放资源；已自动排查可用来源。');
       setPlaybackStatus('已自动核验影片并选择可播放资源。');
       const watchUrl = buildWatchUrl({
-        sourceKey: match.source.key, vodId: match.item.vodId, index: 0, title: primaryTitle,
+        sourceKey: match.source.key, vodId: match.item.vodId, index: match.episodeIndex, title: primaryTitle,
         sourceUrl: match.item.sourceUrl || match.source.url,
       }).replace('/watch?', '/ipad-edition/watch?');
       const verifiedParams = new URLSearchParams(watchUrl.split('?')[1] || '');
-      appendMediaIdentityParams(verifiedParams, media, match.item.year);
+      appendMediaIdentityParams(verifiedParams, playbackMedia, match.item.year);
       verifiedParams.set('fastStart', '1');
       if (warm?.resourceKey === match.source.key + ':' + match.item.vodId && warm.episodeUrl) {
         armIpadWarmHandoff(warm.episodeUrl);
