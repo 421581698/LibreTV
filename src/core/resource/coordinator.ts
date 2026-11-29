@@ -100,10 +100,12 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         years: [detail.videoInfo?.year, entry.item.year],
         typeNames: [detail.videoInfo?.typeName, entry.item.typeName],
       } }]);
-      const playable = (detail.episodes?.length ?? 0) >= (options.requiredEpisodeCount ?? 1);
+      const requiredIndex = Math.max(0, (options.requiredEpisodeCount ?? 1) - 1);
+      const episode = detail.episodes?.[requiredIndex];
+      const playable = Boolean(episode?.url && validateSourceUrl(episode.url));
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
         verdict: playable ? assessment.identity : 'unavailable',
-        reasons: playable ? assessment.reasons : ['no-episodes'] });
+        reasons: playable ? assessment.reasons : ['missing-or-invalid-episode-url'] });
       if (assessment.playableByIdentityPolicy && playable) {
         return { ...entry, episodeCount: detail.episodes.length };
       }
