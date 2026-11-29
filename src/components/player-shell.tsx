@@ -9,6 +9,7 @@ import type { PlaybackSample } from '@/lib/playback-telemetry';
 import { getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
 import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
+import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
 
@@ -1835,6 +1836,7 @@ export function PlayerShell({
       },
     });
     artRef.current = art;
+    const cancelFirstFrameObservation = cinemaMode ? observeIpadFirstFrame(art.video) : () => {};
     experimentalAudioSessionRef.current = new ExperimentalAudioSession(art.video);
     // Keep the page timeline correct even before playback starts and after a
     // seek while paused. Browsers are not required to emit timeupdate for
@@ -2428,6 +2430,7 @@ export function PlayerShell({
       getVideoPrefetcher().stop();
       // 播放页可能仍持有读取接口：销毁前显式置空，避免「记录当前」读到已销毁实例
       propsRef.current.onPlayerApi?.(null);
+      cancelFirstFrameObservation();
       art.destroy();
       artRef.current = null;
       window.dispatchEvent(new CustomEvent('friday-player-state', { detail: { active: false } }));
