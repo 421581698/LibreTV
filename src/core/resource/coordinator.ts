@@ -341,9 +341,11 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
       if (settled) break;
       await new Promise<void>((resolve) => { notify = resolve; });
     }
+    if (!settled) complete(undefined);
   })();
+  void awaiting;
   try {
-    return await Promise.race([answer, awaiting.then(() => undefined)]);
+    return await answer;
   } finally {
     stop.abort();
     signal.removeEventListener('abort', wake);
