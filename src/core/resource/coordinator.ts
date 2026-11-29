@@ -261,7 +261,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
       if (!validateSourceUrl(url)) continue;
       inspected++;
       try {
-        const detail = await api.detail(String(item.vodId), { ...source, url }, signal);
+        const detail = await api.detail(String(item.vodId), { ...source, url }, AbortSignal.any([signal, AbortSignal.timeout(2500)]));
         if (signal.aborted) break;
         const evidence = decideEvidence([{ kind: 'catalogue', expected, candidate: {
           title: detail.videoInfo?.title || '', originalTitle: detail.videoInfo?.originalTitle,
