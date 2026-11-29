@@ -8,6 +8,8 @@ import type { IpadMovieIdentity } from '@/core/identity/assess-media';
 export function appendIpadIdentityParams(params: URLSearchParams, expected: IpadMovieIdentity, searchYear?: string): void {
   const titles = getMovieSearchTerms(expected.titles[0] || '', expected.titles.slice(1));
   params.delete('identityOriginalTitle');
+  params.delete('identityPrimaryTitle');
+  if (titles[0]) params.set('identityPrimaryTitle', titles[0]);
   params.delete('identityAlias');
   if (titles[1]) params.set('identityOriginalTitle', titles[1]); // legacy iPad URL
   for (const title of titles.slice(2, 12)) params.append('identityAlias', title);
@@ -23,9 +25,10 @@ export function readIpadIdentityParams(params: URLSearchParams, title: string): 
   const rawType = params.get('identityType');
   const type = rawType === 'movie' || rawType === 'tv' ? rawType : undefined;
   return {
-    titles: getMovieSearchTerms(title, [
+    titles: getMovieSearchTerms(params.get('identityPrimaryTitle') || title, [
       params.get('identityOriginalTitle') || '',
       ...params.getAll('identityAlias').slice(0, 10),
+      title,
     ]),
     year: params.get('identityYear') || undefined,
     type,
