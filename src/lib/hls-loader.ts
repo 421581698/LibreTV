@@ -1,7 +1,7 @@
 import type HlsType from 'hls.js';
 import { stripAdGroups } from './m3u8';
 import { buildSegmentCacheKey, readCachedSegment, touchMeta } from './video-cache';
-import { takeStartupSegment } from '@/core/playback/startup-segment-cache';
+import { takeStartupSegment, awaitStartupSegment } from '@/core/playback/startup-segment-cache';
 
 /**
  * hls.js loader 工厂：在同一个 loader 里组合「广告过滤」与「片段缓存命中」。
@@ -83,11 +83,15 @@ export function createHlsLoader(
         };
         // Only the explicit iPad watch route may consume prebuffered startup
         // fragments. Other routes retain their existing persistent cache path.
-        const startup = typeof window !== 'undefined' &&
-          window.location.pathname.startsWith('/ipad-edition/watch')
-          ? takeStartupSegment(key) : null;
+        const ipad = typeof window !== 'undefined' &&
+          window.location.pathname.startsWith('/ipad-edition/watch');
+        const startup = ipad ? takeStartupSegment(key) : null;
         if (startup) { deliver(startup); return; }
-        readCachedSegment(key).then((hit) => {
+        const pending = ipad ? awaitStartupSegment(key) : Promise.resolve(null);
+        pending.then(async (warm) => {
+          if (this.destroyed) return;
+          if (warm) { deliver(warm); return; }
+          const hit = await readCachedSegment(key).catch(() => null);
           if (this.destroyed) return;
           if (hit) {
             void touchMeta(key);
