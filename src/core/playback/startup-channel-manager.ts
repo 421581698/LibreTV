@@ -111,7 +111,7 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
     const list = await parseM3u8Playlist(url, 0, count === 1 ? 240 : 360,
       { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]), stripLeadAd: false });
     if (controller.signal.aborted || list.byterange || list.aesConf || !list.segments.length) {
-      if (primary === entry) entry.state = 'unavailable';
+      if (primary === entry && generation === channelGeneration) entry.state = 'unavailable';
       return;
     }
     // An fMP4 stream also needs its EXT-X-MAP initialization bytes. Keep the
