@@ -1,6 +1,7 @@
 import type HlsType from 'hls.js';
 import { stripAdGroups } from './m3u8';
 import { buildSegmentCacheKey, readCachedSegment, touchMeta } from './video-cache';
+import { takeStartupSegment } from '@/core/playback/startup-segment-cache';
 
 /**
  * hls.js loader 工厂：在同一个 loader 里组合「广告过滤」与「片段缓存命中」。
@@ -69,18 +70,28 @@ export function createHlsLoader(
 
         // —— 片段：cache-first ——
         const key = buildSegmentCacheKey(context.url);
+        const deliver = (hit: { data: ArrayBuffer; costMs: number }) => {
+          if (this.destroyed) return;
+          onProbe?.(true);
+          const now = performance.now();
+          Object.assign(this.stats, {
+            loading: { start: now - hit.costMs, first: now - hit.costMs + 1, end: now },
+            total: hit.data.byteLength,
+            loaded: hit.data.byteLength,
+          });
+          callbacks.onSuccess({ url: context.url, data: hit.data }, this.stats, context, undefined);
+        };
+        // Only the explicit iPad watch route may consume prebuffered startup
+        // fragments. Other routes retain their existing persistent cache path.
+        const startup = typeof window !== 'undefined' &&
+          window.location.pathname.startsWith('/ipad-edition/watch')
+          ? takeStartupSegment(key) : null;
+        if (startup) { deliver(startup); return; }
         readCachedSegment(key).then((hit) => {
           if (this.destroyed) return;
           if (hit) {
             void touchMeta(key);
-            onProbe?.(true);
-            const now = performance.now();
-            Object.assign(this.stats, {
-              loading: { start: now - hit.costMs, first: now - hit.costMs + 1, end: now },
-              total: hit.data.byteLength,
-              loaded: hit.data.byteLength,
-            });
-            callbacks.onSuccess({ url: context.url, data: hit.data }, this.stats, context, undefined);
+            deliver(hit);
             return;
           }
           onProbe?.(false);
