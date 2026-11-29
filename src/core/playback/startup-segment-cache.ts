@@ -13,6 +13,8 @@ function remove(url: string) {
 export function clearStartupSegments(): void {
   entries.clear();
   bytes = 0;
+  pending.clear();
+  generation += 1;
 }
 export function startupSegmentBytes(): number { return bytes; }
 export function storeStartupSegment(url: string, data: ArrayBuffer, costMs: number): boolean {
@@ -42,21 +44,24 @@ export function takeStartupSegment(url: string): { data: ArrayBuffer; costMs: nu
 /** Share only an already-running exact fragment request, never start a new one.
  * A cold or slow prefetch must not hold up the player's normal network path. */
 const pending = new Map<string, Promise<unknown>>();
+let generation = 0;
 export function trackStartupSegment(url: string, task: Promise<unknown>): void {
+  const currentGeneration = generation;
   pending.set(url, task);
   void task.catch(() => {}).finally(() => {
-    if (pending.get(url) === task) pending.delete(url);
+    if (generation === currentGeneration && pending.get(url) === task) pending.delete(url);
   });
 }
 export async function awaitStartupSegment(url: string, waitMs = 80): Promise<ReturnType<typeof takeStartupSegment>> {
   const task = pending.get(url);
   if (!task) return null;
+  const currentGeneration = generation;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([task.catch(() => {}), new Promise<void>((resolve) => {
       timer = setTimeout(resolve, waitMs);
     })]);
-    return takeStartupSegment(url);
+    return generation === currentGeneration ? takeStartupSegment(url) : null;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
