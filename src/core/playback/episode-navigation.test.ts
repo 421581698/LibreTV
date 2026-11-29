@@ -16,6 +16,7 @@ describe('iPad Cinema episode playback identity', () => {
   });
   it('rejects a different episode index mapped to the same media URL', () => {
     const duplicated = [episodes[0], episodes[0]];
+    expect(resolveIpadEpisodeUrl(duplicated, 1)).toBe('');
     expect(isDistinctIpadEpisode(duplicated, 1, 0, episodes[0])).toBe(false);
     expect(isDistinctIpadEpisode(episodes, 1, 0, episodes[0])).toBe(true);
     expect(isDistinctIpadEpisode(episodes, 0, 0, episodes[0])).toBe(true);
