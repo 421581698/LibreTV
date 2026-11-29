@@ -1,0 +1,165 @@
+'use client';
+
+import { getMediaPlaybackKind } from '@/lib/media-playback';
+import { parseM3u8Playlist } from '@/lib/m3u8-parse';
+import { buildSegmentCacheKey } from '@/lib/video-cache';
+import { validateSourceUrl } from '@/lib/utils';
+import { clearStartupSegments, storeStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
+import { resolveIpadEpisodeUrl } from './episode-navigation';
+import type { VerifiedIpadResource } from '@/core/resource/coordinator';
+
+const CHANNEL_TTL_MS = 35_000;
+const SEGMENT_LIMIT_BYTES = STARTUP_SEGMENT_BUDGET / 2;
+export type StartupChannelState = 'idle' | 'buffering' | 'ready' | 'unavailable';
+interface PrimaryChannel {
+  url: string;
+  controller: AbortController;
+  expires: ReturnType<typeof setTimeout>;
+  handoff: boolean;
+  state: StartupChannelState;
+}
+export interface PreparedStandby {
+  mediaId: string;
+  primaryKey: string;
+  sourceKey: string;
+  vodId: string;
+  sourceUrl: string;
+  episodeIndex: number;
+  episodeUrl: string;
+  year?: string;
+  expiresAt: number;
+}
+let primary: PrimaryChannel | null = null;
+let standby: PreparedStandby | null = null;
+
+export function ipadStartupSegmentCount(connection?: { saveData?: boolean; effectiveType?: string }): number {
+  if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) return 0;
+  return connection?.effectiveType === '3g' ? 1 : 2;
+}
+export function getIpadStartupBufferPolicy(connection?: { saveData?: boolean; effectiveType?: string }): {
+  maxBufferLength: number; maxMaxBufferLength: number; maxBufferSize: number;
+} {
+  if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) {
+    return { maxBufferLength: 10, maxMaxBufferLength: 20, maxBufferSize: 16_000_000 };
+  }
+  if (connection?.effectiveType === '3g') {
+    return { maxBufferLength: 16, maxMaxBufferLength: 30, maxBufferSize: 32_000_000 };
+  }
+  return { maxBufferLength: 30, maxMaxBufferLength: 60, maxBufferSize: 60_000_000 };
+}
+function releasePrimary(clearBytes: boolean): void {
+  if (primary) {
+    primary.controller.abort();
+    clearTimeout(primary.expires);
+    primary = null;
+  }
+  if (clearBytes) clearStartupSegments();
+}
+/** Only raw unencrypted clear TS fragments, never DRM keys, AES or BYTERANGE. */
+async function readBounded(response: Response, maxBytes: number): Promise<ArrayBuffer | null> {
+  if (!response.ok || !response.body) return null;
+  const declared = Number(response.headers.get('content-length') || 0);
+  if (declared > maxBytes) { await response.body.cancel().catch(() => {}); return null; }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+    if (!size) return null;
+    const output = new Uint8Array(size);
+    let position = 0;
+    for (const chunk of chunks) { output.set(chunk, position); position += chunk.byteLength; }
+    return output.buffer;
+  } finally { reader.releaseLock(); }
+}
+async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void> {
+  const { controller, url } = entry;
+  try {
+    const list = await parseM3u8Playlist(url, 0, count === 1 ? 480 : 720,
+      { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]), stripLeadAd: false });
+    if (controller.signal.aborted || list.byterange || list.aesConf || list.initSegment || !list.segments.length) {
+      if (primary === entry) entry.state = 'unavailable';
+      return;
+    }
+    let ready = 0;
+    await Promise.all(list.segments.slice(0, count).map(async (segment) => {
+      if (!validateSourceUrl(segment.url)) return;
+      const started = performance.now();
+      try {
+        const response = await fetch(segment.url, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+          credentials: 'omit', cache: 'default',
+        });
+        const data = await readBounded(response, SEGMENT_LIMIT_BYTES);
+        if (data && !controller.signal.aborted && primary === entry &&
+            storeStartupSegment(buildSegmentCacheKey(segment.url), data, performance.now() - started)) ready++;
+      } catch {
+        // CORS, network or timeout: hls.js uses its original network fallback.
+      }
+    }));
+    if (primary === entry && !controller.signal.aborted) entry.state = ready ? 'ready' : 'unavailable';
+  } catch {
+    if (primary === entry && !controller.signal.aborted) entry.state = 'unavailable';
+  }
+}
+/** Start one exact-URL primary channel, with at most two short-lived TS segments. */
+export function startIpadStartupChannel(url: string): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined' ||
+      typeof navigator === 'undefined' || document.visibilityState !== 'visible' ||
+      getMediaPlaybackKind(url) !== 'hls' || !validateSourceUrl(url)) return false;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  const count = ipadStartupSegmentCount(connection);
+  if (!count) return false;
+  if (primary?.url === url && !primary.controller.signal.aborted) return true;
+  releasePrimary(true);
+  standby = null;
+  const controller = new AbortController();
+  const entry: PrimaryChannel = {
+    url, controller, handoff: false, state: 'buffering',
+    expires: setTimeout(() => { if (primary === entry) releasePrimary(true); }, CHANNEL_TTL_MS),
+  };
+  primary = entry;
+  void bufferChannel(entry, count);
+  return true;
+}
+export function ipadStartupChannelStatus(): StartupChannelState { return primary?.state ?? 'idle'; }
+/** The explicit Play gesture is the only reason a detail-owned channel survives navigation. */
+export function armIpadStartupChannelHandoff(url: string): void {
+  if (primary?.url === url) primary.handoff = true;
+}
+export function releaseIpadStartupChannelOnDetailLeave(): void {
+  if (!primary?.handoff) { releasePrimary(true); standby = null; }
+}
+export function cancelIpadStartupChannel(): void {
+  releasePrimary(true);
+  standby = null;
+}
+/** Verified backup has the same title identity, but must be a different provider. */
+export function registerIpadStandby(mediaId: string, primaryKey: string, match: VerifiedIpadResource): boolean {
+  const episodeUrl = resolveIpadEpisodeUrl(match.detail?.episodes ?? [], match.episodeIndex);
+  if (!mediaId || match.source.key === primaryKey || !episodeUrl || !validateSourceUrl(episodeUrl) ||
+      !validateSourceUrl(match.item.sourceUrl || match.source.url)) return false;
+  standby = {
+    mediaId, primaryKey, sourceKey: match.source.key, vodId: String(match.item.vodId),
+    sourceUrl: match.item.sourceUrl || match.source.url, episodeIndex: match.episodeIndex,
+    episodeUrl, year: match.item.year, expiresAt: Date.now() + CHANNEL_TTL_MS,
+  };
+  return true;
+}
+/** Fast recovery accepts only the same item identity and the same episode index. */
+export function takeIpadStandby(
+  mediaId: string, failedKey: string, episodeIndex: number, excluded: ReadonlySet<string>,
+): PreparedStandby | null {
+  const ready = standby;
+  if (!ready || ready.mediaId !== mediaId ||
+      ready.primaryKey !== failedKey || ready.episodeIndex !== episodeIndex ||
+      ready.expiresAt <= Date.now() || excluded.has(ready.sourceKey + ':' + ready.vodId)) return null;
+  standby = null;
+  return ready;
+}
