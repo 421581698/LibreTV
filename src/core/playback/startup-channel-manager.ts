@@ -148,7 +148,7 @@ export function cancelIpadStartupChannel(): void {
 /** Verified backup has the same title identity, but must be a different provider. */
 export function registerIpadStandby(mediaId: string, primaryKey: string, match: VerifiedIpadResource): boolean {
   const episodeUrl = resolveIpadEpisodeUrl(match.detail?.episodes ?? [], match.episodeIndex);
-  if (!mediaId || match.source.key === primaryKey || !episodeUrl || !validateSourceUrl(episodeUrl) ||
+  if (!mediaId || primaryKey.startsWith(match.source.key + ':') || !episodeUrl || !validateSourceUrl(episodeUrl) ||
       !validateSourceUrl(match.item.sourceUrl || match.source.url)) return false;
   standby = {
     mediaId, primaryKey, sourceKey: match.source.key, vodId: String(match.item.vodId),
