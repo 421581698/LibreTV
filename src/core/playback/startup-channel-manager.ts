@@ -31,6 +31,7 @@ export interface PreparedStandby {
 }
 let primary: PrimaryChannel | null = null;
 let standby: PreparedStandby | null = null;
+let explicitHandoff = false;
 
 export function ipadStartupSegmentCount(connection?: { saveData?: boolean; effectiveType?: string }): number {
   if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) return 0;
@@ -119,6 +120,7 @@ export function startIpadStartupChannel(url: string): boolean {
   if (primary?.url === url && !primary.controller.signal.aborted) return true;
   releasePrimary(true);
   standby = null;
+  explicitHandoff = false;
   const controller = new AbortController();
   const entry: PrimaryChannel = {
     url, controller, handoff: false, state: 'buffering',
@@ -131,14 +133,17 @@ export function startIpadStartupChannel(url: string): boolean {
 export function ipadStartupChannelStatus(): StartupChannelState { return primary?.state ?? 'idle'; }
 /** The explicit Play gesture is the only reason a detail-owned channel survives navigation. */
 export function armIpadStartupChannelHandoff(url: string): void {
+  // Preserve the verified standby even when the primary uses native MP4/HLS.
+  explicitHandoff = true;
   if (primary?.url === url) primary.handoff = true;
 }
 export function releaseIpadStartupChannelOnDetailLeave(): void {
-  if (!primary?.handoff) { releasePrimary(true); standby = null; }
+  if (!explicitHandoff) { releasePrimary(true); standby = null; }
 }
 export function cancelIpadStartupChannel(): void {
   releasePrimary(true);
   standby = null;
+  explicitHandoff = false;
 }
 /** Verified backup has the same title identity, but must be a different provider. */
 export function registerIpadStandby(mediaId: string, primaryKey: string, match: VerifiedIpadResource): boolean {
