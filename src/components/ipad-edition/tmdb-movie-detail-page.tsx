@@ -118,7 +118,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     const promise = findMediaResource(media, {
-      sources, yellowFilter, signal: controller.signal,
+      sources, yellowFilter, signal: controller.signal, fastStart: true,
       rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
         Date.now(), playbackResourceHealth),
     }).catch(() => undefined).finally(() => window.clearTimeout(timeout));
@@ -162,7 +162,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
         ? await warm.promise : undefined;
       if (controller.signal.aborted) return;
       if (!match) match = await findMediaResource(media, {
-        sources, yellowFilter, signal: controller.signal,
+        sources, yellowFilter, signal: controller.signal, fastStart: true,
         rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
           Date.now(), playbackResourceHealth),
       });
