@@ -940,6 +940,8 @@ function WatchContent() {
         // Only a hint from a catalogue-linked route; CMS matching is not content verification.
         mediaId: isIpadEditionPlayback && identityAssessment?.status === 'verified'
           ? verifiedCatalogueId(catalogueIdHint) : undefined,
+        identityTitles: isIpadEditionPlayback && identityAssessment?.status === 'verified'
+          ? expectedIpadIdentity.titles.slice(0, 12) : undefined,
         pic: detailQuery.data?.videoInfo?.cover,
         typeName: detailQuery.data?.videoInfo?.typeName,
         year: detailQuery.data?.videoInfo?.year,

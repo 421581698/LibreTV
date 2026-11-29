@@ -20,7 +20,7 @@ export function savedMediaIdentity(item: CoreSavedMedia) {
     favoriteId: favoriteIdFor(item.sourceKey, item.vodId) };
 }
 export function buildCoreContinueWatchingUrl(item: Pick<HistoryEntry,
-  'sourceKey' | 'sourceUrl' | 'vodId' | 'title' | 'episodeIndex' | 'playbackPosition' | 'year' | 'typeName'
+  'sourceKey' | 'sourceUrl' | 'vodId' | 'title' | 'episodeIndex' | 'playbackPosition' | 'year' | 'typeName' | 'identityTitles'
 > & { mediaId?: string }): string {
   const params = new URLSearchParams({
     source: item.sourceKey, id: item.vodId,
@@ -31,7 +31,7 @@ export function buildCoreContinueWatchingUrl(item: Pick<HistoryEntry,
   let type: 'movie' | 'tv' | undefined;
   if (item.typeName && /电视剧|電視劇|连续剧|連續劇|影集|剧集|劇集|短剧|短劇|tv|series/i.test(item.typeName)) type = 'tv';
   else if (item.typeName && /电影|電影|movie|film/i.test(item.typeName)) type = 'movie';
-  appendIpadIdentityParams(params, { titles: [item.title], year, type });
+  appendIpadIdentityParams(params, { titles: [item.title, ...(item.identityTitles || []).filter((alias) => typeof alias === 'string' && alias.length <= 160)], year, type });
   const catalogued = verifiedCatalogueId(item.mediaId);
   if (catalogued) params.set('mediaId', catalogued);
   if (Number.isFinite(item.playbackPosition) && item.playbackPosition > 5) {

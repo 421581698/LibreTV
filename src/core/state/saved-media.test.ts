@@ -38,6 +38,18 @@ describe('State Core preserves existing user data identities',()=>{
     expect(uri.searchParams.get('mediaId')).toBe('tmdb:movie:1726');
     expect(savedMediaIdentity({...saved,mediaId:'tmdb:movie:1726'}).mediaId).toBe('tmdb:movie:1726');
   });
+  it('preserves verified catalogue aliases across history and resume navigation', () => {
+    const uri = new URL(buildCoreContinueWatchingUrl({
+      ...saved, title: '沙丘', identityTitles: ['沙丘', 'Dune', 'デューン 砂の惑星'],
+      year: '2021', typeName: '电影',
+    }), 'https://test.example');
+    expect(uri.searchParams.get('identityPrimaryTitle')).toBe('沙丘');
+    expect(uri.searchParams.get('identityOriginalTitle')).toBe('Dune');
+    expect(uri.searchParams.getAll('identityAlias')).toContain('デューン 砂の惑星');
+    expect(uri.searchParams.get('index')).toBe('3');
+    expect(uri.searchParams.get('position')).toBe('126');
+  });
+
   it('refuses untrusted media identity text in navigation',()=>{
     const uri=new URL(buildCoreContinueWatchingUrl({...saved,mediaId:'https://bad.example/token'}),'https://test.example');
     expect(uri.searchParams.get('mediaId')).toBeNull();

@@ -25,6 +25,8 @@ export interface HistoryEntry {
   title: string;
   /** Optional same-work catalogue hint; legacy records stay valid without it. */
   mediaId?: string;
+  /** Verified catalogue title aliases, retained only for same-film resume. */
+  identityTitles?: string[];
   pic?: string;
   /** 最近一次详情接口提供的真实影片元数据，用于本地个性化推荐 */
   typeName?: string;
@@ -156,6 +158,7 @@ export async function upsertHistory(entry: Omit<HistoryEntry, 'id'>): Promise<vo
       ...entry,
       id,
       mediaId: verifiedCatalogueId(entry.mediaId) || existing?.mediaId,
+      identityTitles: entry.identityTitles?.length ? entry.identityTitles.slice(0, 12) : existing?.identityTitles,
       typeName: entry.typeName || existing?.typeName,
       year: entry.year || existing?.year,
       area: entry.area || existing?.area,

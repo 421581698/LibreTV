@@ -23,9 +23,11 @@ describe('same-work iPad title and resume route consistency',()=>{
     const resumed=new URL(buildCoreContinueWatchingUrl({
       sourceKey:'cms',vodId:'item-2',title:resolved.title,mediaId:work.id,
       episodeIndex:1,playbackPosition:77,year:'2008',typeName:'电影',
+      identityTitles: readIpadIdentityParams(watch,'钢铁侠').titles,
     }),'https://preview.invalid');
     expect(resumed.searchParams.get('title')).toBe('钢铁侠');
     expect(resumed.searchParams.get('mediaId')).toBe('tmdb:movie:1726');
     expect(resumed.searchParams.get('position')).toBe('77');
+    expect(readIpadIdentityParams(resumed.searchParams,'钢铁侠').titles).toContain('Iron Man');
   });
 });
