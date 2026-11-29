@@ -26,6 +26,49 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('iPad automatic playback coordinator', () => {
+
+  it('fastStart selects a streaming verified source before a slow provider completes', async () => {
+    const initial = [{ sourceKey: 'good', sourceName: 'Good', vodId: 'fast',
+      name: 'Spider-Man: Far From Home', year: '2019' }];
+    let slowFinished = false;
+    vi.spyOn(api, 'search').mockImplementation(async (_term, _sources, _adult, opts) => {
+      opts?.onSource?.({ sourceKey: 'good', ok: true, list: initial });
+      await new Promise<void>((resolve) => {
+        if (opts?.signal?.aborted) return resolve();
+        opts?.signal?.addEventListener('abort', () => resolve(), { once: true });
+      });
+      slowFinished = true;
+      return { list: [], failures: [] } as never;
+    });
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: 'Spider-Man: Far From Home', year: '2019' },
+      episodes: ['https://video.example/fast.mp4'],
+    } as never);
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      fastStart: true,
+    });
+    expect(result?.item.vodId).toBe('fast');
+    // Discovery is stopped after the first playable identity, not awaited to
+    // complete each search term/provider.
+    expect(slowFinished).toBe(false);
+  });
+
+  it('fastStart never promotes a mismatched-title detail', async () => {
+    const candidate = [{ sourceKey: 'good', sourceName: 'Good', vodId: 'wrong',
+      name: 'Spider-Man: Far From Home' }];
+    vi.spyOn(api, 'search').mockResolvedValue({ list: candidate, failures: [] } as never);
+    vi.spyOn(api, 'detail').mockResolvedValue({
+      videoInfo: { title: 'Spider-Man: Homecoming' },
+      episodes: ['https://video.example/wrong.mp4'],
+    } as never);
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      fastStart: true,
+    });
+    expect(result).toBeUndefined();
+    expect(api.liveProbe).not.toHaveBeenCalled();
+  });
   it('skips a differently identified first provider and selects the verified backup', async () => {
     mockSearch();
     const detail = vi.spyOn(api, 'detail').mockImplementation(async (id) => ({
