@@ -43,7 +43,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
   if (signal.aborted || !sources.length || !expected.titles.some((title) => title.trim())) return undefined;
   const usableSources = sources.filter((source) => validateSourceUrl(source.url));
   if (!usableSources.length) return undefined;
-  const terms = Array.from(new Set(expected.titles.flatMap((title) => getMovieSearchTerms(title)))).slice(0, 6);
+  const terms = getMovieSearchTerms(expected.titles[0] || '', expected.titles.slice(1));
   const matches = new Map<string, { item: SearchResultItem; source: SourceConfig }>();
   const target = ipadIdentityKey(expected);
   const knownWrong = getRejectedIpadResourceKeys(target);
