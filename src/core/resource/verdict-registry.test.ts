@@ -23,6 +23,10 @@ describe('iPad verdicts are isolated per catalogue work', () => {
     recordIpadResourceVerdict({
       sourceKey:'cms',vodId:'42',verdict:'uncertain',reasons:['different-original-title'],
     },'same-work');
+    recordIpadResourceVerdict({sourceKey:'cms',vodId:'43',verdict:'rejected',reasons:['different-media-type']},'same-work');
+    recordIpadResourceVerdict({sourceKey:'cms',vodId:'44',verdict:'verified',reasons:['different-year']},'same-work');
+    recordIpadResourceVerdict({sourceKey:'cms',vodId:'45',verdict:'unavailable',reasons:['playback-probe-definitive-failure']},'same-work');
+    data.set('libretv:ipad:resource-verdicts:v2', JSON.stringify([{sourceKey:'cms',vodId:'46',target:'same-work',verdict:'rejected',reasons:['different-title'],at:Date.now()}]));
     expect(getRejectedIpadResourceKeys('same-work').size).toBe(0);
   });
 });
