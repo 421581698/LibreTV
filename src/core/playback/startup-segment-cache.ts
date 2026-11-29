@@ -1,32 +1,38 @@
-// Short-lived, exact-URL startup bytes; never persist to disk.
+// Ephemeral exact-URL startup media bytes; only hls.js on the iPad watch route
+// may consume them. No persistent writes and no sharing with unrelated titles.
 export const STARTUP_SEGMENT_BUDGET = 8 * 1024 * 1024;
-const TTL = 30_000;
-type Entry = { data: ArrayBuffer; costMs: number; expires: number };
+const TTL_MS = 30_000;
+interface Entry { data: ArrayBuffer; costMs: number; expires: number }
 const entries = new Map<string, Entry>();
 let bytes = 0;
 function remove(url: string) {
-  const entry = entries.get(url);
-  if (entry) bytes -= entry.data.byteLength;
+  const previous = entries.get(url);
+  if (previous) bytes -= previous.data.byteLength;
   entries.delete(url);
 }
-export function clearStartupSegments() {
+export function clearStartupSegments(): void {
   entries.clear();
   bytes = 0;
 }
+export function startupSegmentBytes(): number { return bytes; }
 export function storeStartupSegment(url: string, data: ArrayBuffer, costMs: number): boolean {
-  if (!data.byteLength || data.byteLength > STARTUP_SEGMENT_BUDGET) return false;
+  if (!url || !data.byteLength || data.byteLength > STARTUP_SEGMENT_BUDGET) return false;
   remove(url);
   for (const [key, entry] of entries) {
-    if (entry.expires <= Date.now() || bytes + data.byteLength > STARTUP_SEGMENT_BUDGET) remove(key);
+    if (entry.expires <= Date.now()) remove(key);
   }
-  entries.set(url, { data, costMs: Math.max(1, costMs), expires: Date.now() + TTL });
+  while (bytes + data.byteLength > STARTUP_SEGMENT_BUDGET && entries.size) {
+    remove(entries.keys().next().value!);
+  }
+  entries.set(url, { data, costMs: Math.max(1, costMs), expires: Date.now() + TTL_MS });
   bytes += data.byteLength;
   setTimeout(() => {
     const entry = entries.get(url);
     if (entry && entry.expires <= Date.now()) remove(url);
-  }, TTL);
+  }, TTL_MS);
   return true;
 }
+/** One-time transfer prevents reusing stale startup data on a retry. */
 export function takeStartupSegment(url: string): { data: ArrayBuffer; costMs: number } | null {
   const entry = entries.get(url);
   remove(url);
