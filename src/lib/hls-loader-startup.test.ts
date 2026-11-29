@@ -8,7 +8,7 @@ vi.mock('./video-cache', () => ({
   readCachedSegment: vi.fn().mockResolvedValue(null),
   touchMeta: vi.fn(),
 }));
-vi.mock('@/core/playback/startup-segment-cache', () => ({ takeStartupSegment: vi.fn() }));
+vi.mock('@/core/playback/startup-segment-cache', () => ({ takeStartupSegment: vi.fn(), awaitStartupSegment: vi.fn().mockResolvedValue(null) }));
 
 const networkLoad = vi.fn();
 class FakeNetworkLoader {
