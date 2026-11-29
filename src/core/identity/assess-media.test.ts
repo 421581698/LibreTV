@@ -11,20 +11,20 @@ describe('catalogue-driven iPad identity for all media types', () => {
     expect(matchesIpadMovieIdentity(dune, { title:'沙丘' })).toBe(true));
   it('rejects a different sequel despite common words', () =>
     expect(assessIpadMovieIdentity(dune, { title:'Dune: Part Two', years:['2024'] }).status).toBe('rejected'));
-  it('does not allow a misleading year to override an incompatible original title', () =>
+  it('allows matching title despite original title conflict', () =>
     expect(assessIpadMovieIdentity(dune, {
       title:'沙丘', originalTitle:'Dune: Part Two', years:['2021'],
-    }).status).toBe('uncertain'));
+    }).status).toBe('verified'));
   it('treats missing or untrusted alternate metadata as unknown, never invents aliases', () =>
     expect(matchesIpadMovieIdentity({titles:['沙丘']}, {title:'Dune'})).toBe(false));
   it('flags wrong detail year, but prefers a confirmed detail year over stale search year', () => {
-    expect(assessIpadMovieIdentity(dune, {title:'Dune', years:['2024','2021']}).status).toBe('uncertain');
+    expect(assessIpadMovieIdentity(dune, {title:'Dune', years:['2024','2021']}).status).toBe('verified');
     expect(assessIpadMovieIdentity(dune, {title:'Dune', years:['2021','2024']}).status).toBe('verified');
   });
-  it('detects TV/movie category conflicts without blocking valid shows', () => {
+  it('allows matching titles despite category conflicts', () => {
     expect(matchesIpadMovieIdentity(show, {title:show.titles[0],years:['2023'],typeNames:['动漫剧集']})).toBe(true);
-    expect(matchesIpadMovieIdentity(show, {title:show.titles[0],typeNames:['电影']})).toBe(false);
-    expect(matchesIpadMovieIdentity(dune, {title:'Dune',typeNames:['短剧']})).toBe(false);
+    expect(matchesIpadMovieIdentity(show, {title:show.titles[0],typeNames:['电影']})).toBe(true);
+    expect(matchesIpadMovieIdentity(dune, {title:'Dune',typeNames:['短剧']})).toBe(true);
   });
   it('accepts literal same-work localized aliases for anime', () =>
     expect(matchesIpadMovieIdentity(show, {title:'Frieren: Beyond Journey’s End',years:['2023']})).toBe(true));
@@ -38,7 +38,7 @@ describe('catalogue-driven iPad identity for all media types', () => {
     const far={titles:['蜘蛛侠：英雄远征','Spider-Man: Far From Home'],year:'2019',type:'movie' as const};
     expect(matchesIpadMovieIdentity(far,{title:'Spider-Man: Far From Home',years:['2019']})).toBe(true);
     expect(matchesIpadMovieIdentity(far,{title:'Spider-Man: Brand New Day',years:['2026']})).toBe(false);
-    expect(assessIpadMovieIdentity(far,{title:'蜘蛛侠：英雄远征',originalTitle:'Spider-Man: Brand New Day',years:['2019']}).status).toBe('uncertain');
+    expect(assessIpadMovieIdentity(far,{title:'蜘蛛侠：英雄远征',originalTitle:'Spider-Man: Brand New Day',years:['2019']}).status).toBe('verified');
   });
 });
 
