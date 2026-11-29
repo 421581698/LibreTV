@@ -84,27 +84,34 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
   try {
     const list = await parseM3u8Playlist(url, 0, count === 1 ? 480 : 720,
       { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]), stripLeadAd: false });
-    if (controller.signal.aborted || list.byterange || list.aesConf || list.initSegment || !list.segments.length) {
+    if (controller.signal.aborted || list.byterange || list.aesConf || !list.segments.length) {
       if (primary === entry) entry.state = 'unavailable';
       return;
     }
+    // An fMP4 stream also needs its EXT-X-MAP initialization bytes. Keep the
+    // group within two requests when present (init + first media fragment).
+    const urls = [
+      ...(list.initSegment ? [list.initSegment] : []),
+      ...list.segments.slice(0, list.initSegment ? 1 : count).map((segment) => segment.url),
+    ];
     let ready = 0;
-    await Promise.all(list.segments.slice(0, count).map(async (segment) => {
-      if (!validateSourceUrl(segment.url)) return;
+    await Promise.all(urls.map(async (fragmentUrl) => {
+      if (!validateSourceUrl(fragmentUrl)) return;
       const started = performance.now();
       try {
-        const response = await fetch(segment.url, {
+        const response = await fetch(fragmentUrl, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
           credentials: 'omit', cache: 'default',
         });
         const data = await readBounded(response, SEGMENT_LIMIT_BYTES);
         if (data && !controller.signal.aborted && primary === entry &&
-            storeStartupSegment(buildSegmentCacheKey(segment.url), data, performance.now() - started)) ready++;
+            storeStartupSegment(buildSegmentCacheKey(fragmentUrl), data, performance.now() - started)) ready++;
       } catch {
         // CORS, network or timeout: hls.js uses its original network fallback.
       }
     }));
-    if (primary === entry && !controller.signal.aborted) entry.state = ready ? 'ready' : 'unavailable';
+    if (primary === entry && !controller.signal.aborted)
+      entry.state = ready === urls.length ? 'ready' : 'unavailable';
   } catch {
     if (primary === entry && !controller.signal.aborted) entry.state = 'unavailable';
   }
