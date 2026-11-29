@@ -108,6 +108,20 @@ describe('iPad automatic playback coordinator', () => {
     expect(result?.source.key).toBe('good');
   });
 
+  it('skips a provider that repeats the first episode URL at the requested index', async () => {
+    mockSearch();
+    vi.spyOn(api, 'detail').mockImplementation(async (id) => ({
+      videoInfo: { title: expected.titles[0], year: '2019' },
+      episodes: ['https://video.example/first.mp4', id === '1'
+        ? 'https://video.example/first.mp4' : 'https://video.example/second.mp4'],
+    } as never));
+    const result = await findVerifiedIpadResource({
+      expected, sources, yellowFilter: false, signal: new AbortController().signal,
+      requiredEpisodeCount: 2,
+    });
+    expect(result?.source.key).toBe('good');
+  });
+
   it('stops immediately on cancelled playback', async () => {
     const search = vi.spyOn(api, 'search');
     const controller = new AbortController();
