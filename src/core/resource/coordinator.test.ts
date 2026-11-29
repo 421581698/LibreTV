@@ -31,12 +31,11 @@ describe('iPad automatic playback coordinator', () => {
     const initial = [{ sourceKey: 'good', sourceName: 'Good', vodId: 'fast',
       name: 'Spider-Man: Far From Home', year: '2019' }];
     let slowFinished = false;
+    let releaseSlow!: () => void;
+    const slow = new Promise<void>((resolve) => { releaseSlow = resolve; });
     vi.spyOn(api, 'search').mockImplementation(async (_term, _sources, _adult, opts) => {
       opts?.onSource?.({ sourceKey: 'good', ok: true, list: initial });
-      await new Promise<void>((resolve) => {
-        if (opts?.signal?.aborted) return resolve();
-        opts?.signal?.addEventListener('abort', () => resolve(), { once: true });
-      });
+      await slow;
       slowFinished = true;
       return { list: [], failures: [] } as never;
     });
@@ -52,6 +51,7 @@ describe('iPad automatic playback coordinator', () => {
     // Discovery is stopped after the first playable identity, not awaited to
     // complete each search term/provider.
     expect(slowFinished).toBe(false);
+    releaseSlow();
   });
 
   it('fastStart never promotes a mismatched-title detail', async () => {
