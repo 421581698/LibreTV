@@ -5,6 +5,7 @@ import { useAppStore, resolveSource, isInDisabledSubscription, isSourceDisabled 
 import { validateSourceUrl } from '@/lib/utils';
 import { findVerifiedIpadResource, ipadResourceKey } from '@/core/resource/coordinator';
 import type { IpadMovieIdentity } from '@/core/identity/assess-media';
+import { takeIpadStandby } from './startup-channel-manager';
 
 export interface IpadRecoveryOptions {
   enabled: boolean;
@@ -50,28 +51,36 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       if (tried.length >= 5) { setFailedKey(key); return; }
       const current = ipadResourceKey(sourceKey, vodId);
       const excluded = new Set([...tried, current]);
-      const result = await findVerifiedIpadResource({
+      // A backup was identity-checked in the detail page. Use it immediately
+      // only for the same media and episode; otherwise keep exhaustive recovery.
+      const prepared = episodeLabel ? null :
+        takeIpadStandby(params.get('mediaId') || '', current, index, excluded);
+      const result = prepared ? undefined : await findVerifiedIpadResource({
         expected: { titles: JSON.parse(allTitles) as string[], year: expectedYear, type: expectedType },
         sources, yellowFilter: state.yellowFilter, signal: controller.signal,
         excluded, maxDetails: 12, requiredEpisodeCount: Math.max(1, index + 1),
         requiredEpisodeLabel: episodeLabel,
       });
       if (controller.signal.aborted) return;
-      if (!result) {
+      if (!result && !prepared) {
         setFailedKey(key);
         return;
       }
-      const nextKey = ipadResourceKey(result.source.key, result.item.vodId);
-      if (excluded.has(nextKey)) {
+      const nextKey = prepared
+        ? ipadResourceKey(prepared.sourceKey, prepared.vodId)
+        : ipadResourceKey(result!.source.key, String(result!.item.vodId));
+      if (excluded.has(nextKey) || (prepared && !sources.some((s) =>
+        s.key === prepared.sourceKey && validateSourceUrl(prepared.sourceUrl)))) {
         setFailedKey(key);
         return;
       }
-      params.set('source', result.source.key);
-      params.set('id', result.item.vodId);
-      params.set('sourceUrl', result.item.sourceUrl || result.source.url);
-      if (result.item.year) params.set('identitySearchYear', result.item.year);
+      params.set('source', prepared?.sourceKey ?? result!.source.key);
+      params.set('id', prepared?.vodId ?? String(result!.item.vodId));
+      params.set('sourceUrl', prepared?.sourceUrl ?? (result!.item.sourceUrl || result!.source.url));
+      const nextYear = prepared?.year ?? result?.item.year;
+      if (nextYear) params.set('identitySearchYear', nextYear);
       else params.delete('identitySearchYear');
-      params.set('index', String(result.episodeIndex));
+      params.set('index', String(prepared?.episodeIndex ?? result!.episodeIndex));
       if (resumePosition !== undefined && Number.isFinite(resumePosition) && resumePosition > 5) {
         params.set('position', String(Math.floor(resumePosition)));
       }
