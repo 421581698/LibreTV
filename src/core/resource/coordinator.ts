@@ -334,10 +334,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
     if (!settled && ((finished && !queue.length) || inspected >= maxDetails) && active === 0)
       complete(undefined);
   };
-  // Existing search workers enqueue on independent stream callbacks.
-  // A callback can win even while other searches are still waiting on a slow source.
-  const originalWake = wake;
-  void originalWake;
+  // Streaming search callbacks wake this dispatcher as soon as a result arrives.
   const awaiting = (async () => {
     while (!settled && !workerSignal.aborted) {
       pump();
