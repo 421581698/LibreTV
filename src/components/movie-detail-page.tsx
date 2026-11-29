@@ -9,6 +9,7 @@ import { useAuth } from '@/components/auth';
 import { SmartImage } from '@/components/smart-image';
 import { IpadCinemaDetailLayout } from '@/components/ipad-edition/IpadCinemaDetailLayout';
 import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
+import { selectCinemaTitleLogo, type CinemaLogoAsset } from '@/lib/ipad-edition/cinema-artwork-policy';
 import { LoadingState, ErrorState } from '@/components/states';
 import { addFavorite, addSearchHistory, db, removeFavorite } from '@/lib/db';
 import { favoriteIdFor } from '@/lib/favorite-id';
@@ -58,6 +59,7 @@ export function MovieDetailPage({ watchPath = '/watch' }: { watchPath?: '/watch'
   const [tmdbArtwork, setTmdbArtwork] = useState<{
     poster: string;
     backdrop: string;
+    logo: string;
     cast: { id: number; name: string; character?: string; profile_path?: string | null }[];
   } | null>(null);
 
@@ -166,12 +168,20 @@ export function MovieDetailPage({ watchPath = '/watch' }: { watchPath?: '/watch'
         const metadata = await detailsResponse.json() as {
           poster_path?: string | null;
           backdrop_path?: string | null;
+          original_language?: string;
+          images?: { logos?: CinemaLogoAsset[] };
           credits?: { cast?: { id: number; name: string; character?: string; profile_path?: string | null }[] };
         };
         if (controller.signal.aborted) return;
         setTmdbArtwork({
           poster: metadata.poster_path ? `https://image.tmdb.org/t/p/original${metadata.poster_path}` : match.posterUrl || '',
           backdrop: metadata.backdrop_path ? `https://image.tmdb.org/t/p/original${metadata.backdrop_path}` : match.backdropUrl || '',
+          // Use the already identity-checked TMDB match: never attach a logo by
+          // title substring or give all CMS films the same synthetic gold text.
+          logo: (() => {
+            const asset = selectCinemaTitleLogo(metadata.images?.logos, metadata.original_language);
+            return asset ? `https://image.tmdb.org/t/p/w500${asset}` : '';
+          })(),
           cast: (metadata.credits?.cast || []).slice(0, 18),
         });
       })
@@ -304,6 +314,7 @@ export function MovieDetailPage({ watchPath = '/watch' }: { watchPath?: '/watch'
       eyebrow="LIBRETV · TITLE DETAILS"
       backdropUrl={backdrop || undefined}
       posterUrl={posterArtwork || undefined}
+      titleLogoUrl={tmdbArtwork?.logo || undefined}
       backdropFallbackUrl={tmdbArtwork?.backdrop ? info?.backdrop?.trim() : undefined}
       imageMode={imageProxyMode}
       customImageProxy={customImageProxy}

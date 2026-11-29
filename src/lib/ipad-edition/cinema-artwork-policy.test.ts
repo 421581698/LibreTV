@@ -32,3 +32,19 @@ describe('Cinema artwork policy', () => {
     expect(preferOriginalCinemaImage([proxy], original, 'proxy', false)).toEqual([proxy]);
   });
 });
+
+
+describe('identity-matched CMS cinema artwork', () => {
+  it('chooses a film-specific Chinese title logo when its verified TMDB record has one', () => {
+    const logos = [
+      { file_path: '/english-film.png', iso_639_1: 'en', width: 1200, height: 400 },
+      { file_path: '/chinese-film.png', iso_639_1: 'zh', width: 1200, height: 400 },
+    ];
+    expect(selectCinemaTitleLogo(logos, 'en')).toBe('/chinese-film.png');
+  });
+
+  it('does not fabricate a logo for films with no supplied transparent artwork', () => {
+    expect(selectCinemaTitleLogo([], 'en')).toBeUndefined();
+    expect(selectCinemaTitleLogo([{ file_path: '/poster.jpg', iso_639_1: 'zh', width: 1200, height: 400 }], 'en')).toBeUndefined();
+  });
+});
