@@ -18,7 +18,7 @@ import { resolveMedia } from '@/core/media/resolve-media';
 import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title';
 import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
-import { warmIpadMedia, beginIpadWarmPlayback } from '@/core/playback/instant-session';
+import { warmIpadMedia, beginIpadWarmPlayback, armIpadWarmHandoff, releaseIpadWarmMediaOnDetailLeave } from '@/core/playback/instant-session';
 import { markIpadPlayClick } from '@/core/playback/startup-metrics';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import type { SourceConfig, VideoDetail } from '@/lib/types';
@@ -75,9 +75,13 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   const [saving, setSaving] = useState(false);
   const personRequest = useRef<AbortController | null>(null);
   const playbackRequest = useRef<AbortController | null>(null);
-  const preload = useRef<{ media: NonNullable<typeof media>; sources: SourceConfig[]; yellowFilter: typeof yellowFilter; controller: AbortController; promise: ReturnType<typeof findMediaResource>; episodeUrl?: string } | null>(null);
+  const preload = useRef<{ media: NonNullable<typeof media>; sources: SourceConfig[]; yellowFilter: typeof yellowFilter; controller: AbortController; promise: ReturnType<typeof findMediaResource>; episodeUrl?: string; resourceKey?: string } | null>(null);
   const [retry, setRetry] = useState(0);
-  useEffect(() => () => { personRequest.current?.abort(); playbackRequest.current?.abort(); }, []);
+  useEffect(() => () => {
+    personRequest.current?.abort();
+    playbackRequest.current?.abort();
+    releaseIpadWarmMediaOnDetailLeave();
+  }, []);
 
   const sources = useMemo(() => selectedKeys.map((key) => resolveSource({ customAPIs, envSources }, key))
     .filter((source): source is SourceConfig => Boolean(source && validateSourceUrl(source.url)
@@ -140,7 +144,10 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
           const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
           if (episode && validateSourceUrl(episode) && warmIpadMedia(episode)) {
             const active = preload.current;
-            if (active?.controller === controller) active.episodeUrl = episode;
+            if (active?.controller === controller) {
+              active.episodeUrl = episode;
+              active.resourceKey = match.source.key + ':' + match.item.vodId;
+            }
           }
         };
         if (match.detail) {
@@ -218,6 +225,9 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       const verifiedParams = new URLSearchParams(watchUrl.split('?')[1] || '');
       appendMediaIdentityParams(verifiedParams, media, match.item.year);
       verifiedParams.set('fastStart', '1');
+      if (warm?.resourceKey === match.source.key + ':' + match.item.vodId && warm.episodeUrl) {
+        armIpadWarmHandoff(warm.episodeUrl);
+      }
       if (!controller.signal.aborted) router.push('/ipad-edition/watch?' + verifiedParams.toString());
     } catch (error) {
       if (!controller.signal.aborted) setPlaybackStatus(error instanceof Error ? error.message : '播放资源查询失败，请稍后重试。');
