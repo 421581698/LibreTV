@@ -66,6 +66,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   const [saving, setSaving] = useState(false);
   const personRequest = useRef<AbortController | null>(null);
   const playbackRequest = useRef<AbortController | null>(null);
+  const preload = useRef<{ media: NonNullable<typeof media>; sources: SourceConfig[]; yellowFilter: typeof yellowFilter; controller: AbortController; promise: ReturnType<typeof findMediaResource> } | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => () => { personRequest.current?.abort(); playbackRequest.current?.abort(); }, []);
 
@@ -110,6 +111,26 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     void syncCatalogueFavoriteTitle(favoriteSource, id, mediaDisplay.title).catch(() => {});
   }, [movie, saved, mediaDisplay, favoriteSource, id]);
 
+  // Resolve the resource while the viewer reads the detail page. Never navigate
+  // or start audible playback until the viewer explicitly presses Play.
+  useEffect(() => {
+    if (!media || !sources.length) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20_000);
+    const promise = findMediaResource(media, {
+      sources, yellowFilter, signal: controller.signal,
+      rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
+        Date.now(), playbackResourceHealth),
+    }).catch(() => undefined).finally(() => window.clearTimeout(timeout));
+    const entry = { media, sources, yellowFilter, controller, promise };
+    preload.current = entry;
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+      if (preload.current === entry) preload.current = null;
+    };
+  }, [media, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth]);
+
   const toggleSaved = async () => {
     if (saving || saved === undefined) return;
     setSaving(true);
@@ -136,7 +157,11 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     try {
       if (!media) throw new Error('影视档案尚未加载完成');
       const primaryTitle = mediaDisplay?.title || titleFallback;
-      const match = await findMediaResource(media, {
+      const warm = preload.current;
+      let match = warm && warm.media === media && warm.sources === sources && warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
+        ? await warm.promise : undefined;
+      if (controller.signal.aborted) return;
+      if (!match) match = await findMediaResource(media, {
         sources, yellowFilter, signal: controller.signal,
         rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
           Date.now(), playbackResourceHealth),
