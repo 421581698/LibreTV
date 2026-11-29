@@ -8,6 +8,7 @@ import Hls, { type HlsConfig } from 'hls.js';
 import type { PlaybackSample } from '@/lib/playback-telemetry';
 import { getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
 import { getMediaPlaybackKind } from '@/lib/media-playback';
+import { takeIpadWarmMedia } from '@/core/playback/instant-session';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
 
@@ -1106,8 +1107,17 @@ export function PlayerShell({
     restoreCleanupRef.current = () => {
       events.forEach((event) => video.removeEventListener(event, onReady));
     };
-    video.src = mediaUrl;
-    video.load();
+    const adopted = video.dataset.libretvWarmUrl === mediaUrl &&
+      video.getAttribute('src') === mediaUrl;
+    delete video.dataset.libretvWarmUrl;
+    if (!adopted) {
+      video.src = mediaUrl;
+      video.load();
+    } else if (video.readyState >= 1) {
+      // Preserve buffered native bytes across detail -> player. Media events
+      // fired before ArtPlayer mounted will not fire a second time.
+      onReady();
+    }
   };
 
   /**
@@ -1295,8 +1305,15 @@ export function PlayerShell({
         nativeRestoreEvents.forEach((event) => video.removeEventListener(event, onNativeRestoreEvent));
         nativeManifestController.abort();
       };
-      video.src = mediaUrl;
-      video.load();
+      const adopted = video.dataset.libretvWarmUrl === mediaUrl &&
+        video.getAttribute('src') === mediaUrl;
+      delete video.dataset.libretvWarmUrl;
+      if (!adopted) {
+        video.src = mediaUrl;
+        video.load();
+      } else if (video.readyState >= 1) {
+        onNativeRestoreEvent();
+      }
       return;
     }
     armMetadataWatchdog(video, mediaUrl);
@@ -1724,8 +1741,15 @@ export function PlayerShell({
 
 
 
+    // ArtPlayer supports adopting an existing HTMLVideoElement through proxy.
+    // Only a matching URL can take the prebuffered video; all other routes
+    // retain the normal constructor and recovery/quality control paths.
+    const warmedVideo = cinemaMode &&
+      (getMediaPlaybackKind(initialUrl, mediaType) !== 'hls' || !Hls.isSupported())
+      ? takeIpadWarmMedia(initialUrl) : null;
     const art = new Artplayer({
       container: containerRef.current,
+      ...(warmedVideo ? { proxy: () => warmedVideo } : {}),
       url: initialUrl,
       type: getMediaPlaybackKind(initialUrl, mediaType) === 'mp4' ? 'mp4' : getMediaPlaybackKind(initialUrl, mediaType) === 'webm' ? 'webm' : 'm3u8',
       volume: 0.8,
