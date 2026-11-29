@@ -3,6 +3,7 @@
 import { assessIpadMovieIdentity } from '@/core/identity/assess-media';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { useAutomaticIpadPlaybackRecovery } from '@/core/playback/recovery';
+import { isDistinctIpadEpisode, resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { historyIdFor } from '@/lib/history-id';
 import { verifiedCatalogueId } from '@/core/state/catalogue-id';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -109,7 +110,10 @@ function WatchContent() {
   const catalogueReturnHref = catalogueReturnId
     ? '/ipad-edition/detail?' + catalogueReturnParams.toString()
     : undefined;
-  const indexParam = parseInt(searchParams.get('index') || '0', 10) || 0;
+  const rawIndex = Number(searchParams.get('index') || '0');
+  const indexParam = isIpadEditionPlayback
+    ? (Number.isSafeInteger(rawIndex) && rawIndex >= 0 ? rawIndex : -1)
+    : parseInt(searchParams.get('index') || '0', 10) || 0;
   const [runtimeRecovery, setRuntimeRecovery] = useState({ episodeKey: '', attempt: 0, position: 0 });
   const recoveryEpisodeKey = sourceKey + ':' + vodId + ':' + indexParam;
   const runtimeRecoveryRequested = runtimeRecovery.episodeKey === recoveryEpisodeKey && runtimeRecovery.attempt > 0;
@@ -631,6 +635,7 @@ function WatchContent() {
   // 当前播放地址：优先取剧集列表中的当前集，其次直连 URL 参数
   const currentUrl = useMemo(() => {
     if (identityMismatch || (isIpadEditionPlayback && vodId && titleParam.trim() && !detailQuery.data)) return '';
+    if (isIpadEditionPlayback) return resolveIpadEpisodeUrl(episodes, indexParam, directUrl);
     if (episodes.length > 0) {
       const idx = Math.min(
         Math.max(indexParam, 0),
@@ -650,6 +655,7 @@ function WatchContent() {
   }, [frame]);
 
   const currentIndex = useMemo(() => {
+    if (isIpadEditionPlayback) return indexParam;
     if (episodes.length > 0) {
       return Math.min(
         Math.max(indexParam, 0),
@@ -657,7 +663,7 @@ function WatchContent() {
       );
     }
     return indexParam;
-  }, [episodes, indexParam]);
+  }, [episodes, indexParam, isIpadEditionPlayback]);
 
   const [cmsAssetBinding, setCmsAssetBinding] = useState<{
     sourceKey: string;
@@ -847,8 +853,14 @@ function WatchContent() {
   }, [sourceKey, vodId, currentIndex, currentUrl]);
   const goEpisode = useCallback(
     (index: number) => {
-      const nextUrl = episodes[index] || directUrl;
+      const nextUrl = isIpadEditionPlayback
+        ? resolveIpadEpisodeUrl(episodes, index, directUrl)
+        : episodes[index] || directUrl;
       if (!nextUrl) return;
+      if (isIpadEditionPlayback && !isDistinctIpadEpisode(episodes, index, currentIndex, currentUrl, directUrl)) {
+        toast('剧集资源重复或无法确认，已阻止错误切集', 'info');
+        return;
+      }
       // A manual episode change supersedes any pending autoplay-next countdown.
       if (autoNextTimer.current) window.clearTimeout(autoNextTimer.current);
       autoNextTimer.current = null;
@@ -892,7 +904,7 @@ function WatchContent() {
       sp.delete('position');
       router.replace(`${pathname}?${sp.toString()}`, { scroll: false });
     },
-    [router, pathname, searchParams, episodes, directUrl, vodId, currentUrl, sourceKey, currentIndex]
+    [router, pathname, searchParams, episodes, directUrl, vodId, currentUrl, sourceKey, currentIndex, isIpadEditionPlayback, toast]
   );
   // 进度恢复优先级：URL position 参数 > IndexedDB 记录
   const getRestorePosition = useCallback(async () => {
@@ -1257,8 +1269,8 @@ function WatchContent() {
                     }
                     setSwitchOpen(true);
                   }}
-                  nextUrl={currentIndex + 1 < episodes.length ? episodes[currentIndex + 1] : undefined}
-                  nextEpisodeKey={currentIndex + 1 < episodes.length ? `${sourceKey}:${vodId}:${currentIndex + 1}` : undefined}
+                  nextUrl={currentIndex + 1 < episodes.length && (!isIpadEditionPlayback || isDistinctIpadEpisode(episodes, currentIndex + 1, currentIndex, currentUrl, directUrl)) ? episodes[currentIndex + 1] : undefined}
+                  nextEpisodeKey={currentIndex + 1 < episodes.length && (!isIpadEditionPlayback || isDistinctIpadEpisode(episodes, currentIndex + 1, currentIndex, currentUrl, directUrl)) ? `${sourceKey}:${vodId}:${currentIndex + 1}` : undefined}
                   getRestorePosition={getRestorePosition}
                   onTimeUpdate={(position, duration, eventEpisodeKey) => {
                     if (!isCurrentPlaybackEvent(eventEpisodeKey)) return;
