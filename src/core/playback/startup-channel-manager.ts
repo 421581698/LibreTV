@@ -4,7 +4,7 @@ import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { parseM3u8Playlist } from '@/lib/m3u8-parse';
 import { buildSegmentCacheKey } from '@/lib/video-cache';
 import { validateSourceUrl } from '@/lib/utils';
-import { clearStartupSegments, storeStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
+import { clearStartupSegments, storeStartupSegment, trackStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
 import { resolveIpadEpisodeUrl } from './episode-navigation';
 import type { VerifiedIpadResource } from '@/core/resource/coordinator';
 
@@ -118,7 +118,8 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
       ...list.segments.slice(0, list.initSegment ? 1 : count).map((segment) => segment.url),
     ];
     let ready = 0;
-    await Promise.all(urls.map(async (fragmentUrl) => {
+    await Promise.all(urls.map((fragmentUrl) => {
+      const task = (async () => {
       if (!isSafeStartupFetchUrl(fragmentUrl)) return;
       const started = performance.now();
       try {
@@ -132,6 +133,9 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
       } catch {
         // CORS, network or timeout: hls.js uses its original network fallback.
       }
+      })();
+      trackStartupSegment(buildSegmentCacheKey(fragmentUrl), task);
+      return task;
     }));
     if (primary === entry && !controller.signal.aborted)
       entry.state = ready === urls.length ? 'ready' : 'unavailable';
