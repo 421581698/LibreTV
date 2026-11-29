@@ -28,6 +28,8 @@ export interface IpadResourceSearch {
   signal: AbortSignal;
   excluded?: ReadonlySet<string>;
   maxDetails?: number;
+  /** Interactive startup prefers the first eligible resource over extra probes. */
+  fastStart?: boolean;
   requiredEpisodeCount?: number;
   requiredEpisodeLabel?: string;
   rank?: (items: SearchResultItem[]) => SearchResultItem[];
@@ -138,7 +140,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         let probe: LiveProbeResult | undefined;
         try {
           const result = await api.liveProbe([episode], AbortSignal.any([
-            signal, AbortSignal.timeout(3000),
+            signal, AbortSignal.timeout(options.fastStart ? 800 : 3000),
           ]));
           if (signal.aborted) return undefined;
           probe = result.results.find((entry) => entry.url === episode);
@@ -156,7 +158,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         const verified = { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex };
         // A confirmed segment outranks a reachable-only or inconclusive source.
         // Keep at most two provisional checks so recovery remains bounded.
-        if (probe?.ok && probe.level === 'segment') return verified;
+        if (options.fastStart || (probe?.ok && probe.level === 'segment')) return verified;
         const confidence = probe?.ok
           ? (probe.level === 'manifest' ? 2 : probe.level === 'head' ? 1 : 0)
           : 0;
