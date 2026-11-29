@@ -53,8 +53,10 @@ export function useAutomaticIpadPlaybackRecovery(options: IpadRecoveryOptions): 
       const excluded = new Set([...tried, current]);
       // A backup was identity-checked in the detail page. Use it immediately
       // only for the same media and episode; otherwise keep exhaustive recovery.
-      const prepared = takeIpadStandby(
+      const candidate = takeIpadStandby(
         params.get('mediaId') || '', current, index, excluded, episodeLabel);
+      const prepared = candidate && sources.some((s) =>
+        s.key === candidate.sourceKey && validateSourceUrl(candidate.sourceUrl)) ? candidate : null;
       const result = prepared ? undefined : await findVerifiedIpadResource({
         expected: { titles: JSON.parse(allTitles) as string[], year: expectedYear, type: expectedType },
         sources, yellowFilter: state.yellowFilter, signal: controller.signal,
