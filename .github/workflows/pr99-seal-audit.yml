@@ -158,6 +158,50 @@ jobs:
             src/lib/dolby-vision/rpu-evidence-contract.test.ts \
             2>&1 | tee artifacts/pr99-seal/dolby-playback-vitest.log
           python3 -m py_compile services/scrapling-collector/dv_hls_fmp4_assembly.py services/scrapling-collector/dv_hls_ingest.py services/scrapling-collector/dv_hls_source_gateway.py
+      - name: Publish per-gate acceptance manifest (external gates are never auto-passed)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/pr99-seal
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          out = pathlib.Path('artifacts/pr99-seal')
+          summary_path = out / 'merge-summary.md'
+          summary = summary_path.read_text() if summary_path.exists() else ''
+          def downstream(number):
+              match = re.search(r'## Downstream PR #' + str(number) + r'\n(?:(?!\n## ).)*?Detached merge-tree status: ([^\n]+)', summary, re.S)
+              return match.group(1).strip() if match else 'NOT_VERIFIED'
+          manifest = {
+              'head_sha': os.environ.get('GITHUB_SHA', 'unknown'),
+              'scope': 'feature/libretv-ipad-edition-product only; no merge or production deploy',
+              'automated_run': 'See this workflow job and other exact-head checks; green CI is not full acceptance',
+              'final_acceptance': 'BLOCKED',
+              'downstream_merge_simulations': {'pr100': downstream(100), 'pr114': downstream(114)},
+              'external_gates': {
+                  'testsprite': {'status': 'BLOCKED', 'reason': 'No verified exact-head TestSprite CLI summary; requires configured Project ID and approved credential'},
+                  'real_cms': {'status': 'BLOCKED', 'reason': 'No operator-authorized exact episode/media identity and full-length playback evidence'},
+                  'ipad_safari': {'status': 'BLOCKED', 'reason': 'No physical iPad Safari IPAD-01..11 device evidence'},
+              },
+              'ledger': 'docs/ipad-edition/PR99-2026-11-29-ACCEPTANCE-GAPS.md',
+          }
+          (out / 'acceptance-gates.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
+          lines = [
+              '## PR #99 acceptance: automated evidence is not final acceptance',
+              '- Final acceptance: **BLOCKED**',
+              '- #100 detached merge: ' + manifest['downstream_merge_simulations']['pr100'],
+              '- #114 detached merge: ' + manifest['downstream_merge_simulations']['pr114'],
+              '- TestSprite: **BLOCKED** (no verified exact-head CLI summary)',
+              '- Authorized real CMS/media: **BLOCKED** (external authorization / evidence required)',
+              '- Physical iPad Safari: **BLOCKED** (device test evidence required)',
+              '- Details: ' + manifest['ledger'],
+          ]
+          report = '\n'.join(lines) + '\n'
+          (out / 'acceptance-status.md').write_text(report)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary_file:
+              summary_file.write(report)
+          print(report)
+          PY
       - name: Upload complete audit and verified backup (not a production deploy)
         if: always()
         uses: actions/upload-artifact@v4
