@@ -2233,6 +2233,11 @@ jobs:
           }
           if (failures) process.exitCode = 1;
           NODE
+      - name: Audit simulated iPhone-size Chromium viewports (not Safari)
+        if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_playwright.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
+        timeout-minutes: 8
+        run: |
+          node scripts/ipad-phone-viewport-preview-smoke.mjs
       - name: TestSprite CLI Preview acceptance (optional)
         if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' }}
         continue-on-error: true
