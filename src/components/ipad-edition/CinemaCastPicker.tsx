@@ -28,6 +28,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [googleSubscriptionEpoch, setGoogleSubscriptionEpoch] = useState(0);
   const [receiver, setReceiver] = useState<GoogleCastPlaybackSnapshot | null>(null);
   const [dlnaDevices, setDlnaDevices] = useState<DlnaDevice[]>([]);
   const [dlnaAccess, setDlnaAccess] = useState('');
@@ -53,15 +54,25 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   }, []);
 
   useEffect(() => {
-    if (!connected || !google.current) return;
-    return google.current.subscribe(snapshot => {
+    const current = google.current;
+    if (!current) return;
+    let wasInterrupted = false;
+    // Keep the listener attached while the receiver is temporarily offline.
+    // Unsubscribing on connected=false would lose the recovery notification.
+    return current.subscribe(snapshot => {
       setReceiver(snapshot);
       setConnected(snapshot.connected);
-      if (!snapshot.connected) setNotice('Google Cast 设备已断开。可以手动重新连接。');
+      if (!snapshot.connected) {
+        wasInterrupted = true;
+        setNotice('Google Cast 连接暂时中断；等待 SDK 恢复现有会话，不重发片源。');
+      } else if (wasInterrupted) {
+        wasInterrupted = false;
+        setNotice('Google Cast 已恢复同一电视会话，无需重新投送视频。');
+      }
       if (snapshot.playingConfirmed && googleBoundUrl.current === activeUrl.current)
         getVideoRef.current()?.pause();
     });
-  }, [connected]);
+  }, [googleSubscriptionEpoch]);
 
   useEffect(() => {
     if (!dlnaState?.connected || !selectedDlna.current || !bridge.current) return;
@@ -110,6 +121,8 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     dlnaLoadAbort.current?.abort();
     // Never broadcast a new episode to the old TV without user permission.
     google.current?.disconnect();
+    google.current = null;
+    setGoogleSubscriptionEpoch(value => value + 1);
     const deviceId = selectedDlna.current;
     if (deviceId) void bridge.current?.control(deviceId, 'disconnect').catch(() => {});
     selectedDlna.current = null;
@@ -150,6 +163,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       if (media && existing.tryAttachSameSource(media)) {
         google.current = existing;
         googleBoundUrl.current = startingUrl;
+        setGoogleSubscriptionEpoch(value => value + 1);
         setReceiver(existing.snapshot);
         setConnected(existing.connected);
         setNotice('已重新接入电视当前播放的同一片源，未重新发送媒体。');
@@ -184,6 +198,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       }
       google.current = next;
       googleBoundUrl.current = startingUrl;
+      setGoogleSubscriptionEpoch(value => value + 1);
       if (selectedDlna.current) {
         void bridge.current?.control(selectedDlna.current, 'disconnect').catch(() => {});
         selectedDlna.current = null;
