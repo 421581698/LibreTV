@@ -15,6 +15,18 @@ describe('resolveQualitySelection', () => {
     { index: 3, height: 2160 },
   ];
 
+  it('pins an actual 720P tier without silently selecting 480P', () => {
+    expect(resolveQualitySelection(levels, '720')).toMatchObject({
+      selectedIndex: 1,
+      selectedHeight: 720,
+      shouldPause: false,
+    });
+    const unsupported = resolveQualitySelection([{ index: 0, height: 480 }, { index: 1, height: 1080 }], '720');
+    expect(unsupported.shouldPause).toBe(true);
+    expect(unsupported.selectedIndex).toBeUndefined();
+    expect(unsupported.notice).toContain('720P');
+  });
+
   it('keeps adaptive playback in auto mode', () => {
     expect(resolveQualitySelection(levels, 'auto')).toEqual({
       heights: [2160, 1080, 720, 480],
