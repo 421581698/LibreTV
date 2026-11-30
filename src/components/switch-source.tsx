@@ -17,6 +17,7 @@ import { useQualityProbe } from './use-quality-probe';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
 import { rankCinemaRoutes } from '@/core/cinema/route/ranking';
 import { maySwitchCinemaRoute } from '@/core/cinema/route/guard';
+import { canPreserveCinemaRouteQuality, cinemaRequiredHeight, readCinemaRouteQualityPreference } from '@/core/cinema/route/preference';
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { matchesIpadMovieIdentity } from '@/core/identity/assess-media';
@@ -217,6 +218,7 @@ export function SwitchSourceModal({
     if (targets.length > 0) probe(targets);
   }, [phase, candidates, probe, isIpadCinema]);
 
+  const cinemaQualityPreference = isIpadCinema ? readCinemaRouteQualityPreference() : 'auto';
   const sorted = useMemo(() => {
     const playbackRank = new Map<string, number>(
       rankMovieCandidatesByQuality(
@@ -240,6 +242,7 @@ export function SwitchSourceModal({
           resourceHealth: store.playbackResourceHealth,
           qualityMap: { ...store.qualityMap, ...qualities },
         },
+        { minimumHeight: cinemaRequiredHeight(cinemaQualityPreference) },
       );
       // Ranking is only a view of evidence; nothing switches automatically.
       return ranked.map(entry => entry.candidate.item);
@@ -265,7 +268,7 @@ export function SwitchSourceModal({
       const msB = b.ok ? b.ms ?? 99_999 : 99_999;
       return msA - msB;
     });
-  }, [candidates, currentSourceKey, currentVodId, qualities, store.qualityMap, store.playbackHealth, store.playbackResourceHealth, isIpadCinema]);
+  }, [candidates, currentSourceKey, currentVodId, qualities, store.qualityMap, store.playbackHealth, store.playbackResourceHealth, isIpadCinema, cinemaQualityPreference]);
 
   /**
    * 面板展示的源：优先用户点过的那个；还没点过时先落到「第一个可切换的源」——
@@ -341,9 +344,11 @@ export function SwitchSourceModal({
       to: c.source.key + ':' + c.result.vodId,
       sourceVerified: c.ok === true,
       episodeVerified: Boolean(c.episodes),
-      qualityCompatible: true, // Quality compatibility is checked below.
+      qualityCompatible: canPreserveCinemaRouteQuality(cinemaQualityPreference,
+        qualities[qualityKey(c.source.key, c.result.vodId)] ??
+        store.qualityMap[qualityKey(c.source.key, c.result.vodId)]),
     })) {
-      toast('请确认影片及线路可用后手动切换；当前线路保持不变。', 'warning');
+      toast('该线路身份、可用性或手动画质尚未验证，未执行切换；请保持当前线路或手动选择其他已验证线路。', 'warning');
       return;
     }
     if (!c.episodes) {

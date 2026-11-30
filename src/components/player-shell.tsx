@@ -1248,9 +1248,9 @@ export function PlayerShell({
           restoreCleanupRef.current?.();
           restoreCleanupRef.current = null;
           if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
-          if (readQualityPreference() === '1080') {
+          if (readQualityPreference() !== 'auto') {
             video.pause();
-            setQualityNotice('当前使用原生 HLS，无法验证或强制限制 1080P；已暂停以避免超过所选上限，请选择自动继续播放。');
+            setQualityNotice('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K；已暂停以避免静默降低画质。请选择自动或支持固定档位的资源。');
             return;
           }
           video.play().catch(() => {
@@ -1267,9 +1267,9 @@ export function PlayerShell({
           restoreCleanupRef.current?.();
           restoreCleanupRef.current = null;
           if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
-          if (readQualityPreference() === '1080') {
+          if (readQualityPreference() !== 'auto') {
             video.pause();
-            setQualityNotice('当前使用原生 HLS，无法验证或强制限制 1080P；已暂停以避免超过所选上限，请选择自动继续播放。');
+            setQualityNotice('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K；已暂停以避免静默降低画质。请选择自动或支持固定档位的资源。');
             return;
           }
           video.play().catch(() => {
@@ -1962,9 +1962,15 @@ export function PlayerShell({
       // A single-file/native source cannot be pinned by hls.js. If a persisted
       // 1080P ceiling is active and decoded output exceeds it, stop rather than
       // silently playing above the requested ceiling.
-      if (height > 1080 && !hlsRef.current && readQualityPreference() === '1080') {
+      // Single-file/native playback cannot secretly show a lower resolution
+      // than the manually selected tier. Native HLS is already paused above.
+      const requestedQuality = readQualityPreference();
+      if (height > 0 && !hlsRef.current && (
+        (requestedQuality === '1080' && (height < 1000 || height > 1150)) ||
+        (requestedQuality === '4k' && (height < 2000 || height > 2304))
+      )) {
         video?.pause();
-        setQualityNotice('当前资源无法切换到 1080P，实际解码分辨率超过所选上限，已暂停播放。');
+        setQualityNotice('实际解码清晰度与手动锁定档位不符，已暂停播放，未自动降画质。');
       }
       if (height > 0) {
         setActualQualityHeight(height);

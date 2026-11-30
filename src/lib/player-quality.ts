@@ -36,57 +36,26 @@ export function resolveQualitySelection(
   input: QualityLevelOption[],
   preference: QualityPreference,
 ): QualitySelection {
-  const levels = input
-    .filter((level) => Number.isInteger(level.index) && Number.isFinite(level.height) && level.height > 0)
-    .sort((a, b) => a.index - b.index);
-  const heights = [...new Set(levels.map((level) => level.height))].sort((a, b) => b - a);
+  const levels=input.filter(level=>Number.isInteger(level.index)&&
+    Number.isFinite(level.height)&&level.height>0).sort((a,b)=>a.index-b.index);
+  const heights=[...new Set(levels.map(level=>level.height))].sort((a,b)=>b-a);
+  if(preference==='auto')return {heights,shouldPause:false};
 
-  if (preference === 'auto') return { heights, shouldPause: false };
-  if (levels.length === 0) {
-    return {
-      heights,
-      shouldPause: preference === '1080',
-      notice: preference === '1080'
-        ? '源站没有可验证的清晰度档位，已暂停以避免超过 1080P 上限。'
-        : '源站档位信息无法读取，暂时无法确认 4K；继续由播放器自适应选择。',
-    };
+  // Manual = fixed tier, NOT an upper bound or a best-effort preference.
+  // A source with only 720P must never be used as a silent 1080P fallback,
+  // and 4K selection must never silently become 1080P or adaptive.
+  const min=preference==='1080'?1000:2000;
+  const max=preference==='1080'?1150:2304;
+  const eligible=levels.filter(level=>level.height>=min&&level.height<=max);
+  if(eligible.length===0){
+    const label=preference==='1080'?'1080P':'4K';
+    return {heights,shouldPause:true,
+      notice:levels.length===0
+        ? '源站没有可验证的清晰度档位，无法保持所选 '+label+'；已暂停播放。'
+        : '源站没有满足所选 '+label+' 的固定档位；已暂停播放，未降低画质。'};
   }
-
-  const hasUnknownHeight = input.some((level) => !Number.isFinite(level.height) || level.height <= 0);
-  const hasKnown4k = heights.some((height) => height >= 2000 && height < 3000);
-  if (preference === '4k' && hasUnknownHeight && !hasKnown4k) {
-    return {
-      heights,
-      shouldPause: false,
-      notice: '部分 HLS 档位缺少分辨率信息，无法确认源站是否提供 4K；继续由播放器自适应选择。',
-    };
-  }
-
-  const target = preference === '1080' ? 1080 : 2160;
-  const eligible = levels.filter((level) => level.height <= target);
-  if (eligible.length === 0) {
-    return {
-      heights,
-      shouldPause: true,
-      notice: preference === '1080'
-        ? '源站没有 1080P 或更低的档位，已暂停播放；请选择 4K 优先或自动。'
-        : '源站没有 2160P 或更低的档位，无法应用 4K 优先设置。',
-    };
-  }
-
-  const selected = eligible.reduce((best, level) =>
-    level.height > best.height || (
-      level.height === best.height && (level.bitrate ?? 0) > (best.bitrate ?? 0)
-    ) ? level : best
-  );
-  const has4k = heights.some((height) => height >= 2000 && height < 3000);
-  return {
-    heights,
-    selectedIndex: selected.index,
-    selectedHeight: selected.height,
-    shouldPause: false,
-    notice: preference === '4k' && !has4k
-      ? `源站未提供 4K，当前锁定最高可用档位 ${selected.height}P。`
-      : undefined,
-  };
+  const selected=eligible.reduce((best,level)=>
+    level.height>best.height || (level.height===best.height&&
+      (level.bitrate??0)>(best.bitrate??0))?level:best);
+  return {heights,selectedIndex:selected.index,selectedHeight:selected.height,shouldPause:false};
 }
