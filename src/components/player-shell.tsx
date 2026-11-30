@@ -2795,12 +2795,19 @@ export function PlayerShell({
               <span className="text-sm font-semibold">画质</span>
               <span className={cinemaMode ? "hidden" : "text-[10px] text-white/55"}>{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
             </div>
+            {cinemaMode && <div className="cinema-av-vision" role="group" aria-label="画质增强">
+          <p className="cinema-v4-dolby-section">画质增强</p>
+          <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
+            aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
+            <strong>{dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先' : '画质增强'}</strong><span>{dolbyVisionFormatReport?.declarations?.length ? '源站格式声明 · 输出待真机验证' : 'SDR 视频处理 · 非 Dolby Vision'}</span>
+          </button>
+            </div>}
             <div className="grid grid-cols-3 gap-1.5">
               {(cinemaMode ? ([
-                ['auto', '智能'],
-                ['720', '720P'],
-                ['1080', '1080P'],
                 ['4k', '4K'],
+                ['1080', '1080P'],
+                ['720', '720P'],
+                ['auto', '智能'],
               ] as const) : ([
                 ['auto', '自动'],
                 ['1080', '1080P'],
@@ -2857,12 +2864,7 @@ export function PlayerShell({
                 </button>
               ))}
             </div>
-            {cinemaMode && <div className="cinema-av-enhancements" role="group" aria-label="影音增强">
-          <p className="cinema-v4-dolby-section">画质增强</p>
-          <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
-            aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
-            <strong>{dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先' : '画质增强'}</strong><span>{dolbyVisionFormatReport?.declarations?.length ? '源站格式声明 · 输出待真机验证' : 'SDR 视频处理 · 非 Dolby Vision'}</span>
-          </button>
+            {cinemaMode && <div className="cinema-av-enhancements" role="group" aria-label="影院音效">
           <p className="cinema-v4-dolby-section">影院音效</p>
           <div className="cinema-v4-dolby-audio-grid">
             <button type="button" className="cinema-v4-dolby-card" aria-pressed={currentDolbyChoice.audio || (cinemaSoundActive.url===url && cinemaSoundActive.audio)}
