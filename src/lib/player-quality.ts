@@ -52,7 +52,7 @@ export function resolveQualitySelection(
     return {heights,shouldPause:true,
       notice:levels.length===0
         ? '源站没有可验证的清晰度档位，无法保持所选 '+label+'；已暂停播放。'
-        : '源站没有满足所选 '+label+' 的固定档位；已暂停播放，未降低画质。'};
+        : '源站没有 '+label+' 的可验证固定档位，无法保持所选画质；已暂停播放，未降低画质。'};
   }
   const selected=eligible.reduce((best,level)=>
     level.height>best.height || (level.height===best.height&&
