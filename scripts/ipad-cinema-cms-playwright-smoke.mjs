@@ -100,7 +100,10 @@ try {
   if (await page.getByTestId('cinema-native-fallback').count()) throw new Error('Unexpected native fallback');
   if (errors.length) throw new Error('Browser errors: ' + errors.join('; '));
 
-  await page.locator('.cinema-v4-source-control').evaluate(button => button.click());
+  // Source selection is intentionally no longer a bottom toolbar button.
+  // Exercise the real top-right two-entry menu; never weaken this regression gate.
+  await page.getByRole('button', { name: '更多播放操作' }).click();
+  await page.getByRole('menuitem', { name: '线路' }).click();
   await page.getByRole('tab', { name: '详情' }).click();
   await page.locator('.cinema-v4-advanced-actions').waitFor({ state: 'visible', timeout: 10000 });
   const advanced = await page.locator('.cinema-v4-advanced-actions').evaluate(node => ({
