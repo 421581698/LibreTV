@@ -776,3 +776,9 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 @media (max-width: 650px) {
   .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-rate-menu { grid-template-columns:repeat(3,minmax(44px,1fr)); max-width:calc(100% - 40px); box-sizing:border-box; }
 }
+
+/* iPad Cast picker: dismiss safely without intercepting the device panel. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-dismiss {
+  position: fixed; inset: 0; z-index: 0; background: transparent; border: 0;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-panel { z-index: 1; }
