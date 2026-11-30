@@ -82,18 +82,18 @@
 }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: auto;
+  left: max(20px,env(safe-area-inset-left,0px));
   right: auto;
-  bottom: auto;
+  bottom: max(14px,env(safe-area-inset-bottom,0px));
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(20px,4.5vw,64px);
+  gap: 4px;
   width: max-content;
-  transform: translate(-50%,-50%);
+  transform: none;
   pointer-events: none;
-  z-index: 65;
+  z-index: 76;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -101,10 +101,10 @@
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls button {
   display: grid;
   place-items: center;
-  width: clamp(54px,5.5vw,72px);
-  height: clamp(54px,5.5vw,72px);
-  min-height: 54px;
-  min-width: 54px;
+  width: 44px;
+  height: 48px;
+  min-height: 44px;
+  min-width: 44px;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -116,12 +116,12 @@
   pointer-events: auto;
 }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls button.cinema-play-control {
-  width: clamp(62px,6.6vw,82px);
-  height: clamp(62px,6.6vw,82px);
-  background: rgba(0,0,0,.15);
+  width: 44px;
+  height: 48px;
+  background: transparent;
 }
-.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls svg { display: block; width: 38px; height: 38px; }
-.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls .cinema-play-icon { width: 42px; height: 42px; }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls svg { display: block; width: 26px; height: 26px; }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls .cinema-play-icon { width: 28px; height: 28px; }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-center-controls svg path {
   stroke: currentColor;
   stroke-linecap: round;
@@ -735,4 +735,15 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
   .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-actions {
     background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
   }
+}
+
+/* Edge transport and action groups share the same bottom row without overlap. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-actions {
+  left: calc(max(20px,env(safe-area-inset-left,0px)) + 192px);
+  justify-content: flex-end;
+  gap: 4px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-tool { flex-direction: row; }
+@media (max-width: 650px) {
+  .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-actions { justify-content: flex-start; }
 }
