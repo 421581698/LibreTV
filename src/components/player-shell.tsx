@@ -14,7 +14,7 @@ import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler
 import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
 import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
-import { inspectNativeCinemaSubtitleTracks } from '@/core/cinema/av/subtitle-compatibility';
+import { convertCinemaSrtToVtt, inspectNativeCinemaSubtitleTracks } from '@/core/cinema/av/subtitle-compatibility';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
 
 import { PlaybackRecovery, describeHlsError } from '@/lib/playback-recovery';
@@ -335,6 +335,53 @@ export function PlayerShell({
   const [audioTrackOptions, setAudioTrackOptions] = useState<Array<{ id: number; label: string; isDefault: boolean }>>([]);
   const [selectedAudioTrack, setSelectedAudioTrack] = useState(-1);
   const [audioTrackPanelOpen, setAudioTrackPanelOpen] = useState(false);
+  const localSubtitleRef = useRef<{ element: HTMLTrackElement; objectUrl: string } | null>(null);
+  const subtitleGeneration = useRef(0);
+  const [subtitleNotice, setSubtitleNotice] = useState('');
+  useEffect(() => {
+    setSubtitleNotice('');
+    return () => {
+      subtitleGeneration.current++;
+      const previous = localSubtitleRef.current;
+      localSubtitleRef.current = null;
+      if (previous) {
+        previous.element.remove();
+        URL.revokeObjectURL(previous.objectUrl);
+      }
+    };
+  }, [url, cinemaMode]);
+  const importLocalSubtitle = async (file: File) => {
+    const generation = ++subtitleGeneration.current;
+    const video = artRef.current?.video as HTMLVideoElement | undefined;
+    try {
+      if (!video || file.size > 2_000_000) throw new Error('字幕文件过大或播放器未就绪');
+      const raw = await file.text();
+      const vtt = /\.srt$/i.test(file.name) ? convertCinemaSrtToVtt(raw) : raw.replace(/^\uFEFF/, '');
+      if (!/\.(?:srt|vtt)$/i.test(file.name) || !/^WEBVTT(?:\s|$)/.test(vtt)) throw new Error('请选择有效的 SRT 或 VTT 字幕');
+      if (generation !== subtitleGeneration.current || video !== artRef.current?.video) return;
+      const previous = localSubtitleRef.current;
+      if (previous) { previous.element.remove(); URL.revokeObjectURL(previous.objectUrl); }
+      const element = document.createElement('track');
+      const objectUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+      element.kind = 'subtitles';
+      element.label = file.name.slice(0, 120);
+      element.src = objectUrl;
+      localSubtitleRef.current = { element, objectUrl };
+      element.addEventListener('error', () => {
+        if (localSubtitleRef.current?.element === element) setSubtitleNotice('字幕加载失败');
+      }, { once: true });
+      element.addEventListener('load', () => {
+        if (localSubtitleRef.current?.element === element) setSubtitleNotice('本地字幕已加载');
+      }, { once: true });
+      video.appendChild(element);
+      for (let index = 0; index < video.textTracks.length; index++) video.textTracks[index].mode = 'disabled';
+      element.track.mode = 'showing';
+      setCinemaSubtitleTracks(inspectNativeCinemaSubtitleTracks(video.textTracks));
+      setSubtitleNotice('正在加载本地字幕');
+    } catch (error) {
+      if (generation === subtitleGeneration.current) setSubtitleNotice(error instanceof Error ? error.message : '字幕读取失败');
+    }
+  };
   const [cinemaSubtitleTracks, setCinemaSubtitleTracks] = useState<Array<{ index: number; label: string; mode: TextTrackMode }>>([]);
   useEffect(() => {
     if (!cinemaMode || cinemaPanel !== 'subtitles') return;
@@ -2702,6 +2749,14 @@ export function PlayerShell({
       {cinemaMode && cinemaPanel === 'subtitles' && (
         <div className="cinema-v4-subtitle-panel" role="group" aria-label="字幕选择">
           <h3>字幕</h3>
+          <label>导入本地字幕（SRT / VTT）
+            <input type="file" accept=".srt,.vtt" onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void importLocalSubtitle(file);
+            }} />
+          </label>
+          {subtitleNotice && <p role="status">{subtitleNotice}</p>}
           {cinemaSubtitleTracks.length > 0 ? (
             <>
               <button type="button" onClick={() => {
@@ -2719,7 +2774,7 @@ export function PlayerShell({
                 }}>{track.label}{track.mode === 'showing' ? ' ✓' : ''}</button>
               ))}
             </>
-          ) : <p>当前媒体没有公开可切换的原生字幕轨道。独立 ASS/SSA 字幕仍由原有播放引擎管理。</p>}
+          ) : <p>当前媒体没有原生字幕轨道。可导入 SRT/VTT；ASS/SSA 样式渲染尚未接入。</p>}
         </div>
       )}
       {audioTrackOptions.length > 1 && !cinemaMode && (
