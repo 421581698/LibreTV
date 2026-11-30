@@ -156,6 +156,56 @@ try {
     path: 'artifacts/ipad-visual-audit/cms-playback/cms-episode-switch.png',
     animations: 'disabled',
   });
+
+  // Actual rendered Cinema UI geometry across landscape, portrait and Split View.
+  // Chromium viewport simulation is not physical Safari acceptance.
+  await page.getByRole('button', { name: '关闭选集与换源面板' }).evaluate(button => button.click());
+  const cinemaViewportResults = [];
+  for (const viewport of [
+    { name: 'landscape', width: 1194, height: 834 },
+    { name: 'portrait', width: 834, height: 1194 },
+    { name: 'split-view', width: 540, height: 800 },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const originalVideo = await page.locator('.netflix-player-frame video').boundingBox();
+    if (!originalVideo) throw new Error('Cinema video absent before ' + viewport.name + ' AV opening');
+    await page.getByRole('button', { name: '画质', exact: true }).evaluate(button => button.click());
+    const av = page.locator('.cinema-v4-quality-panel');
+    await av.waitFor({ state: 'visible', timeout: 10000 });
+    const geometry = await page.evaluate(() => {
+      const panel = document.querySelector('.cinema-v4-quality-panel');
+      const frame = document.querySelector('.netflix-player-frame');
+      const video = frame?.querySelector('video');
+      if (!panel || !frame || !video) return null;
+      const rect = panel.getBoundingClientRect();
+      const videoRect = video.getBoundingClientRect();
+      const frameRect = frame.getBoundingClientRect();
+      return {
+        panelWidth: rect.width, playerWidth: frameRect.width,
+        panelRatio: rect.width / Math.max(1, frameRect.width),
+        noHorizontalOverflow: panel.scrollWidth <= panel.clientWidth + 3,
+        videoRect: { x: videoRect.x, y: videoRect.y, width: videoRect.width, height: videoRect.height },
+        separateCardCount: panel.querySelectorAll('.cinema-av-options').length,
+        episodeGridCount: document.querySelectorAll('.cinema-episode-grid').length,
+      };
+    });
+    if (!geometry || !geometry.noHorizontalOverflow || geometry.separateCardCount !== 1)
+      throw new Error('Cinema frameless AV layout failed at ' + viewport.name + ': ' + JSON.stringify(geometry));
+    if (viewport.name === 'landscape' && Math.abs(geometry.panelRatio - .4) > .06)
+      throw new Error('Landscape AV panel is not 40 percent: ' + JSON.stringify(geometry));
+    for (const prop of ['x', 'y', 'width', 'height']) {
+      if (Math.abs(geometry.videoRect[prop] - originalVideo[prop]) > 2)
+        throw new Error('AV layer resized underlying video at ' + viewport.name + ': ' + prop);
+    }
+    await page.screenshot({
+      path: 'artifacts/ipad-visual-audit/cms-playback/cinema-av-' + viewport.name + '.png',
+      animations: 'disabled',
+    });
+    cinemaViewportResults.push({ viewport, geometry });
+    await page.getByRole('button', { name: '关闭画质设置' }).evaluate(button => button.click());
+    await av.waitFor({ state: 'hidden' });
+  }
+
   // Exercise the *real* IndexedDB persistence from the mocked CMS player
   // through the detail screen. Fixture UI integration, not real CMS evidence.
   const readRow = async (table, key) => page.evaluate(({ table, key }) => new Promise((resolve) => {
@@ -208,7 +258,7 @@ try {
   console.log(JSON.stringify({
     result: 'PASS', mode: 'synthetic Playwright Chromium',
     lookupCount, retainedDuringLookup, retainedAfterLookup,
-    noLegacyUi: true, advanced, historyPersisted: true,
+    noLegacyUi: true, advanced, cinemaViewportResults, historyPersisted: true,
     favoriteAddedReloadedAndRemoved: true, historyPreservedAfterFavoriteFlow: true,
     realCmsStreamPlayback: 'NOT TESTED', physicalIpadSafari: 'NOT TESTED',
   }));
