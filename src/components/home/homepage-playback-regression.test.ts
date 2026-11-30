@@ -395,7 +395,13 @@ describe('首页与播放页回归契约', () => {
     expect(player).toContain('if (!art.fullscreenWeb) art.fullscreenWeb = true;');
     expect(player).toContain('playbackRate: !cinemaMode');
     expect(watch).toContain('cinemaMode={isIpadEditionPlayback}');
-    expect(watch).toContain('nextCinemaPlaybackRate(');
+    const cinemaActions = source('src/components/ipad-edition/CinemaPlaybackActions.tsx');
+    expect(watch).toContain('onRate={(next) => {');
+    expect(watch).toContain('cinemaControllerRef.current.setRate(next)');
+    expect(cinemaActions).toContain('[0.75,1,1.25,1.5,2].map');
+    expect(cinemaActions).toContain('aria-pressed={rate === value}');
+    expect(cinemaActions).toContain('onRate(value);setRateOpen(false);');
+    expect(cinemaActions).toContain('aria-label="关闭倍速菜单"');
     expect(watch).toContain('playerApiRef.current?.setPlaybackRate(next)');
     expect(watchPlaybackState).toContain("video.addEventListener('ratechange', sync)");
     expect(watch).toContain('bindWatchPlaybackState(frame,');
