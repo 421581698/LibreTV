@@ -293,8 +293,42 @@ export class VideoPrefetcher {
               continue;
             }
           }
-          const buffer = await res.arrayBuffer();
-          if (isIpad && policy && buffer.byteLength > policy.maxSegmentBytes) continue;
+          // A missing or dishonest Content-Length cannot force an unbounded
+          // arrayBuffer allocation. Read incrementally and abort past budget.
+          let buffer: ArrayBuffer;
+          if (isIpad && policy) {
+            if (!res.body) continue;
+            const reader = res.body.getReader();
+            const pieces: Uint8Array[] = [];
+            let size = 0;
+            let overBudget = false;
+            try {
+              for (;;) {
+                const part = await reader.read();
+                if (part.done) break;
+                size += part.value.byteLength;
+                if (size > policy.maxSegmentBytes) {
+                  overBudget = true;
+                  await reader.cancel();
+                  break;
+                }
+                pieces.push(part.value);
+              }
+            } finally {
+              reader.releaseLock();
+            }
+            if (overBudget || !size) continue;
+            const bytes = new Uint8Array(size);
+            let offset = 0;
+            for (const piece of pieces) {
+              bytes.set(piece, offset);
+              offset += piece.byteLength;
+            }
+            buffer = bytes.buffer;
+          } else {
+            buffer = await res.arrayBuffer();
+          }
+          if (generation !== this.generation) return;
           if (generation !== this.generation) return;
           const costMs = performance.now() - started;
           const result = await putCachedSegmentResilient(key, buffer, {
