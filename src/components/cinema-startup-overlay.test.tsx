@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {CinemaStartupOverlay} from './cinema-startup-overlay';
+import {CINEMA_STARTUP_DURATION_MS,CinemaStartupOverlay} from './cinema-startup-overlay';
 
 describe('Cinema independent verified startup animations',()=>{
   it.each([
@@ -15,6 +15,9 @@ describe('Cinema independent verified startup animations',()=>{
     expect(markup).not.toContain('DOLBY');
     expect(markup).toContain('pointer-events:none');
     expect(markup).toContain('prefers-reduced-motion');
+    expect(CINEMA_STARTUP_DURATION_MS).toBe(2500);
+    expect(markup).toContain('cinema-intro-out 2500ms');
+    expect(markup).not.toContain('infinite');
   });
   it('explicitly distinguishes native Safari video from actual Dolby output',()=>{
     const markup=renderToStaticMarkup(<CinemaStartupOverlay kind="vision" route="native"/>);
