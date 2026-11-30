@@ -53,3 +53,27 @@ export function inspectNativeCinemaSubtitleTracks(
   }
   return result;
 }
+
+
+/** Convert bounded local SRT into native WebVTT. Text is escaped, not HTML. */
+export function convertCinemaSrtToVtt(input: string): string {
+  if (input.length > 2_000_000) throw new Error('字幕文件过大');
+  const blocks = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n/);
+  if (blocks.length > 20000) throw new Error('字幕条目过多');
+  const cues: string[] = [];
+  const stamp = (value: string) => {
+    const m = /^(\d{2,4}):([0-5]\d):([0-5]\d)[,.](\d{3})$/.exec(value);
+    if (!m) throw new Error('字幕时间格式无效');
+    return { text: m.slice(1,4).join(':') + '.' + m[4], ms: ((Number(m[1])*60+Number(m[2]))*60+Number(m[3]))*1000+Number(m[4]) };
+  };
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    if (/^\d+$/.test(lines[0].trim())) lines.shift();
+    const timing = /^(\S+)\s+-->\s+(\S+)$/.exec(lines.shift()?.trim() ?? '');
+    if (!timing || !lines.length) throw new Error('字幕条目无效');
+    const start = stamp(timing[1]), end = stamp(timing[2]);
+    if (end.ms <= start.ms) throw new Error('字幕结束时间无效');
+    cues.push(start.text + ' --> ' + end.text + '\n' + lines.join('\n').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'));
+  }
+  return 'WEBVTT\n\n' + cues.join('\n\n') + '\n';
+}
