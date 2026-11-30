@@ -1774,11 +1774,25 @@ function WatchContent() {
                 {episodes.length === 0 ? (
                   detailQuery.isLoading ? <LoadingState /> : <EmptyState variant="plain" title={detailQuery.isError ? '获取剧集失败' : '暂无剧集信息'} />
                 ) : (
-                  <div className="netflix-episode-list">
-                    {orderedEpisodes.map((realIndex) => (
-                      <EpisodeRow key={realIndex} index={realIndex} active={realIndex === currentIndex} episode={detailQuery.data?.episodeItems?.[realIndex]} onClick={() => goEpisode(realIndex)} />
-                    ))}
-                  </div>
+                  isIpadEditionPlayback ? (
+                    <div className="cinema-episode-grid" role="group" aria-label="选择播放集数">
+                      {orderedEpisodes.map((realIndex) => (
+                        <button key={realIndex} type="button"
+                          className="cinema-episode-tile"
+                          aria-current={realIndex === currentIndex ? 'true' : undefined}
+                          aria-label={`第 ${realIndex + 1} 集`}
+                          onClick={() => goEpisode(realIndex)}>
+                          {realIndex + 1}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="netflix-episode-list">
+                      {orderedEpisodes.map((realIndex) => (
+                        <EpisodeRow key={realIndex} index={realIndex} active={realIndex === currentIndex} episode={detailQuery.data?.episodeItems?.[realIndex]} onClick={() => goEpisode(realIndex)} />
+                      ))}
+                    </div>
+                  )
                 )}
               </div>
             )}
