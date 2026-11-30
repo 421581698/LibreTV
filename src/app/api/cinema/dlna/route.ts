@@ -1,0 +1,72 @@
+import { resolvePublicCastMedia } from '@/core/cinema/cast/google-cast';
+
+export const dynamic = 'force-dynamic';
+const allowed = new Set(['discover', 'load', 'play', 'pause', 'seek', 'volume', 'status', 'disconnect']);
+const validId = /^[a-zA-Z0-9_-]{1,96}$/;
+const jsonError = (message: string, status: number) =>
+  Response.json({ error: message }, { status, headers: { 'Cache-Control': 'no-store' } });
+
+/** Disabled by default. The browser never receives the bridge secret. */
+function upstreamConfig(): { url: string; secret: string } | null {
+  const raw = process.env.CINEMA_DLNA_BRIDGE_URL;
+  const secret = process.env.CINEMA_DLNA_BRIDGE_TOKEN;
+  if (process.env.CINEMA_DLNA_ENABLED !== 'true' || !raw || !secret || secret.length < 32) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+      url.search || url.hash || url.pathname !== '/api/cinema/dlna' ||
+      !url.hostname.includes('.')) return null;
+    return { url: url.href, secret };
+  } catch { return null; }
+}
+function validate(input: unknown): input is Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const command = input as Record<string, unknown>;
+  if (typeof command.action !== 'string' || !allowed.has(command.action)) return false;
+  if (command.action === 'discover') return Object.keys(command).length === 1;
+  if (typeof command.deviceId !== 'string' || !validId.test(command.deviceId)) return false;
+  if (command.action === 'load') {
+    if (typeof command.url !== 'string' || typeof command.mimeType !== 'string') return false;
+    const media = resolvePublicCastMedia(command.url);
+    return Boolean(media && media.mimeType === command.mimeType &&
+      typeof command.position === 'number' && Number.isFinite(command.position) &&
+      command.position >= 0 && command.position <= 864000 && typeof command.autoplay === 'boolean');
+  }
+  if (command.action === 'seek' || command.action === 'volume') {
+    return typeof command.value === 'number' && Number.isFinite(command.value) &&
+      command.value >= 0 && command.value <= (command.action === 'volume' ? 1 : 864000);
+  }
+  return true;
+}
+export async function POST(request: Request): Promise<Response> {
+  const upstream = upstreamConfig();
+  if (!upstream) return jsonError('DLNA bridge not configured', 404);
+  const origin = request.headers.get('origin');
+  if (origin && origin !== new URL(request.url).origin) return jsonError('Invalid origin', 403);
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin' && site !== 'none') return jsonError('Cross-site denied', 403);
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))
+    return jsonError('JSON required', 415);
+  try {
+    const declared = request.headers.get('content-length');
+    if (declared && Number(declared) > 4096) return jsonError('Request too large', 413);
+    const body = await request.text();
+    if (new TextEncoder().encode(body).byteLength > 4096) return jsonError('Request too large', 413);
+    const parsed: unknown = JSON.parse(body);
+    if (!validate(parsed)) return jsonError('Invalid DLNA action', 400);
+    const response = await fetch(upstream.url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json',
+        Authorization: 'Bearer ' + upstream.secret },
+      body: JSON.stringify(parsed), redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return jsonError('DLNA bridge refused request', 502);
+    const length = response.headers.get('content-length');
+    if (length && Number(length) > 65536) return jsonError('DLNA bridge response too large', 502);
+    const data = await response.text();
+    if (new TextEncoder().encode(data).byteLength > 65536) return jsonError('DLNA bridge response too large', 502);
+    return Response.json(JSON.parse(data), { headers: { 'Cache-Control': 'no-store' } });
+  } catch {
+    return jsonError('DLNA bridge unavailable', 502);
+  }
+}
