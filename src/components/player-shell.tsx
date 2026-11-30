@@ -14,6 +14,7 @@ import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler
 import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
 import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
+import { inspectNativeCinemaSubtitleTracks } from '@/core/cinema/av/subtitle-compatibility';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
 
 import { PlaybackRecovery, describeHlsError } from '@/lib/playback-recovery';
@@ -341,9 +342,7 @@ export function PlayerShell({
     const tracks = video?.textTracks;
     if (!tracks) { setCinemaSubtitleTracks([]); return; }
     const syncTracks = () => {
-      setCinemaSubtitleTracks(Array.from(tracks, (track, index) => ({
-        index, label: track.label || track.language || `字幕 ${index + 1}`, mode: track.mode,
-      })));
+      setCinemaSubtitleTracks(inspectNativeCinemaSubtitleTracks(tracks));
     };
     syncTracks();
     tracks.addEventListener?.('addtrack', syncTracks);
