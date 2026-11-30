@@ -246,7 +246,7 @@ export function startBridge({
   port = Number(process.env.CINEMA_DLNA_BRIDGE_PORT || 48501),
 } = {}) {
   if (typeof token !== 'string' || token.length < 32) throw Error('Strong bridge token required');
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid port');
+  if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw Error('Invalid port');
   const server = createServer(async (req, res) => {
     const send = (code, payload) => {
       if (res.writableEnded) return;
