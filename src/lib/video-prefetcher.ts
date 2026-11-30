@@ -337,7 +337,7 @@ export class VideoPrefetcher {
             buffer = await res.arrayBuffer();
           }
           if (generation !== this.generation) return;
-          if (generation !== this.generation) return;
+          if (generation !== this.generation || (ticket && !ticket.current())) continue;
           const costMs = performance.now() - started;
           const result = await putCachedSegmentResilient(key, buffer, {
             episodeKey: options.episodeKey,

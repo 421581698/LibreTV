@@ -18,3 +18,8 @@ Known unresolved: Cloudflare Workers Builds skipped/failing check and PR merge c
 - player-shell: iPad-only seek cancellation of speculative startup requests; HLS instance handles active fragment seeks, and manual currentLevel pin remains unchanged.
 - video-prefetcher: one speculative task at a time on iPad, validated public HTTP(S) URLs and a 4 MiB per-fragment budget, excluding large reads; classic path unchanged.
 - Real throughput metrics and user-facing warnings remain those of original HLS FRAG_LOADED, never synthetic network measurements.
+
+## Final transport priority and quality contract
+- The iPad HLS loader acquires foreground tickets for live manifest and fragment requests, aborting speculative prefetch network signals first. Cache/abort/timeout callbacks release ownership. Classic watch is unaffected.
+- The persistent prefetcher uses at most one task on iPad, fetches only validated public URLs, streams bytes with a hard 4 MiB cap even without Content-Length, and discards responses after a foreground request preempts them.
+- `libretv:ipad-first-frame` uses the native decoded video frame callback and records `withinTarget` for elapsed <3000ms. This remains a measured, hardware/stream-dependent target, never a guaranteed service level.
