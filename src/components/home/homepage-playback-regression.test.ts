@@ -404,6 +404,14 @@ describe('首页与播放页回归契约', () => {
     expect(cinemaActions).toContain('aria-label="关闭倍速菜单"');
     expect(watch).toContain('rateOpen={cinemaRateOpen && !cinemaPanel && !showPlayerPanel && !cinemaMoreOpen && !cinemaLocked}');
     expect(watch).toContain('open={cinemaCastOpen && !cinemaLocked}');
+    expect(watch).toContain('className="cinema-episode-grid"');
+    expect(watch).toContain('className="cinema-episode-tile"');
+    expect(watch).toContain("aria-current={realIndex === currentIndex ? 'true' : undefined}");
+    expect(player).toContain("cinemaMode ? 'cinema-av-options'");
+    const cinemaStyles = source('src/app/ipad-edition/cinema-v4.css');
+    expect(cinemaStyles).toContain('.cinema-av-options');
+    expect(cinemaStyles).toContain('.cinema-episode-grid');
+    expect(cinemaStyles).toContain('.cinema-episode-tile[aria-current="true"]');
     expect(watch).toContain('setCinemaCastOpen(false);');
     expect(watch).toContain('else if (cinemaCastOpen) { event.preventDefault(); setCinemaCastOpen(false); }');
     const castPicker = source('src/components/ipad-edition/CinemaCastPicker.tsx');
