@@ -824,3 +824,9 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-v4-locked .cinema-edge-screenshot {
   visibility: hidden; pointer-events: none;
 }
+
+/* Sound selection: evidence-gated Dolby/native preference full width;
+   HRTF spatial and unprocessed native output side by side. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-dolby-audio-grid > .cinema-v4-dolby-card:first-child {
+  grid-column: 1 / -1;
+}
