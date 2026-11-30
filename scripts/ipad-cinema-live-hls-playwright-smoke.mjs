@@ -123,7 +123,7 @@ try {
   }
   const first = await verifyPlaying('Cinema real public fMP4 HLS decode');
   await page.getByRole('button',{name:'选集',exact:true}).click();
-  await page.locator('.netflix-episode-list button').nth(1).click();
+  await page.locator('.cinema-episode-grid .cinema-episode-tile').nth(1).click();
   await page.waitForFunction(()=>new URLSearchParams(location.search).get('index')==='1');
   const second = await verifyPlaying('Cinema real public AES-128 HLS decode after episode switch');
   // A legally reusable real animated short is tested as its own film identity,
