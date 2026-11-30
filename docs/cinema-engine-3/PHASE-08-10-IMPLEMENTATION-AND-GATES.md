@@ -12,3 +12,10 @@
 Actual Google Cast SDK integration, verified DLNA bridge, true device discovery and volume control, full Dolby Vision/Atmos playback output, genuine multiple codec/audio/subtitle hardware, and physical iPad Safari are not complete solely through these patches. Protected streams and proprietary codec processing remain device/API-dependent.
 
 Never merge PR #99, modify main or production; no fake Dolby badge, TV devices, QR or app installation.
+
+
+## Browser Google Cast implementation (opt-in)
+- An explicit button loads Google's official CAF sender SDK from gstatic only on request. User subsequently presses Select Device to create a CastSession and load the actual public HLS/MP4/WebM media into the Default Media Receiver. No extra TV app is needed on a compatible Google Cast receiver.
+- Direct media URL is rejected unless public HTTPS, supported format, no private network host, no URL credentials or known secret query key. No blind proxy, credential transfer, or arbitrary LAN probing. A protected CMS/registry URL is therefore not automatically castable.
+- RemotePlayerController drives verified session play/pause, seek and volume, with endCurrentSession disconnect. A loaded session is required before a connected label is shown; the name is obtained from actual SDK session data.
+- AirPlay still uses the browser's native media picker, not a fake in-app device list. Google Cast opt-in on non-AirPlay browsers uses a temporary compact UI, pending the user's final cast-panel visual decision.
