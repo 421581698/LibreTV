@@ -419,7 +419,7 @@ describe('首页与播放页回归契约', () => {
     expect(visionPosition).toBeGreaterThan(0);
     expect(qualityPosition).toBeGreaterThan(visionPosition);
     expect(soundPosition).toBeGreaterThan(qualityPosition);
-    expect(player).toContain("['4k', '4K'],");
+    expect(player).toContain("['4k', '4K HDR'],");
     expect(player).toContain("['720', '720P'],");
 
     expect(player).toContain('<strong>原声</strong>');
