@@ -112,7 +112,7 @@ try {
   const panel=page.locator('.cinema-v4-quality-panel');
   await panel.waitFor({state:'visible',timeout:10000});
   const cards=panel.locator('.cinema-v4-dolby-card');
-  if(await cards.count()!==3)throw Error('Missing Cinema Vision/Audio/Spatial cards');
+  if(await cards.count()!==4)throw Error('Missing Cinema Vision/Audio/Spatial/Original cards');
   await fs.mkdir('artifacts/ipad-visual-audit/cinema-effects',{recursive:true});
   const observations=[];
   const overlay=page.getByTestId('cinema-startup-animation');
