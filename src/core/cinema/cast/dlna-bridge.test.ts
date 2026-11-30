@@ -3,7 +3,7 @@ import {
   createVerifiedDlnaBridge, validateDlnaBridgeConfiguration,
 } from './dlna-bridge';
 const CONFIG = { verified: true, origin: 'https://preview.example.org',
-  endpoint: 'https://preview.example.org/api/cinema/dlna' };
+  endpoint: 'https://preview.example.org/api/cinema/dlna', accessToken: 'a'.repeat(48) };
 const STATE = { connected: true, deviceId: 'livingroom-1', playing: true,
   position: 100, duration: 300, volume: 0.45 };
 const response = (value: unknown) => new Response(JSON.stringify(value), {
@@ -34,6 +34,7 @@ describe('Cinema Stage 09 DLNA bridge fail-closed client', () => {
     expect(url).toBe(CONFIG.endpoint);
     expect(init.credentials).toBe('same-origin');
     expect(init.redirect).toBe('error');
+    expect((init.headers as Record<string, string>)['X-Cinema-Dlna-Access']).toBe(CONFIG.accessToken);
   });
   it('passes only credential-free media and bounded remote commands', async () => {
     const fetcher = vi.fn(async () => response(STATE));
