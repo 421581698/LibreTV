@@ -47,6 +47,8 @@ export function CinemaCastPicker({ getVideo, mediaUrl, open, onOpenChange }: Cin
   const googleBoundUrl = useRef<string | null>(null);
   const getVideoRef = useRef(getVideo);
   getVideoRef.current = getVideo;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   useEffect(() => () => {
     lifecycleEpoch.current++;
@@ -133,7 +135,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl, open, onOpenChange }: Cin
     setDlnaDeviceId(null);
     setDlnaDevices([]);
     setBusy(false);
-    onOpenChange(false);
+    onOpenChangeRef.current(false);
     setNotice('');
   }, [mediaUrl]);
 
