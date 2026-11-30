@@ -2788,7 +2788,7 @@ export function PlayerShell({
           <span className="ml-2 text-white/70">{actualQualityHeight > 0 ? `当前 ${actualQualityHeight}P` : '检测中'}</span>
         </button>}
         {(cinemaMode || qualityPanelOpen) && (
-          <div className="w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-black/90 p-3 text-white shadow-2xl backdrop-blur-xl">
+          <div className={cinemaMode ? 'cinema-av-options' : 'w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-black/90 p-3 text-white shadow-2xl backdrop-blur-xl'}>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-semibold">画质</span>
               <span className={cinemaMode ? "hidden" : "text-[10px] text-white/55"}>{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
