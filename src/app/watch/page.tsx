@@ -41,7 +41,7 @@ import { adaptCinemaPlayerTransport } from '@/core/cinema/player-adapter';
 import { bindCinemaMediaBridge } from '@/core/cinema/media-bridge';
 import { shouldHandleWatchEpisodeShortcut } from '@/lib/watch-episode-shortcuts';
 import { useFridayGlassPlayback } from '@/components/friday/FridayGlassProvider';
-import { nextCinemaPlaybackRate, toggleCinemaPanel, shouldHoldCinemaControls } from '@/lib/cinema-v4-controls';
+import { toggleCinemaPanel, shouldHoldCinemaControls } from '@/lib/cinema-v4-controls';
 import { isCinemaPlaybackEventCurrent, isCinemaPlaybackTransitionPending, resolveCinemaBoundPlaybackUrl, selectCinemaPlaybackMedia, type CinemaPlaybackMedia } from '@/lib/cinema-playback-gate';
 import { CinemaPlaybackActions } from '@/components/ipad-edition/CinemaPlaybackActions';
 import { CinemaCastPicker } from '@/components/ipad-edition/CinemaCastPicker';
@@ -1228,9 +1228,9 @@ function WatchContent() {
         <div className="watch-topbar-inner">
           <div className="watch-topbar-left">
             <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-close-control" aria-label="关闭播放器" onClick={() => { if (window.history.length > 1) router.back(); else router.push(isIpadEditionPlayback ? '/ipad-edition' : '/'); }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={isIpadEditionPlayback ? "M15 5l-7 7 7 7" : "M5 5l14 14M19 5L5 19"} /></svg>
             </button>
-            {isIpadEditionPlayback && <span className="cinema-v4-heading" title={videoTitle}>{videoTitle}</span>}
+            {isIpadEditionPlayback && <><span className="cinema-v4-heading" title={videoTitle}>{videoTitle}</span><button type="button" className="cinema-v4-tool cinema-title-details" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>详情 ›</button></>}
           </div>
           <div className="watch-topbar-right">
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control" aria-label="全屏播放" title="全屏播放" onClick={requestWatchFullscreen}>
@@ -1410,11 +1410,7 @@ function WatchContent() {
               )}
             </div>
             <div className="cinema-center-controls" aria-label="播放控制">
-              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-skip-control" aria-label="后退 10 秒" onClick={() => {
-                skipCinemaPlayback(-10);
-              }}>
-                <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 8L8 16l10 8M10 17a17 17 0 1 0 8-8" /><text x="24" y="29">10</text></svg>
-              </button>
+              
               <button
                 type="button"
                 data-friday-material="cinema" className="cinema-glass-control cinema-play-control"
@@ -1440,12 +1436,18 @@ function WatchContent() {
                   ? <svg className="cinema-play-icon cinema-play-icon--pause" viewBox="0 0 48 48" aria-hidden="true"><path d="M16 11v26M32 11v26" /></svg>
                   : <svg className="cinema-play-icon cinema-play-icon--play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 10.8c0-1.2 1.3-1.9 2.3-1.2l17.2 11.7a1.5 1.5 0 0 1 0 2.5L19.3 35.5c-1 .7-2.3 0-2.3-1.2V10.8Z" /></svg>}
               </button>
+              {isIpadEditionPlayback && hasEpisodeNavigation && currentIndex + 1 < episodes.length && <button type="button" className="cinema-glass-control" aria-label="下一集" onClick={() => goEpisode(currentIndex + 1)}><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 12L30 24 12 36Z M36 12V36" /></svg></button>}
+              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-skip-control" aria-label="后退 10 秒" onClick={() => {
+                skipCinemaPlayback(-10);
+              }}>
+                <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 8L8 16l10 8M10 17a17 17 0 1 0 8-8" /><text x="24" y="29">10</text></svg>
+              </button>
               <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-skip-control" aria-label="前进 10 秒" onClick={() => {
                 skipCinemaPlayback(10);
               }}>
                 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8l10 8-10 8M38 17a17 17 0 1 1-8-8" /><text x="24" y="29">10</text></svg>
               </button>
-              {isIpadEditionPlayback && hasEpisodeNavigation && currentIndex + 1 < episodes.length && <button type="button" className="cinema-glass-control" aria-label="下一集" onClick={() => goEpisode(currentIndex + 1)}><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 12L30 24 12 36Z M36 12V36" /></svg></button>}
+              
             </div>
 
             {!isIpadEditionPlayback && <ClassicWatchTitle
@@ -1679,8 +1681,7 @@ function WatchContent() {
               hasEpisodes={hasEpisodeNavigation}
               panel={cinemaPanel}
               sourcePanelOpen={showPlayerPanel && sidebarTab === 'sources'}
-              onRate={() => {
-                const next = nextCinemaPlaybackRate(playerApiRef.current?.getPlaybackRate() ?? watchRate);
+              onRate={(next) => {
                 if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.setRate(next);
                 else playerApiRef.current?.setPlaybackRate(next);
                 if (playerApiRef.current) setWatchRate(playerApiRef.current.getPlaybackRate());

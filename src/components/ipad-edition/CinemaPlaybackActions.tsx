@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 type CinemaPanel = 'audio' | 'subtitles' | 'quality' | 'diagnostics' | null;
 
 /**
@@ -12,7 +14,7 @@ export interface CinemaPlaybackActionsProps {
   hasEpisodes: boolean;
   panel: CinemaPanel;
   sourcePanelOpen: boolean;
-  onRate: () => void;
+  onRate: (rate: number) => void;
   onLock: () => void;
   onEpisodes: () => void;
   onAudioAndSubtitles: () => void;
@@ -28,9 +30,10 @@ export function CinemaPlaybackActions({
   onRate, onLock, onEpisodes,
   onQuality, onFullscreen, onUnlock,
 }: CinemaPlaybackActionsProps) {
+  const [rateOpen, setRateOpen] = useState(false);
   return <>
     <div className="cinema-v4-actions" role="toolbar" aria-label="影院播放功能">
-      <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-label={`播放速度 ${rate} 倍`} onClick={onRate}>
+      <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-label={`播放速度 ${rate} 倍`} aria-expanded={rateOpen} onClick={() => setRateOpen(open => !open)}>
         <span aria-hidden="true" className="cinema-v4-tool-symbol">{rate}×</span><span>倍速</span>
       </button>
       <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-expanded={panel === 'quality'} onClick={onQuality}>
@@ -46,6 +49,7 @@ export function CinemaPlaybackActions({
       <button type="button" data-friday-material="cinema" className="cinema-v4-tool cinema-edge-lock" aria-label={locked ? '解除触控锁定' : '锁定触控'} aria-pressed={locked} onClick={onLock}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
       </button>
+    {rateOpen && !locked && !panel && <><button type="button" className="cinema-rate-dismiss" aria-label="关闭倍速菜单" onClick={() => setRateOpen(false)} /><div className="cinema-rate-menu" role="group" aria-label="倍速选择">{[0.75,1,1.25,1.5,2].map(value => <button type="button" key={value} aria-pressed={rate === value} onClick={() => {onRate(value);setRateOpen(false);}}>{value}×</button>)}</div></>}
     {locked && <>
       <div className="cinema-v4-touch-shield" aria-hidden="true"
         onPointerDown={(event) => event.stopPropagation()}
