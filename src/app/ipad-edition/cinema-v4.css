@@ -782,3 +782,34 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
   position: fixed; inset: 0; z-index: 0; background: transparent; border: 0;
 }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-panel { z-index: 1; }
+
+/* PR99 approved layout: AV settings share the video surface, never a second card. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-options {
+  width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+  padding: 0; border: 0; border-radius: 0; box-shadow: none;
+  color: #fff; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-options > .grid {
+  min-width: 0;
+}
+/* Episode numbers use an accessible grid; existing selection/ordering and switch logic stay intact. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-episode-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px; width: 100%; min-width: 0;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-episode-tile {
+  min-height: 44px; min-width: 0; padding: 6px 4px; border-radius: 8px;
+  color: rgba(255,255,255,.94); background: rgba(255,255,255,.09);
+  border: 1px solid rgba(255,255,255,.10); font: inherit; font-size: 13px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-episode-tile[aria-current="true"] {
+  color: #fff; background: rgba(0,122,255,.38); border-color: #007aff;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-episode-tile:focus-visible {
+  outline: 2px solid #79baff; outline-offset: 2px;
+}
+@media (max-width: 650px) {
+  .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-episode-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
