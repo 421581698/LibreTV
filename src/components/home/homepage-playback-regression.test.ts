@@ -413,6 +413,15 @@ describe('首页与播放页回归契约', () => {
     expect(watch).toContain('className="cinema-episode-tile"');
     expect(watch).toContain("aria-current={realIndex === currentIndex ? 'true' : undefined}");
     expect(player).toContain("cinemaMode ? 'cinema-av-options'");
+    const visionPosition = player.indexOf('className="cinema-av-vision"');
+    const qualityPosition = player.indexOf('className="grid grid-cols-3 gap-1.5"', visionPosition);
+    const soundPosition = player.indexOf('className="cinema-av-enhancements"', qualityPosition);
+    expect(visionPosition).toBeGreaterThan(0);
+    expect(qualityPosition).toBeGreaterThan(visionPosition);
+    expect(soundPosition).toBeGreaterThan(qualityPosition);
+    expect(player).toContain("['4k', '4K'],");
+    expect(player).toContain("['720', '720P'],");
+
     expect(player).toContain('<strong>原声</strong>');
     expect(player).toContain('stopCinemaSound();');
     expect(player).toContain('浏览器原生音轨 · 不做 DSP 处理');
