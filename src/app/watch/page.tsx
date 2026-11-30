@@ -1724,6 +1724,33 @@ function WatchContent() {
               onSources={() => { setCinemaCastOpen(false); setCinemaPanel(null); setSidebarTab('sources'); setShowPlayerPanel(true); }}
               onDiagnostics={() => { setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'diagnostics')); }}
               onFullscreen={requestWatchFullscreen}
+              onScreenshot={() => {
+                const video = playerFrameRef.current?.querySelector('video');
+                if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) {
+                  toast('尚无可截取的视频画面', 'info');
+                  return;
+                }
+                try {
+                  const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+                  const canvas = document.createElement('canvas');
+                  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+                  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+                  const context = canvas.getContext('2d');
+                  if (!context) throw new Error('Canvas unavailable');
+                  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                  const snapshot = canvas.toDataURL('image/png');
+                  const link = document.createElement('a');
+                  link.href = snapshot;
+                  link.download = 'libretv-cinema-' + Date.now() + '.png';
+                  link.rel = 'noopener';
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                  toast('已向浏览器发送截图保存请求', 'info');
+                } catch {
+                  toast('片源或浏览器限制了视频截图', 'info');
+                }
+              }}
               onUnlock={() => { setCinemaCastOpen(false); setCinemaLocked(false); }}
             />}
             {!isIpadEditionPlayback && <ClassicWatchTools
