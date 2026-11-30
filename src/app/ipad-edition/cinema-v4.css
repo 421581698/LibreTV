@@ -755,12 +755,12 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 
 /* Unified AV overlay: video geometry is unchanged; no independent glass sheet. */
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel {
-  inset: 0 0 0 auto; width: 40%; max-width: none; max-height: none;
-  box-sizing: border-box; padding: max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) 20px;
-  border: 0; border-radius: 0; box-shadow: none; background: linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.96));
+  inset: 0 0 0 auto; width: clamp(300px,35%,440px); max-width: 100%; max-height: none;
+  box-sizing: border-box; padding: max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) 12px;
+  border: 1px solid rgba(227,231,238,.16); border-radius: 10px 0 0 10px; box-shadow: none; background: linear-gradient(90deg,rgba(14,15,19,.88),rgba(10,11,15,.95));
   backdrop-filter: none; -webkit-backdrop-filter: none; overflow-y: auto; overscroll-behavior: contain;
 }
-.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel button[aria-pressed="true"] { color:#79baff; background:rgba(0,122,255,.22); }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel button[aria-pressed="true"] { color:#fff; background:rgba(227,231,238,.24); border-color:rgba(238,241,246,.60); }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel button { min-height:44px; }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-enhancements { display:grid; gap:6px; margin-top:12px; }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-enhancements .cinema-v4-dolby-card { min-height:44px; padding:8px; }
@@ -837,4 +837,82 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-vision .cinema-v4-dolby-card {
   min-height: 44px; padding: 8px;
+}
+
+/* PR #99 locked compact AV surface: bounded animation on Dolby selection only.
+   No Canvas, live refraction, dynamic glow or video-surface scaling. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel .cinema-av-options > .grid {
+  gap: 6px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel .cinema-av-options > .grid > button {
+  min-height: 44px;
+  border: 1px solid rgba(227,231,238,.14);
+  border-radius: 8px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel .cinema-av-vision {
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel .cinema-av-enhancements {
+  margin-top: 9px;
+  gap: 5px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel .cinema-v4-dolby-audio-grid {
+  gap: 6px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel :is(.cinema-av-vision,.cinema-av-enhancements) .cinema-v4-dolby-card {
+  box-sizing: border-box;
+  height: 48px;
+  min-height: 44px;
+  max-height: 48px;
+  gap: 2px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(227,231,238,.15);
+  background: rgba(232,235,242,.07);
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel :is(.cinema-av-vision,.cinema-av-enhancements) .cinema-v4-dolby-card strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(249,250,252,.95);
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel :is(.cinema-av-vision,.cinema-av-enhancements) .cinema-v4-dolby-card span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(234,237,243,.62);
+  font-size: 10px;
+  line-height: 1.2;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel :is(.cinema-av-vision,.cinema-av-enhancements) .cinema-v4-dolby-card[aria-pressed="true"] {
+  color: #fff;
+  border-color: rgba(238,241,246,.70);
+  background: rgba(227,231,238,.24);
+  box-shadow: inset 0 0 0 1px rgba(250,251,253,.10);
+  animation: cinema-dolby-select-in 220ms ease-out both;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel :is(.cinema-av-vision,.cinema-av-enhancements) .cinema-v4-dolby-card[aria-pressed="true"] :is(strong,span) {
+  color: #fff;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-rate-menu button[aria-pressed="true"] {
+  color: #fff;
+  background: rgba(227,231,238,.24);
+}
+@keyframes cinema-dolby-select-in {
+  from { opacity: .86; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel :is(.cinema-av-vision,.cinema-av-enhancements) .cinema-v4-dolby-card {
+    animation: none;
+    transition: none;
+  }
 }
