@@ -9,6 +9,7 @@ import { resolvePublicCastMedia, type PublicCastMedia } from './google-cast';
  * URL parameters, or an untrusted third-party host.
  */
 export interface DlnaBridgeConfiguration {
+  /** Must come from an independently authenticated, authorized service config. */
   readonly endpoint: string;
   readonly origin: string;
   readonly verified: boolean;
@@ -48,7 +49,7 @@ export function validateDlnaBridgeConfiguration(config: DlnaBridgeConfiguration)
     if (origin.protocol !== 'https:' || endpoint.protocol !== 'https:' ||
       origin.origin !== endpoint.origin || endpoint.username || endpoint.password ||
       endpoint.hash || endpoint.search || endpoint.port || endpoint.pathname !== '/api/cinema/dlna' ||
-      !endpoint.hostname.includes('.')) return null;
+      !endpoint.hostname.includes('.') || origin.username || origin.password || origin.search || origin.hash) return null;
     return endpoint;
   } catch { return null; }
 }
