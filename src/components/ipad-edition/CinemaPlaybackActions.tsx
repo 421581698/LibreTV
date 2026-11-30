@@ -22,13 +22,14 @@ export interface CinemaPlaybackActionsProps {
   onSources: () => void;
   onDiagnostics: () => void;
   onFullscreen: () => void;
+  onScreenshot: () => void;
   onUnlock: () => void;
 }
 
 export function CinemaPlaybackActions({
   rate, locked, hasEpisodes, panel, rateOpen, onRateOpenChange,
   onRate, onLock, onEpisodes,
-  onQuality, onFullscreen, onUnlock,
+  onQuality, onFullscreen, onScreenshot, onUnlock,
 }: CinemaPlaybackActionsProps) {
 
   return <>
@@ -49,6 +50,10 @@ export function CinemaPlaybackActions({
       <button type="button" data-friday-material="cinema" className="cinema-v4-tool cinema-edge-lock" aria-label={locked ? '解除触控锁定' : '锁定触控'} aria-pressed={locked} onClick={onLock}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
       </button>
+    <button type="button" data-friday-material="cinema" className="cinema-v4-tool cinema-edge-screenshot"
+      aria-label="截取当前视频画面" title="截图" onClick={onScreenshot}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-2h4l2 2h4v12H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+    </button>
     {rateOpen && !locked && !panel && <><button type="button" className="cinema-rate-dismiss" aria-label="关闭倍速菜单" onClick={() => onRateOpenChange(false)} /><div className="cinema-rate-menu" role="group" aria-label="倍速选择">{[0.5,0.75,1,1.25,1.5,2].map(value => <button type="button" key={value} aria-pressed={rate === value} onClick={() => {onRate(value);onRateOpenChange(false);}}>{value}×</button>)}</div></>}
     {locked && <>
       <div className="cinema-v4-touch-shield" aria-hidden="true"
