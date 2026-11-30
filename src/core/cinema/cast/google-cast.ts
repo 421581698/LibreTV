@@ -50,7 +50,7 @@ interface CastEnvironment extends Window {
 export type CastMediaFormat = 'application/x-mpegURL' | 'video/mp4' | 'video/webm';
 export interface PublicCastMedia { readonly url: string; readonly mimeType: CastMediaFormat }
 const forbiddenQueryName = /(?:token|key|auth|secret|pass|signature|sig|credential|jwt|session|cookie)/i;
-const privateHostname = /^(?:localhost|.*\\.localhost|.*\\.local|.*\\.internal|(?:127|10|0|169\\.254|192\\.168|172\\.(?:1[6-9]|2[0-9]|3[01])|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\\..*|::1|fc[0-9a-f]{2}:.*|fd[0-9a-f]{2}:.*)$/i;
+const privateHostname = /^(?:localhost|.*\.localhost|.*\.local|.*\.internal|(?:127|10|0|169\.254|192\.168|172\.(?:1[6-9]|2[0-9]|3[01])|100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\..*|::1|fc[0-9a-f]{2}:.*|fd[0-9a-f]{2}:.*)$/i;
 
 /** Only a public, credential-free direct media URL may leave the browser for TV. */
 export function resolvePublicCastMedia(input: string): PublicCastMedia | null {
