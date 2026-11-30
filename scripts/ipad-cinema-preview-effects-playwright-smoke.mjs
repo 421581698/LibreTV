@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Real mounted Preview player E2E with clear browser-encoded video/audio.
- * Independently exercise three genuine enhancement buttons and startup overlays.
+ * Verify unsupported Dolby rejection and genuine spatial processing with startup overlay.
  * Synthetic source is DRM-free; physical Safari/HDR/speaker acceptance remains pending.
  */
 import { createRequire } from 'node:module';
@@ -116,9 +116,19 @@ try {
   await fs.mkdir('artifacts/ipad-visual-audit/cinema-effects',{recursive:true});
   const observations=[];
   const overlay=page.getByTestId('cinema-startup-animation');
-  for(const [kind,card,title] of [
-    ['vision',0,'CINEMA VISION'],['audio',1,'CINEMA AUDIO'],['spatial',2,'CINEMA SPATIAL']
-  ]){
+  // VP8/Opus is not Dolby. Reject false activation and preserve native playback.
+  for (const [index, label] of [[0,'Dolby Vision'],[1,'Dolby Atmos']]) {
+    const card = cards.nth(index);
+    if (!(await card.innerText()).includes(label)) throw Error('Missing '+label);
+    await card.click();
+    await page.waitForTimeout(500);
+    if (await overlay.count()) throw Error('False Dolby activation: '+label);
+    if (await card.getAttribute('aria-pressed') === 'true') throw Error('Unsupported Dolby selected: '+label);
+    const state = await page.locator('.netflix-player-frame video').evaluate(v=>({muted:v.muted,width:v.videoWidth}));
+    if (state.muted || !state.width) throw Error('Unsupported Dolby altered playback: '+label);
+    observations.push({label,unsupportedRejected:true});
+  }
+  for(const [kind,card,title] of [['spatial',2,'CINEMA SPATIAL']]){
     await cards.nth(card).evaluate(button=>button.click());
     await overlay.waitFor({state:'visible',timeout:10000});
     const result=await overlay.evaluate(node=>{
@@ -156,7 +166,7 @@ try {
     dolbyLicensed:'NOT CLAIMED',physicalIpadSafari:'NOT TESTED',
     realCMSVideoSource:'NOT TESTED',physicalHdrOutput:'NOT TESTED'
   },null,2));
-  console.log('PASS Preview E2E Cinema three live processing routes and startup overlays:',JSON.stringify({clip,observations,restored}));
+  console.log('PASS Preview E2E unsupported Dolby rejection and live spatial processing:',JSON.stringify({clip,observations,restored}));
 } catch(error) {
   console.error(error instanceof Error?error.stack:String(error));
   process.exitCode=1;
