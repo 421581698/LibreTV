@@ -413,6 +413,9 @@ describe('首页与播放页回归契约', () => {
     expect(watch).toContain('className="cinema-episode-tile"');
     expect(watch).toContain("aria-current={realIndex === currentIndex ? 'true' : undefined}");
     expect(player).toContain("cinemaMode ? 'cinema-av-options'");
+    expect(player).toContain('<strong>原声</strong>');
+    expect(player).toContain('stopCinemaSound();');
+    expect(player).toContain('浏览器原生音轨 · 不做 DSP 处理');
     const cinemaStyles = source('src/app/ipad-edition/cinema-v4.css');
     expect(cinemaStyles).toContain('.cinema-av-options');
     expect(cinemaStyles).toContain('.cinema-episode-grid');
