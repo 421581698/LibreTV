@@ -106,9 +106,10 @@ try {
     return {width:video.videoWidth,height:video.videoHeight,seconds:video.duration,bytes:blob.size,readyState:video.readyState};
   });
   if(clip.width<200||clip.seconds<9)throw Error('Browser fixture failed to decode: '+JSON.stringify(clip));
-  const openAudio=page.getByRole('button',{name:'音频与字幕'});
-  await openAudio.evaluate(button=>button.click());
-  const panel=page.locator('.cinema-v4-dolby-panel');
+  // The approved single AV panel owns all three effect controls.
+  const openAV=page.getByRole('button',{name:'画质',exact:true});
+  await openAV.evaluate(button=>button.click());
+  const panel=page.locator('.cinema-v4-quality-panel');
   await panel.waitFor({state:'visible',timeout:10000});
   const cards=panel.locator('.cinema-v4-dolby-card');
   if(await cards.count()!==3)throw Error('Missing Cinema Vision/Audio/Spatial cards');
