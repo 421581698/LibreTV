@@ -92,6 +92,19 @@ try {
   await castPanel.getByRole('button', { name: '关闭投屏面板' }).click();
   await castPanel.waitFor({ state: 'hidden' });
 
+  // Cast, playback rate and other Cinema overlays must never stack.
+  await page.getByRole('button', { name: /^播放速度/ }).click();
+  const rateMenu = page.getByRole('group', { name: '倍速选择' });
+  await rateMenu.waitFor({ state: 'visible' });
+  if (await rateMenu.getByRole('button').count() !== 6)
+    throw new Error('Cinema playback rate menu must contain six choices');
+  await page.getByRole('button', { name: '投屏', exact: true }).click();
+  await castPanel.waitFor({ state: 'visible' });
+  await rateMenu.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await castPanel.waitFor({ state: 'hidden' });
+
+
   // Stage 10: Escape releases a visual panel and the touch shield, while
   // maintaining a single in-video control bar and its real media element.
   await page.getByRole('button', { name: '画质', exact: true }).click();
@@ -105,7 +118,7 @@ try {
   await page.getByRole('button', { name: '锁定触控' }).waitFor({ state: 'visible' });
 
   await page.getByRole('button', { name: '选集', exact: true }).click();
-  await page.locator('.netflix-episode-list button').nth(1).click();
+  await page.locator('.cinema-episode-grid .cinema-episode-tile').nth(1).click();
   await page.waitForFunction(() => new URLSearchParams(location.search).get('index') === '1');
   await Promise.race([
     secondLookupStarted,
@@ -127,9 +140,9 @@ try {
   if (errors.length) throw new Error('Browser errors: ' + errors.join('; '));
 
   // Source selection is intentionally no longer a bottom toolbar button.
-  // Exercise the real top-right two-entry menu; never weaken this regression gate.
+  // Exercise the real top-right source menu; never weaken this regression gate.
   await page.getByRole('button', { name: '更多播放操作' }).click();
-  await page.getByRole('menuitem', { name: '线路' }).click();
+  await page.getByRole('menuitem', { name: '播放源' }).click();
   await page.getByRole('tab', { name: '详情' }).click();
   await page.locator('.cinema-v4-advanced-actions').waitFor({ state: 'visible', timeout: 10000 });
   const advanced = await page.locator('.cinema-v4-advanced-actions').evaluate(node => ({
