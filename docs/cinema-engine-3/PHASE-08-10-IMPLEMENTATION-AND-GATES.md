@@ -1,0 +1,14 @@
+# Cinema Engine V3.0.10 — combined AV / Universal Cast / player chrome
+
+## Implemented in this batch
+- Single iPad-only watch experience; preserve classic /watch, metadata, source/episode selection, ArtPlayer ownership, real video buffer, and current HLS quality-lock controls.
+- Correct top-right more button with exactly two plain-text items: 线路 / 播放设置. Underlying diagnostics remain available through 播放设置 rather than a bottom diagnostic button.
+- Remove duplicate bottom source and diagnostics controls; right-side in-video quality and Dolby panels use a gradient instead of a detached card; keep bottom subtitle, rate and fullscreen actions.
+- Unified feature-gating API: AirPlay is native picker on supporting Safari, Remote Playback is browser-managed. Google Cast needs verified SDK/framework and DLNA a verified LAN bridge. Neither is fabricated from an HTTP browser scan; Miracast unsupported.
+- HEVC / AV1 / AC-3 / EC-3 probes report browser declarations, decoded geometry separately, and Dolby actual output as unverified. Reuse existing Dolby parser/evidence pipeline, do not claim that metadata detection proves Dolby hardware output.
+- Session and device actions require a real attached transport; disconnect invalidates late completions.
+
+## Remaining acceptance gates
+Actual Google Cast SDK integration, verified DLNA bridge, true device discovery and volume control, full Dolby Vision/Atmos playback output, genuine multiple codec/audio/subtitle hardware, and physical iPad Safari are not complete solely through these patches. Protected streams and proprietary codec processing remain device/API-dependent.
+
+Never merge PR #99, modify main or production; no fake Dolby badge, TV devices, QR or app installation.

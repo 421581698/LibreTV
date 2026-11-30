@@ -129,6 +129,7 @@ function WatchContent() {
   const [showPlayerPanel, setShowPlayerPanel] = useState(false);
   const [cinemaPanel, setCinemaPanel] = useState<'audio' | 'subtitles' | 'quality' | 'diagnostics' | null>(null);
   const [cinemaLocked, setCinemaLocked] = useState(false);
+  const [cinemaMoreOpen, setCinemaMoreOpen] = useState(false);
   const [showAutoNext, setShowAutoNext] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [skipPanelOpen, setSkipPanelOpen] = useState(false);
@@ -1094,6 +1095,7 @@ function WatchContent() {
   }, [currentIndex, episodes.length, goEpisode, switchOpen, skipPanelOpen, showPlayerPanel, cinemaPanel, showAutoNext]);
   useEffect(() => {
     setCinemaPanel(null);
+    setCinemaMoreOpen(false);
     setCinemaLocked(false);
   }, [currentUrl]);
 
@@ -1184,7 +1186,7 @@ function WatchContent() {
     );
   }
   return (
-    <div ref={watchShellRef} className={`min-h-screen flex flex-col netflix-watch-shell${isIpadEditionPlayback ? ' ipad-edition-watch' : ''}${controlsVisible ? '' : ' cinema-controls-hidden'}${isScrubbing ? ' cinema-controls-scrubbing' : ''}${cinemaPanel || showPlayerPanel ? ' cinema-panel-open' : ''}${cinemaLocked ? ' cinema-v4-locked' : ''}`}>
+    <div ref={watchShellRef} className={`min-h-screen flex flex-col netflix-watch-shell${isIpadEditionPlayback ? ' ipad-edition-watch' : ''}${controlsVisible ? '' : ' cinema-controls-hidden'}${isScrubbing ? ' cinema-controls-scrubbing' : ''}${cinemaPanel || showPlayerPanel || cinemaMoreOpen ? ' cinema-panel-open' : ''}${cinemaLocked ? ' cinema-v4-locked' : ''}`}>
       <header className="watch-topbar netflix-watch-overlay-topbar">
         <div className="watch-topbar-inner">
           <div className="watch-topbar-left">
@@ -1222,12 +1224,22 @@ function WatchContent() {
             }}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-5M8 16H3V4M8 20l4-5 4 5z" /></svg>
             </button>
+            {isIpadEditionPlayback && <div className="cinema-v10-more-wrap">
+              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => setCinemaMoreOpen(open => !open)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+              </button>
+              {cinemaMoreOpen && <div id="cinema-v10-more-menu" role="menu" className="cinema-v10-more-menu">
+                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>线路</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setShowPlayerPanel(false);setCinemaPanel('diagnostics');}}>播放设置</button>
+              </div>}
+            </div>}
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-expanded={showPlayerPanel} aria-controls="netflix-watch-utility-panel" aria-label="选集与换源" onClick={() => { setCinemaPanel(null); setShowPlayerPanel((value) => !value); }}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
             </button>}
           </div>
         </div>
       </header>
+      {cinemaMoreOpen && isIpadEditionPlayback && <button type="button" className="cinema-v10-more-dismiss" aria-label="关闭更多菜单" onClick={() => setCinemaMoreOpen(false)} />}
       <main className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-6 py-4 netflix-watch" data-content-type={hasEpisodeNavigation ? "series" : "movie"}>
         <div className="netflix-watch-grid">
           <section className="netflix-watch-primary min-w-0">

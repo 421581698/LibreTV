@@ -45,12 +45,6 @@ export function CinemaPlaybackActions({
       <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-expanded={panel === 'quality'} onClick={onQuality}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l4-4 3 3 3-4"/></svg><span>画质</span>
       </button>
-      <button type="button" data-friday-material="cinema" className="cinema-v4-tool cinema-v4-source-control" aria-expanded={sourcePanelOpen} aria-controls="netflix-watch-utility-panel" onClick={onSources}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1"/><rect x="3" y="14" width="18" height="5" rx="1"/></svg><span>播放源</span>
-      </button>
-      <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-expanded={panel === 'diagnostics'} onClick={onDiagnostics}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg><span>诊断</span>
-      </button>
       <button type="button" data-friday-material="cinema" className="cinema-v4-tool" onClick={onFullscreen}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>全屏</span>
       </button>
