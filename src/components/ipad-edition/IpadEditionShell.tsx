@@ -122,7 +122,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Route changes must never carry an expanded navigation panel into the next page.
     setSidebarOpen(false);
-  }, [pathname, wideLayout]);
+  }, [pathname]);
   const isPlayerRoute = pathname === '/ipad-edition/watch' || pathname.startsWith('/ipad-edition/watch/');
   const isChromeHidden = isPlayerRoute;
 
