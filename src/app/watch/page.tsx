@@ -1459,7 +1459,7 @@ function WatchContent() {
               <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-skip-control" aria-label="前进 10 秒" onClick={() => skipCinemaPlayback(10)}>
                 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8l10 8-10 8M38 17a17 17 0 1 1-8-8" /><text x="24" y="29">10</text></svg>
               </button>
-              {isIpadEditionPlayback && hasEpisodeNavigation && currentIndex + 1 < episodes.length && <button type="button" className="cinema-glass-control cinema-next-control" aria-label="下一集" onClick={() => goEpisode(currentIndex + 1)}><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 12L30 24 12 36Z M36 12V36" /></svg></button>
+              {isIpadEditionPlayback && hasEpisodeNavigation && currentIndex + 1 < episodes.length && <button type="button" className="cinema-glass-control cinema-next-control" aria-label="下一集" onClick={() => goEpisode(currentIndex + 1)}><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 12L30 24 12 36Z M36 12V36" /></svg></button>}
               
             </div>
 
