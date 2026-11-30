@@ -74,8 +74,10 @@ import {
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 const QUALITY_PREFERENCE_KEY = 'libretv-quality-preference';
-function readQualityPreference(): QualityPreference {
+const IPAD_CINEMA_720_KEY = 'libretv-ipad-cinema-quality-720';
+function readQualityPreference(cinemaMode = false): QualityPreference {
   try {
+    if (cinemaMode && window.localStorage.getItem(IPAD_CINEMA_720_KEY) === '720') return '720';
     const saved = window.localStorage.getItem(QUALITY_PREFERENCE_KEY);
     if (saved === '1080' || saved === '2160') return saved === '2160' ? '4k' : '1080';
     if (saved === '4k') return '4k';
@@ -641,7 +643,7 @@ export function PlayerShell({
         nativeHlsSupport: video.canPlayType('application/vnd.apple.mpegurl') ||
           video.canPlayType('application/x-mpegURL'),
         canPlayVideoCodec: (codec) => video.canPlayType(`video/mp4; codecs="${codec}"`),
-        qualityPreference: readQualityPreference(),
+        qualityPreference: readQualityPreference(cinemaMode),
         playbackStarted: false,
         alreadyAttemptedNative: false,
       });
@@ -752,7 +754,7 @@ export function PlayerShell({
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setQualityPreference(readQualityPreference());
+    setQualityPreference(readQualityPreference(cinemaMode));
   }, []);
 
   useEffect(() => {
@@ -1305,7 +1307,7 @@ export function PlayerShell({
           restoreCleanupRef.current?.();
           restoreCleanupRef.current = null;
           if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
-          if (readQualityPreference() !== 'auto') {
+          if (readQualityPreference(cinemaMode) !== 'auto') {
             video.pause();
             setQualityNotice('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K；已暂停以避免静默降低画质。请选择自动或支持固定档位的资源。');
             return;
@@ -1324,7 +1326,7 @@ export function PlayerShell({
           restoreCleanupRef.current?.();
           restoreCleanupRef.current = null;
           if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
-          if (readQualityPreference() !== 'auto') {
+          if (readQualityPreference(cinemaMode) !== 'auto') {
             video.pause();
             setQualityNotice('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K；已暂停以避免静默降低画质。请选择自动或支持固定档位的资源。');
             return;
@@ -1396,7 +1398,7 @@ export function PlayerShell({
     getExperimentalHlsController().setSource(hls, video, isCurrentHls);
     setQualityControlMode('hls');
     const handleQualityPreferenceChange = () => {
-      const preference = readQualityPreference();
+      const preference = readQualityPreference(cinemaMode);
       setQualityPreference(preference);
       unsustainableFragmentsRef.current = 0;
       sustainableFragmentsRef.current = 0;
@@ -1525,7 +1527,7 @@ export function PlayerShell({
       const nativeRouteOptions = {
         userAgent: navigator.userAgent,
         nativeHlsTypeSupport: nativeHlsSupport,
-        qualityPreference: readQualityPreference(),
+        qualityPreference: readQualityPreference(cinemaMode),
         playbackStarted: playbackStartedRef.current,
         alreadyAttemptedNative: nativeDolbyHlsAttemptedRef.current === mediaUrl,
       };
@@ -1551,7 +1553,7 @@ export function PlayerShell({
         setupHls(video, mediaUrl, allowProxyFallback, true, manifestFormat);
         return;
       }
-      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(), video);
+      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(cinemaMode), video);
       setAvailableQualityHeights(qualityResult.heights);
       setAvailableQualityLevelCount(hls.levels.length);
       setQualityMetadataComplete(hls.levels.length > 0 && hls.levels.every((level) => Number.isFinite(level.height) && level.height > 0));
@@ -1586,7 +1588,7 @@ export function PlayerShell({
             setObservedMediaBitrateKbps(bytes * 8 / (mediaSeconds * 1000));
             setObservedThroughputKbps(bytes * 8 / loadMs);
           }
-          const preference = readQualityPreference();
+          const preference = readQualityPreference(cinemaMode);
           // Only main video fragments represent the selected picture rendition; audio/subtitle
           // fragments must not trigger a false warning about the chosen video bitrate.
           if (data.frag?.type === 'main') {
@@ -1621,7 +1623,7 @@ export function PlayerShell({
       if (!isCurrentHls()) return;
       setDolbyVisionFormatReportState({ sourceUrl: mediaUrl, report: inspectHlsDolbyVisionFormat(mediaUrl, hls.levels) });
       // 部分动态清单会在初次解析后补齐档位；重新应用用户的最高画质限制。
-      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(), video);
+      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(cinemaMode), video);
       setAvailableQualityHeights(qualityResult.heights);
       setAvailableQualityLevelCount(hls.levels.length);
       setQualityMetadataComplete(hls.levels.length > 0 && hls.levels.every((level) => Number.isFinite(level.height) && level.height > 0));
@@ -1631,7 +1633,7 @@ export function PlayerShell({
       if (!isCurrentHls()) return;
       // The selected playlist rendition and decoded video dimensions are different observations.
       // Track the HLS level in Auto as well as manual modes; never present it as decoded quality.
-      if (ipadStability && readQualityPreference() !== 'auto' && !matchesPinnedLevel(hls.manualLevel, data.level)) {
+      if (ipadStability && readQualityPreference(cinemaMode) !== 'auto' && !matchesPinnedLevel(hls.manualLevel, data.level)) {
         video.pause();
         setQualityNotice('检测到非锁定档位，已暂停播放，未授权降档。');
         return;
@@ -2052,7 +2054,7 @@ export function PlayerShell({
       // silently playing above the requested ceiling.
       // Single-file/native playback cannot secretly show a lower resolution
       // than the manually selected tier. Native HLS is already paused above.
-      const requestedQuality = readQualityPreference();
+      const requestedQuality = readQualityPreference(cinemaMode);
       if (height > 0 && !hlsRef.current && (
         (requestedQuality === '1080' && !(
           (height >= 1000 && height <= 1150) ||
@@ -2794,19 +2796,34 @@ export function PlayerShell({
               <span className={cinemaMode ? "hidden" : "text-[10px] text-white/55"}>{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
-              {([
+              {(cinemaMode ? ([
+                ['auto', '智能'],
+                ['720', '720P'],
+                ['1080', '1080P'],
+                ['4k', '4K'],
+              ] as const) : ([
                 ['auto', '自动'],
                 ['1080', '1080P'],
                 ['4k', '4K优先'],
-              ] as const).map(([value, label]) => (
+              ] as const)).filter(([value]) => !cinemaMode || value === 'auto' ||
+                (qualityControlMode !== 'native' &&
+                  (qualityControlMode === 'hls' ? availableQualityHeights : [actualQualityHeight]).some(height =>
+                    value === '720' ? height >= 680 && height <= 760 :
+                    value === '1080' ? height >= 1000 && height <= 1150 :
+                    height >= 2000 && height <= 2304
+                  ))).map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={qualityPreference === value}
-                  className={`rounded-lg px-2 py-2 text-xs transition ${qualityPreference === value ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                  className={`rounded-lg px-2 py-2 text-xs transition ${cinemaMode && value === '4k' ? 'col-span-3 ' : ''}${qualityPreference === value ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
                   onClick={() => {
                     try {
-                      window.localStorage.setItem(QUALITY_PREFERENCE_KEY, value === '4k' ? '2160' : value);
+                      if (cinemaMode) {
+                        if (value === '720') window.localStorage.setItem(IPAD_CINEMA_720_KEY, '720');
+                        else window.localStorage.removeItem(IPAD_CINEMA_720_KEY);
+                      }
+                      if (value !== '720') window.localStorage.setItem(QUALITY_PREFERENCE_KEY, value === '4k' ? '2160' : value);
                     } catch { /* Keep this session's selection even if storage is unavailable. */ }
                     setQualityPreference(value);
                     setQualityNotice('');
@@ -2819,12 +2836,12 @@ export function PlayerShell({
                     }
                     if (qualityControlMode === 'native' && value !== 'auto') {
                       artRef.current?.pause();
-                      setQualityNotice(value === '1080'
+                      setQualityNotice(value === '720' ? 'Safari 原生 HLS 无法锁定 720P；请选择智能档位。' : value === '1080'
                         ? 'Safari 原生 HLS 无法锁定 1080P，已暂停播放；选择自动才允许 ABR。'
                         : 'Safari 原生 HLS 无法证明固定 4K 档位，已暂停播放；不会静默降为 1080P。');
                     } else if (qualityControlMode === 'single' && value !== 'auto') {
-                      const matchingDecodedTier = value === '1080'
-                        ? actualQualityHeight >= 1000 && actualQualityHeight <= 1150
+                      const matchingDecodedTier = value === '720' ? actualQualityHeight >= 680 && actualQualityHeight <= 760
+                        : value === '1080' ? actualQualityHeight >= 1000 && actualQualityHeight <= 1150
                         : actualQualityHeight >= 2000 && actualQualityHeight <= 2304;
                       if (!matchingDecodedTier) {
                         artRef.current?.pause();
