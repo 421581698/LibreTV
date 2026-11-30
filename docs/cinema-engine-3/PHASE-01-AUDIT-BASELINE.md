@@ -59,3 +59,30 @@
 ## 结论
 
 本阶段已经完成**有证据的初步静态审计及开发合同落盘**。尚未完成 V3.0.1 的全量 47 项源码审核、所有 15 项交付成果、物理设备/真实媒体/动态卡顿性能的验收。当前不得宣称 Cinema Engine 3.0 已开发完成，也不得进入无门禁的全量重写。
+
+
+## 2026-11-30 — exact-HEAD independently rechecked audit addendum
+
+### Identity, immutable checkpoint, and observed results
+- Connected GitHub account: `421581698`; repository `421581698/LibreTV`. PR [#99](https://github.com/421581698/LibreTV/pull/99) is **open / Draft / unmerged**. Base `feature/libretv-ipad-edition-foundation`, head `feature/libretv-ipad-edition-product`.
+- Audit checkpoint: `796c7a8b174f206eaf06d81909574e47f06787a1` (2026-11-29 17:26 UTC). Tree GET returned `truncated=false`, **1,025 entries / 869 blobs**. These replace older tree/head counts only for this exact checkpoint.
+- Exact SHA Actions list: **8 workflow runs completed/success**: iPad Verify, Resource Playback Verification, HLS Browser Playback Smoke, HLS External Stream Smoke, Scrapling Collector, Real Redis Two-Process Cancellation, EdgeOne preview readiness, and isolated iPad Preview. Workflow green status does **not** certify iPad Safari, authorized full media, HDR/Dolby hardware output, or TestSprite.
+- Exact SHA commit check-runs: **14** checks = **12 success + 1 neutral + 1 failure**. Failing check: **Cloudflare Workers Builds: libretv**; do not write “all CI green.” Neutral check: Netlify Pages changed. Separate Netlify deploy-preview combined status reports success; it does not erase the failed Workers check.
+- GitHub PR metadata `mergeable=false` and Draft; do not infer cause or attempt to merge. No source or deploy writes during this addendum other than its documentation commit.
+
+### Verified code-level discrepancies and guarded behaviors
+1. `src/lib/player-quality.ts`, `resolveQualitySelection`: type `QualityPreference = 'auto' | '1080' | '4k'`; `4k` selects the best available level <=2160p and may select a lower resolution while notifying the user. With missing levels it falls back to player auto. This **does not implement user-required strict 4K / 1080P quality lock**; distinguish a max-resolution preference from exact-rendition lock. `src/components/player-shell.tsx` `applyHlsQualityPreference` assigns `hls.currentLevel` when metadata is available, but unknown cases still cannot claim actual output locked.
+2. `src/components/ipad-edition/CinemaPlaybackActions.tsx`: iPad toolbar still exposes `选集`, `播放源`, `诊断` and lock in the toolbar. User-confirmed final UI moves source into top-right ellipsis (only 线路 / 播放设置), removes diagnosis from frontstage, moves lock left. **Retain underlying episode selection and diagnostics instrumentation**.
+3. `src/app/ipad-edition/watch/page.tsx` wraps shared `src/app/watch/page.tsx` with `PlaybackEditionProvider edition="cinema-v4"`. `src/components/player-shell.tsx` is a shared, large (~2,847 lines) player. All future iPad-only changes need explicit edition gates + classic/iPhone regression.
+4. `src/lib/playback-auto-policy.ts` declares `PHASE1_AUTO_RECOVERY_POLICY` with automatic source switching, retry, media recovery and quality downgrade disabled. **But** `src/core/playback/recovery.ts` contains `useAutomaticIpadPlaybackRecovery`, performing identity-checked, bounded cross-provider navigation when enabled by `src/app/watch/page.tsx`. These are distinct paths, so do not conclude the global playback experience never auto-switches. User's new “manual-only cross-line selection” contract requires resolving and testing this product-policy conflict before altering behavior.
+5. `src/lib/hls-loader.ts` implements cache-first fragment loading and bounded iPad startup handoff with BYTERANGE exclusions; `src/core/playback/startup-channel-manager.ts` returns conditional 10 / 16 / 30 second `maxBufferLength` and bounded `maxBufferSize`. Existing implementation must be measured and preserved, not replaced blindly with 60–120s targets.
+6. AirPlay / Remote Playback review must use `src/app/watch/page.tsx` and its actual media element selectors. `src/components/ipad-edition/IpadCinemaCastRow.tsx` is an **actor/credits cast row** and **not** a TV casting implementation. No verified DLNA SSDP discovery or Google Cast implementation was demonstrated in the reviewed playback files.
+
+### Updated V3.0.1 acceptance: not passed
+- **PASS (static, point-in-time)**: repository/PR/branch identification, exact SHA tree, selective source-to-contract comparison, existing docs read, eight exact-SHA GitHub Actions results collected, commit checks inspected.
+- **BLOCKED / NOT EXECUTED**: full 47-item per-path audit with actual line evidence; full original 32-chapter/26-subtask textual reconciliation; causal rebuffer/first-frame/1080P/4K measurements; TestSprite; authorized CMS full-length stream; physical iPad Safari; HDR/Dolby output; real AirPlay/DLNA/Google Cast device testing; native Safari fixed-quality assurance; full dependency-license/security audit.
+- **FAILED external check on exact SHA**: Workers Builds: libretv (cause not established by this addendum).
+- **UNRESOLVED product design**: casting panel final visual treatment (compact floating panel vs right gradient) was proposed but not explicitly approved. Do not freeze a new design on behalf of the user.
+
+### Stage decision
+V3.0.1 = **PARTIAL / BLOCKED (NOT ACCEPTED)**. V3.0.2 must **not** claim V3.0.1 completed or replace existing player architecture without the contract and evidence gates. Do not merge, update main, create new branch/PR, or deploy production.
