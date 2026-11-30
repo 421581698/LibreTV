@@ -652,48 +652,11 @@ export function PlayerShell({
         // source into an 8-bit canvas simply because its codec was rejected.
         if (hdrVariants.some(item => item.transfer === 'pq' || item.transfer === 'hlg') ||
             dolbyVisionFormatReport?.videoRange === 'PQ' || dolbyVisionFormatReport?.videoRange === 'HLG') {
-          if (isHls && qualityControlMode === 'native' && nativeSafari && nativeHlsSupported) {
-            setDolbyCardStatus('Safari 已采用原生 HLS，正在观察 HDR 声明片源的实际播放帧；屏幕 HDR 输出仍需真机验证。');
-            armCinemaHdrNativeConfirmation(url);
-          } else {
-            setDolbyCardStatus('发现 HDR 片源声明，但未确认可用的原生解码路径；不会用 SDR 画布覆盖 HDR 画面。');
-          }
+          setDolbyCardStatus('片源可能包含 HDR10/HLG，但并无已核实 Dolby Vision 声明，不能点亮杜比视界。');
           return;
         }
-        const host = containerRef.current;
-        if (!host) {
-          setDolbyCardStatus('播放器画面尚未就绪，无法启用 Cinema Vision 增强。');
-          return;
-        }
-        cinemaHdrGpuRequestRef.current += 1;
-        const requestId = cinemaHdrGpuRequestRef.current;
-        cinemaHdrGpuRef.current?.stop();
-        cinemaHdrGpuRef.current = null;
-        setDolbyCardStatus('Cinema Vision 正在准备 GPU 并验证实际 SDR 视频帧，通过后才会点亮卡片。');
-        const session = await startCinemaSdrEnhancedGpu(video, host, (status, message) => {
-          if (cinemaHdrGpuRequestRef.current !== requestId) return;
-          setDolbyCardStatus(message);
-          if (status === 'active') {
-            setDolbyCardChoice(choice => ({ ...choice, url, vision: true }));
-            if(lastAnimatedVisionRequestRef.current !== requestId) {
-              lastAnimatedVisionRequestRef.current=requestId;
-              startCinemaAnimation('vision');
-            }
-          }
-          else {
-            if (status !== 'recovering') cinemaHdrGpuRef.current = null;
-            setDolbyCardChoice(choice => choice.url === url ? { ...choice, vision: false } : choice);
-          }
-        }, shouldUseCinemaP3Output(hdrVariants,
-          typeof window.matchMedia === 'function' ? query => window.matchMedia(query) : undefined));
-        if (cinemaHdrGpuRequestRef.current !== requestId || !video.isConnected) {
-          session?.stop();
-          return;
-        }
-        cinemaHdrGpuRef.current = session;
-        if (!session) {
-          setDolbyCardStatus('当前片源不支持 GPU 画质处理，保留 Safari 原始播放。');
-        }
+        // A generic SDR GPU enhancement is never a Dolby Vision selector.
+        setDolbyCardStatus('当前片源未验证支持 Dolby Vision，保留原画；不会用 SDR 增强冒充杜比视界。');
         return;
       }
       if (declaredDolby && (!isHls || !nativeSafari || !nativeHlsSupported ||
@@ -705,7 +668,7 @@ export function PlayerShell({
       const codecSupported = knownDolbyAudioCodecs.some((codec) =>
         ['maybe', 'probably'].includes(video.canPlayType(`audio/mp4; codecs="${codec}"`)));
       if (!codecSupported) {
-        await requestCinemaSound('audio',video);
+        setDolbyCardStatus('未检测到可选择的 Dolby 音轨，保持原声；不会以 PCM 音效冒充 Dolby Atmos。');
         return;
       }
       // Native Dolby priority: never combine an app-side EQ effect with
@@ -723,7 +686,8 @@ export function PlayerShell({
         }
         setSelectedAudioTrack(audioIndex);
         setDolbyCardChoice((value) => ({ ...value, url, audio: true }));
-        setDolbyCardStatus('已选择 AC-3 / E-AC-3 音轨；扬声器实际输出格式尚需设备确认。');
+        setDolbyCardStatus('已选择 Dolby 编码音轨；Dolby Atmos 对象音频和扬声器输出尚未验证。');
+        startCinemaAnimation('audio','native');
         return;
       }
     }
@@ -744,7 +708,7 @@ export function PlayerShell({
       armCinemaHdrNativeConfirmation(url);
     } else {
       setDolbyCardChoice((value) => ({ ...value, url, audio: true }));
-      setDolbyCardStatus('已优先请求 Safari 原生 AC-3 / E-AC-3 音频路径；扬声器输出仍需真机验证。');
+      setDolbyCardStatus('已请求 Safari 原生 Dolby 音轨；Dolby Atmos 对象渲染及扬声器输出仍需真机验证。');
     }
   };
 
@@ -2796,15 +2760,15 @@ export function PlayerShell({
               <span className={cinemaMode ? "hidden" : "text-[10px] text-white/55"}>{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
             </div>
             {cinemaMode && <div className="cinema-av-vision" role="group" aria-label="画质增强">
-          <p className="cinema-v4-dolby-section">画质增强</p>
+          <p className="cinema-v4-dolby-section">杜比视界</p>
           <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
             aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
-            <strong>{dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先' : '画质增强'}</strong><span>{dolbyVisionFormatReport?.declarations?.length ? '源站格式声明 · 输出待真机验证' : 'SDR 视频处理 · 非 Dolby Vision'}</span>
+            <strong>Dolby Vision</strong><span>杜比视界 · {dolbyVisionFormatReport?.declarations?.length ? '源站已声明 · 输出未验证' : '当前片源未验证支持'}</span>
           </button>
             </div>}
             <div className="grid grid-cols-3 gap-1.5">
               {(cinemaMode ? ([
-                ['4k', '4K'],
+                ['4k', '4K HDR'],
                 ['1080', '1080P'],
                 ['720', '720P'],
                 ['auto', '智能'],
@@ -2865,11 +2829,11 @@ export function PlayerShell({
               ))}
             </div>
             {cinemaMode && <div className="cinema-av-enhancements" role="group" aria-label="影院音效">
-          <p className="cinema-v4-dolby-section">影院音效</p>
+          <p className="cinema-v4-dolby-section">音效</p>
           <div className="cinema-v4-dolby-audio-grid">
             <button type="button" className="cinema-v4-dolby-card" aria-pressed={currentDolbyChoice.audio || (cinemaSoundActive.url===url && cinemaSoundActive.audio)}
               onClick={() => requestDolbyCard('audio')}>
-              <strong>{knownDolbyAudioCodecs.length ? 'Dolby Audio 音轨优先' : '音效增强'}</strong><span>{knownDolbyAudioCodecs.length ? 'AC-3 / E-AC-3 声明 · 输出未验证' : 'PCM 动态音效 · 非 Dolby 解码'}</span>
+              <strong>Dolby Atmos</strong><span>杜比全景声 · {knownDolbyAudioCodecs.length ? 'Dolby 音轨声明 · Atmos 未证实' : '当前片源未验证支持'}</span>
             </button>
             <button type="button" className="cinema-v4-dolby-card" aria-pressed={cinemaSoundActive.url===url && cinemaSoundActive.spatial}
               data-cinema-spatial-processing={cinemaSoundActive.url === url && cinemaSoundActive.spatial ? 'active-virtual-hrtf' : 'inactive'}

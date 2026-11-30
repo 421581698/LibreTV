@@ -1,6 +1,6 @@
 'use client';
 
-export const CINEMA_STARTUP_DURATION_MS = 2500;
+export const CINEMA_STARTUP_DURATION_MS = 1800;
 
 export type CinemaStartupKind='vision'|'audio'|'spatial';
 export type CinemaStartupRoute='enhanced'|'native';
@@ -14,7 +14,7 @@ export function CinemaStartupOverlay({
   route?:CinemaStartupRoute;
 }) {
   const title=route==='native'
-    ? kind==='vision'?'SAFARI NATIVE VIDEO':'SAFARI NATIVE AUDIO'
+    ? kind==='vision'?'DOLBY VISION · 原生通路':'DOLBY AUDIO · 原生通路'
     : kind==='vision'?'CINEMA VISION':kind==='audio'?'CINEMA AUDIO':'CINEMA SPATIAL';
   const subtitle=route==='native'
     ? '原生通路已选择 · 显示与扬声器输出待真机确认'
@@ -49,13 +49,13 @@ export function CinemaStartupOverlay({
     <div style={{
       width:'min(78vw,360px)',minHeight:170,display:'flex',flexDirection:'column',
       alignItems:'center',justifyContent:'center',gap:12,padding:20,borderRadius:24,
-      background:'radial-gradient(ellipse,rgba(23,20,17,.88),rgba(0,0,0,.05) 80%)',
-      color:route==='native'?'#d1d5db':'#e5c78d',textAlign:'center',
+      background:'radial-gradient(ellipse,rgba(20,21,25,.78),rgba(0,0,0,.02) 80%)',
+      color:'#e7e9ee',textAlign:'center',
       textShadow:'0 2px 12px #000',animation:`cinema-intro-out ${CINEMA_STARTUP_DURATION_MS}ms ease-out both`,
     }}>
       {kind==='vision'?
         <div style={{width:72,height:48,border:'2px solid currentColor',borderRadius:6,
-          boxShadow:'0 0 16px rgba(228,191,115,.30)',
+          boxShadow:'0 0 12px rgba(227,231,238,.18)',
           display:'grid',placeItems:'center',animation:`cinema-intro-ring ${CINEMA_STARTUP_DURATION_MS}ms ease-out both`}}>
           <span style={{fontSize:24,fontWeight:700}}>V</span>
         </div>

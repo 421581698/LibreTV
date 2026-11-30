@@ -46,7 +46,30 @@ describe('PR #99 locked compact audiovisual panel', () => {
     expect(css).toContain('animation: cinema-dolby-select-in 220ms ease-out both;');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toContain('animation: none;');
-    expect(player).toContain("dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先'");
+    expect(player).toContain('<strong>Dolby Vision</strong>');
+    expect(player).toContain('<strong>Dolby Atmos</strong>');
     expect(player).toContain('HRTF 虚拟空间音频 · 非 Dolby Atmos');
   });
+  it('keeps the play button between skip controls and excludes next episode from centering', () => {
+    const start=watch.indexOf('<div className="cinema-center-controls"');
+    const end=watch.indexOf('</div>',start);
+    const segment=watch.slice(start,end);
+    expect(segment.indexOf('aria-label="后退 10 秒"')).toBeLessThan(segment.indexOf('aria-label={isPlaying'));
+    expect(segment.indexOf('aria-label={isPlaying')).toBeLessThan(segment.indexOf('aria-label="前进 10 秒"'));
+    expect(css).toContain('transform: translate(-50%,-50%);');
+    expect(css).toContain('.cinema-next-control');
+  });
+  it('renders a bounded more menu without stretching its parent glass shell', () => {
+    expect(css).toContain('.watch-topbar.netflix-watch-overlay-topbar');
+    expect(css).toContain('.cinema-v10-more-wrap {');
+    expect(css).toContain('width: 178px;');
+    expect(watch).toContain('data-cinema-menu-root="true"');
+  });
+  it('keeps unsupported Dolby labels visible but does not route to SDR/PCM impostors', () => {
+    expect(player).toContain('<strong>Dolby Vision</strong>');
+    expect(player).toContain('<strong>Dolby Atmos</strong>');
+    expect(player).toContain('不会用 SDR 增强冒充杜比视界');
+    expect(player).toContain('不会以 PCM 音效冒充 Dolby Atmos');
+  });
+
 });
