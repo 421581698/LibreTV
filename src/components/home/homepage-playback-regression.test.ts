@@ -403,6 +403,12 @@ describe('首页与播放页回归契约', () => {
     expect(cinemaActions).toContain('onRate(value);onRateOpenChange(false);');
     expect(cinemaActions).toContain('aria-label="关闭倍速菜单"');
     expect(watch).toContain('rateOpen={cinemaRateOpen && !cinemaPanel && !showPlayerPanel && !cinemaMoreOpen && !cinemaLocked}');
+    expect(watch).toContain('open={cinemaCastOpen && !cinemaLocked}');
+    expect(watch).toContain('setCinemaCastOpen(false);');
+    expect(watch).toContain('else if (cinemaCastOpen) { event.preventDefault(); setCinemaCastOpen(false); }');
+    const castPicker = source('src/components/ipad-edition/CinemaCastPicker.tsx');
+    expect(castPicker).toContain('onOpenChange(open: boolean): void;');
+    expect(castPicker).toContain('aria-label="关闭投屏设备选择"');
     expect(watch).toContain('else if (cinemaRateOpen) { event.preventDefault(); setCinemaRateOpen(false); }');
     expect(watch).toContain('playerApiRef.current?.setPlaybackRate(next)');
     expect(watchPlaybackState).toContain("video.addEventListener('ratechange', sync)");
