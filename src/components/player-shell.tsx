@@ -1966,8 +1966,14 @@ export function PlayerShell({
       // than the manually selected tier. Native HLS is already paused above.
       const requestedQuality = readQualityPreference();
       if (height > 0 && !hlsRef.current && (
-        (requestedQuality === '1080' && (height < 1000 || height > 1150)) ||
-        (requestedQuality === '4k' && (height < 2000 || height > 2304))
+        (requestedQuality === '1080' && !(
+          (height >= 1000 && height <= 1150) ||
+          ((video?.videoWidth ?? 0) >= 1700 && (video?.videoWidth ?? 0) <= 2304 && height >= 720)
+        )) ||
+        (requestedQuality === '4k' && !(
+          (height >= 2000 && height <= 2304) ||
+          ((video?.videoWidth ?? 0) >= 3500 && height >= 1440)
+        ))
       )) {
         video?.pause();
         setQualityNotice('实际解码清晰度与手动锁定档位不符，已暂停播放，未自动降画质。');

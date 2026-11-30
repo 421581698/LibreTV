@@ -340,10 +340,10 @@ export function SwitchSourceModal({
   const switchTo = (c: Candidate) => {
     if (isIpadCinema && !maySwitchCinemaRoute({
       cause: 'user',
-      from: currentSourceKey + ':' + currentVodId,
-      to: c.source.key + ':' + c.result.vodId,
+      from: JSON.stringify([currentSourceKey, currentVodId]),
+      to: JSON.stringify([c.source.key, c.result.vodId]),
       sourceVerified: c.ok === true,
-      episodeVerified: Boolean(c.episodes),
+      episodeVerified: Boolean(c.episodes && currentIndex < c.episodes),
       qualityCompatible: canPreserveCinemaRouteQuality(cinemaQualityPreference,
         qualities[qualityKey(c.source.key, c.result.vodId)] ??
         store.qualityMap[qualityKey(c.source.key, c.result.vodId)]),

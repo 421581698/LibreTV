@@ -47,6 +47,7 @@ describe('Cinema Route Engine V3.0.3',()=>{
   expect(maySwitchCinemaRoute(request)).toBe(false);
   expect(maySwitchCinemaRoute({...request,cause:'user'})).toBe(true);
   expect(maySwitchCinemaRoute({...request,cause:'user',qualityCompatible:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,cause:'user',episodeVerified:false})).toBe(false);
  });
  it('expires and bounds in-memory cache',()=>{
   const cache=new CinemaRouteEvidenceCache<number>(20,1);
