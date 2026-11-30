@@ -400,8 +400,10 @@ describe('首页与播放页回归契约', () => {
     expect(watch).toContain('cinemaControllerRef.current.setRate(next)');
     expect(cinemaActions).toContain('[0.5,0.75,1,1.25,1.5,2].map');
     expect(cinemaActions).toContain('aria-pressed={rate === value}');
-    expect(cinemaActions).toContain('onRate(value);setRateOpen(false);');
+    expect(cinemaActions).toContain('onRate(value);onRateOpenChange(false);');
     expect(cinemaActions).toContain('aria-label="关闭倍速菜单"');
+    expect(watch).toContain('rateOpen={cinemaRateOpen && !cinemaPanel && !showPlayerPanel && !cinemaMoreOpen && !cinemaLocked}');
+    expect(watch).toContain('else if (cinemaRateOpen) { event.preventDefault(); setCinemaRateOpen(false); }');
     expect(watch).toContain('playerApiRef.current?.setPlaybackRate(next)');
     expect(watchPlaybackState).toContain("video.addEventListener('ratechange', sync)");
     expect(watch).toContain('bindWatchPlaybackState(frame,');
