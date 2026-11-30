@@ -34,6 +34,7 @@ export function createHlsLoader(
 
   return class CacheFirstHlsLoader extends (HlsCtor.DefaultConfig.loader as HlsLoaderCtor) {
     private destroyed = false;
+    private requestGeneration = 0;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     constructor(config: any) {
@@ -42,6 +43,9 @@ export function createHlsLoader(
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.load = (context: any, config: any, callbacks: any) => {
+        const generation = ++this.requestGeneration;
+        // A late cache promise cannot dispatch into an aborted request.
+        const current = () => !this.destroyed && generation === this.requestGeneration;
         const isPlaylist = context.type === 'manifest' || context.type === 'level';
 
         // —— 播放列表：网络加载 + 可选广告过滤 ——
@@ -63,7 +67,8 @@ export function createHlsLoader(
         }
 
         // —— BYTERANGE 分片：整文件切片，无法独立缓存，直接回源 ——
-        if (context.rangeStart || context.rangeEnd) {
+        if (context.rangeStart !== undefined && context.rangeStart !== null ||
+            context.rangeEnd !== undefined && context.rangeEnd !== null) {
           load(context, config, callbacks);
           return;
         }
@@ -71,7 +76,7 @@ export function createHlsLoader(
         // —— 片段：cache-first ——
         const key = buildSegmentCacheKey(context.url);
         const deliver = (hit: { data: ArrayBuffer; costMs: number }) => {
-          if (this.destroyed) return;
+          if (!current()) return;
           onProbe?.(true);
           const now = performance.now();
           Object.assign(this.stats, {
@@ -87,12 +92,20 @@ export function createHlsLoader(
           window.location.pathname.startsWith('/ipad-edition/watch');
         const startup = ipad ? takeStartupSegment(key) : null;
         if (startup) { deliver(startup); return; }
-        const pending = ipad ? awaitStartupSegment(key) : Promise.resolve(null);
+        const pending = ipad ? awaitStartupSegment(key, 60) : Promise.resolve(null);
         pending.then(async (warm) => {
-          if (this.destroyed) return;
+          if (!current()) return;
           if (warm) { deliver(warm); return; }
-          const hit = await readCachedSegment(key).catch(() => null);
-          if (this.destroyed) return;
+          // A slow IndexedDB read must not block the real video segment fetch.
+          const lookup = readCachedSegment(key).catch(() => null);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const hit = ipad
+            ? await Promise.race([lookup, new Promise<null>(resolve => {
+                timer = setTimeout(() => resolve(null), 65);
+              })])
+            : await lookup;
+          if (timer !== undefined) clearTimeout(timer);
+          if (!current()) return;
           if (hit) {
             void touchMeta(key);
             deliver(hit);
@@ -106,17 +119,22 @@ export function createHlsLoader(
             if (!this.destroyed) onSuccess(response, stats, ctx, networkDetails);
           };
           load(context, config, callbacks);
+        }).catch(() => {
+          if (!current()) return;
+          load(context, config, callbacks);
         });
       };
     }
 
     abort(): void {
       this.destroyed = true;
+      this.requestGeneration += 1;
       super.abort();
     }
 
     destroy(): void {
       this.destroyed = true;
+      this.requestGeneration += 1;
       super.destroy?.();
     }
   };

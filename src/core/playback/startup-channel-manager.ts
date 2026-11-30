@@ -6,6 +6,7 @@ import { buildSegmentCacheKey } from '@/lib/video-cache';
 import { validateSourceUrl } from '@/lib/utils';
 import { clearStartupSegments, storeStartupSegment, trackStartupSegment, STARTUP_SEGMENT_BUDGET } from './startup-segment-cache';
 import { resolveIpadEpisodeUrl } from './episode-navigation';
+import { resolveCinemaStreamingPolicy } from './streaming-policy';
 import type { VerifiedIpadResource } from '@/core/resource/coordinator';
 
 const CHANNEL_TTL_MS = 35_000;
@@ -58,19 +59,13 @@ let standby: PreparedStandby | null = null;
 let explicitHandoff = false;
 
 export function ipadStartupSegmentCount(connection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number }): number {
-  if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) return 0;
-  return connection?.effectiveType === '3g' || (connection?.downlink !== undefined && connection.downlink < 2) || (connection?.rtt !== undefined && connection.rtt > 500) ? 1 : 2;
+  return resolveCinemaStreamingPolicy(connection).prefetchSegments;
 }
-export function getIpadStartupBufferPolicy(connection?: { saveData?: boolean; effectiveType?: string }): {
+export function getIpadStartupBufferPolicy(connection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number }): {
   maxBufferLength: number; maxMaxBufferLength: number; maxBufferSize: number;
 } {
-  if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType ?? '')) {
-    return { maxBufferLength: 10, maxMaxBufferLength: 20, maxBufferSize: 16_000_000 };
-  }
-  if (ipadStartupSegmentCount(connection) === 1) {
-    return { maxBufferLength: 16, maxMaxBufferLength: 30, maxBufferSize: 32_000_000 };
-  }
-  return { maxBufferLength: 30, maxMaxBufferLength: 60, maxBufferSize: 60_000_000 };
+  const { maxBufferLength, maxMaxBufferLength, maxBufferSize } = resolveCinemaStreamingPolicy(connection);
+  return { maxBufferLength, maxMaxBufferLength, maxBufferSize };
 }
 function releasePrimary(clearBytes: boolean): void {
   channelGeneration += 1;

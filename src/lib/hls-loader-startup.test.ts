@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHlsLoader } from './hls-loader';
 import { readCachedSegment } from './video-cache';
-import { takeStartupSegment } from '@/core/playback/startup-segment-cache';
+import { takeStartupSegment, awaitStartupSegment } from '@/core/playback/startup-segment-cache';
 
 vi.mock('./video-cache', () => ({
   buildSegmentCacheKey: (url: string) => url,
@@ -54,4 +54,33 @@ describe('V4 hls.js startup segment handoff', () => {
     await vi.waitFor(() => expect(networkLoad).toHaveBeenCalledTimes(1));
     expect(takeStartupSegment).not.toHaveBeenCalled();
   });
+
+  it('prevents late cache promises from starting network after seek abort', async () => {
+    vi.mocked(takeStartupSegment).mockReturnValue(null);
+    vi.mocked(awaitStartupSegment).mockResolvedValue(null);
+    let finish: ((value: null) => void) | undefined;
+    vi.mocked(readCachedSegment).mockImplementation(() =>
+      new Promise(resolve => { finish = resolve; }));
+    const Loader = createHlsLoader(FakeHls as never);
+    const instance = new Loader({});
+    const onSuccess = vi.fn();
+    instance.load({ type: 'fragment', url: 'https://video.example/a.ts' }, {}, { onSuccess });
+    await vi.waitFor(() => expect(readCachedSegment).toHaveBeenCalled());
+    instance.abort();
+    finish?.(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(networkLoad).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('passes zero-offset BYTERANGE straight to hls.js network transport', () => {
+    const Loader = createHlsLoader(FakeHls as never);
+    const instance = new Loader({});
+    instance.load({ type: 'fragment', url: 'https://video.example/file.ts',
+      rangeStart: 0, rangeEnd: 1024 }, {}, { onSuccess: vi.fn() });
+    expect(networkLoad).toHaveBeenCalledTimes(1);
+    expect(readCachedSegment).not.toHaveBeenCalled();
+  });
+
 });
