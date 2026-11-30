@@ -1263,12 +1263,13 @@ function WatchContent() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-5M8 16H3V4M8 20l4-5 4 5z" /></svg>
             </button>}
             {isIpadEditionPlayback && <div className="cinema-v10-more-wrap">
-              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => setCinemaMoreOpen(open => !open)}>
+              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => { setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreOpen(open => !open); }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
               </button>
               {cinemaMoreOpen && <button type="button" className="cinema-v10-more-dismiss" aria-label="关闭更多菜单" onClick={() => setCinemaMoreOpen(false)} />}
               {cinemaMoreOpen && <div id="cinema-v10-more-menu" role="menu" className="cinema-v10-more-menu">
-                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>线路</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>播放源</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setShowPlayerPanel(false);setCinemaPanel('audio');}}>音轨与字幕</button>
                 <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>播放设置</button>
               </div>}
             </div>}
@@ -1444,6 +1445,7 @@ function WatchContent() {
               }}>
                 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8l10 8-10 8M38 17a17 17 0 1 1-8-8" /><text x="24" y="29">10</text></svg>
               </button>
+              {isIpadEditionPlayback && hasEpisodeNavigation && currentIndex + 1 < episodes.length && <button type="button" className="cinema-glass-control" aria-label="下一集" onClick={() => goEpisode(currentIndex + 1)}><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 12L30 24 12 36Z M36 12V36" /></svg></button>}
             </div>
 
             {!isIpadEditionPlayback && <ClassicWatchTitle

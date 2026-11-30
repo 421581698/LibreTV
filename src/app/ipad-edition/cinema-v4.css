@@ -747,3 +747,8 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 @media (max-width: 650px) {
   .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-actions { justify-content: flex-start; }
 }
+
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-edge-lock { position:absolute; left:max(20px,env(safe-area-inset-left,0px)); top:50%; transform:translateY(-50%); z-index:76; }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-controls-hidden .cinema-edge-lock,
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-panel-open .cinema-edge-lock,
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-v4-locked .cinema-edge-lock { visibility:hidden; pointer-events:none; }
