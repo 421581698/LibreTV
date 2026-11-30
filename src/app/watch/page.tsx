@@ -131,6 +131,7 @@ function WatchContent() {
   const [cinemaPanel, setCinemaPanel] = useState<'audio' | 'subtitles' | 'quality' | 'diagnostics' | null>(null);
   const [cinemaLocked, setCinemaLocked] = useState(false);
   const [cinemaMoreOpen, setCinemaMoreOpen] = useState(false);
+  const [cinemaRateOpen, setCinemaRateOpen] = useState(false);
   const [showAutoNext, setShowAutoNext] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [skipPanelOpen, setSkipPanelOpen] = useState(false);
@@ -1119,6 +1120,7 @@ function WatchContent() {
   useEffect(() => {
     setCinemaPanel(null);
     setCinemaMoreOpen(false);
+    setCinemaRateOpen(false);
     setCinemaLocked(false);
   }, [currentUrl]);
   // Exit a single Cinema interaction layer per Escape. Classic watch remains
@@ -1128,13 +1130,14 @@ function WatchContent() {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (cinemaLocked) { event.preventDefault(); setCinemaLocked(false); }
+      else if (cinemaRateOpen) { event.preventDefault(); setCinemaRateOpen(false); }
       else if (cinemaMoreOpen) { event.preventDefault(); setCinemaMoreOpen(false); }
       else if (cinemaPanel) { event.preventDefault(); setCinemaPanel(null); }
       else if (showPlayerPanel) { event.preventDefault(); setShowPlayerPanel(false); }
     };
     document.addEventListener('keydown', onEscape);
     return () => document.removeEventListener('keydown', onEscape);
-  }, [isIpadEditionPlayback, cinemaLocked, cinemaMoreOpen, cinemaPanel, showPlayerPanel]);
+  }, [isIpadEditionPlayback, cinemaLocked, cinemaRateOpen, cinemaMoreOpen, cinemaPanel, showPlayerPanel]);
 
   // Phase 02: one iPad-only controller per active media identity.
   // The bridge tracks ArtPlayer/NativeFallback element replacement; it never
@@ -1230,7 +1233,7 @@ function WatchContent() {
             <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-close-control" aria-label="关闭播放器" onClick={() => { if (window.history.length > 1) router.back(); else router.push(isIpadEditionPlayback ? '/ipad-edition' : '/'); }}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={isIpadEditionPlayback ? "M15 5l-7 7 7 7" : "M5 5l14 14M19 5L5 19"} /></svg>
             </button>
-            {isIpadEditionPlayback && <><span className="cinema-v4-heading" title={videoTitle}>{videoTitle}</span><button type="button" className="cinema-v4-tool cinema-title-details" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>详情 ›</button></>}
+            {isIpadEditionPlayback && <><span className="cinema-v4-heading" title={videoTitle}>{videoTitle}</span><button type="button" className="cinema-v4-tool cinema-title-details" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>详情 ›</button></>}
           </div>
           <div className="watch-topbar-right">
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control" aria-label="全屏播放" title="全屏播放" onClick={requestWatchFullscreen}>
@@ -1263,14 +1266,14 @@ function WatchContent() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-5M8 16H3V4M8 20l4-5 4 5z" /></svg>
             </button>}
             {isIpadEditionPlayback && <div className="cinema-v10-more-wrap">
-              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => { setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreOpen(open => !open); }}>
+              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => { setCinemaRateOpen(false); setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreOpen(open => !open); }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
               </button>
               {cinemaMoreOpen && <button type="button" className="cinema-v10-more-dismiss" aria-label="关闭更多菜单" onClick={() => setCinemaMoreOpen(false)} />}
               {cinemaMoreOpen && <div id="cinema-v10-more-menu" role="menu" className="cinema-v10-more-menu">
-                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>播放源</button>
-                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setShowPlayerPanel(false);setCinemaPanel('audio');}}>音轨与字幕</button>
-                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>播放设置</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>播放源</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setShowPlayerPanel(false);setCinemaPanel('audio');}}>音轨与字幕</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>播放设置</button>
               </div>}
             </div>}
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-expanded={showPlayerPanel} aria-controls="netflix-watch-utility-panel" aria-label="选集与换源" onClick={() => { setCinemaPanel(null); setShowPlayerPanel((value) => !value); }}>
@@ -1681,20 +1684,26 @@ function WatchContent() {
               hasEpisodes={hasEpisodeNavigation}
               panel={cinemaPanel}
               sourcePanelOpen={showPlayerPanel && sidebarTab === 'sources'}
+              rateOpen={cinemaRateOpen && !cinemaPanel && !showPlayerPanel && !cinemaMoreOpen && !cinemaLocked}
+              onRateOpenChange={(open) => {
+                if (open) { setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreOpen(false); }
+                setCinemaRateOpen(open);
+              }}
               onRate={(next) => {
                 if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.setRate(next);
                 else playerApiRef.current?.setPlaybackRate(next);
                 if (playerApiRef.current) setWatchRate(playerApiRef.current.getPlaybackRate());
               }}
               onLock={() => {
+                setCinemaRateOpen(false);
                 setCinemaPanel(null);
                 setCinemaMoreOpen(false);
                 setShowPlayerPanel(false);
                 setCinemaLocked((locked) => !locked);
               }}
-              onEpisodes={() => { setCinemaMoreOpen(false); setCinemaPanel(null); setSidebarTab('episodes'); setShowPlayerPanel(true); }}
-              onAudioAndSubtitles={() => { setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => panel === 'audio' || panel === 'subtitles' ? null : toggleCinemaPanel(panel, 'audio')); }}
-              onQuality={() => { setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'quality')); }}
+              onEpisodes={() => { setCinemaRateOpen(false); setCinemaMoreOpen(false); setCinemaPanel(null); setSidebarTab('episodes'); setShowPlayerPanel(true); }}
+              onAudioAndSubtitles={() => { setCinemaRateOpen(false); setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => panel === 'audio' || panel === 'subtitles' ? null : toggleCinemaPanel(panel, 'audio')); }}
+              onQuality={() => { setCinemaRateOpen(false); setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'quality')); }}
               onSources={() => { setCinemaPanel(null); setSidebarTab('sources'); setShowPlayerPanel(true); }}
               onDiagnostics={() => { setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'diagnostics')); }}
               onFullscreen={requestWatchFullscreen}
