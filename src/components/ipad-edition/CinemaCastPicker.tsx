@@ -39,6 +39,8 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const bridge = useRef<DlnaBridgeClient | null>(null);
   const selectedDlna = useRef<string | null>(null);
   const activeUrl = useRef(mediaUrl);
+  const getVideoRef = useRef(getVideo);
+  getVideoRef.current = getVideo;
 
   useEffect(() => {
     if (!connected || !google.current) return;
@@ -65,7 +67,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
           selectedDlna.current = null;
         } else if (status.playing) {
           // Do not interrupt local playback until the TV reports PLAYING.
-          getVideo()?.pause();
+          getVideoRef.current()?.pause();
         }
       } catch {
         if (!disposed) {
@@ -77,7 +79,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     };
     const timer = window.setInterval(() => { void tick(); }, 4000);
     return () => { disposed = true; window.clearInterval(timer); };
-  }, [dlnaState?.connected, getVideo]);
+  }, [dlnaState?.connected]);
 
   useEffect(() => {
     if (activeUrl.current === mediaUrl) return;
@@ -239,10 +241,19 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     const current = bridge.current;
     if (!selected || !current || busy) return;
     setBusy(true);
+    const resumePosition = action === 'disconnect' ? dlnaState?.position : null;
     try {
       const status = await current.control(selected, action, value);
       if (status.connected) setDlnaState(status);
-      else { setDlnaState(null); selectedDlna.current = null; }
+      else {
+        setDlnaState(null); selectedDlna.current = null;
+        if (resumePosition !== null && resumePosition !== undefined && Number.isFinite(resumePosition) && resumePosition >= 0) {
+          const video = getVideoRef.current();
+          if (video && (!Number.isFinite(video.duration) || resumePosition <= video.duration)) {
+            try { video.currentTime = resumePosition; } catch { /* native stream may refuse seek */ }
+          }
+        }
+      }
       setNotice('DLNA 电视已返回远程命令状态。');
     } catch {
       setDlnaState(null);
