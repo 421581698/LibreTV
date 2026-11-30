@@ -2,6 +2,7 @@ import type HlsType from 'hls.js';
 import { stripAdGroups } from './m3u8';
 import { buildSegmentCacheKey, readCachedSegment, touchMeta } from './video-cache';
 import { takeStartupSegment, awaitStartupSegment } from '@/core/playback/startup-segment-cache';
+import { getCinemaStreamingScheduler, type CinemaStreamTicket } from '@/core/playback/streaming-scheduler';
 
 /**
  * hls.js loader 工厂：在同一个 loader 里组合「广告过滤」与「片段缓存命中」。
@@ -35,6 +36,7 @@ export function createHlsLoader(
   return class CacheFirstHlsLoader extends (HlsCtor.DefaultConfig.loader as HlsLoaderCtor) {
     private destroyed = false;
     private requestGeneration = 0;
+    private streamTicket: CinemaStreamTicket | null = null;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     constructor(config: any) {
@@ -44,8 +46,31 @@ export function createHlsLoader(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       this.load = (context: any, config: any, callbacks: any) => {
         const generation = ++this.requestGeneration;
-        // A late cache promise cannot dispatch into an aborted request.
+        const ipad = typeof window !== 'undefined' &&
+          window.location.pathname.startsWith('/ipad-edition/watch');
+        this.streamTicket?.release();
+        const ticket = ipad ? getCinemaStreamingScheduler().acquire('playback') : null;
+        this.streamTicket = ticket;
+        const releaseTicket = () => {
+          if (ticket && this.streamTicket === ticket) {
+            ticket.release();
+            this.streamTicket = null;
+          }
+        };
+        // Media data and callbacks from the previous seek must not enter the
+        // new playback generation, even when a cache read resolves late.
         const current = () => !this.destroyed && generation === this.requestGeneration;
+        if (ipad) {
+          for (const key of ['onSuccess', 'onError', 'onTimeout', 'onAbort'] as const) {
+            const handler = callbacks[key];
+            if (typeof handler === 'function') {
+              callbacks[key] = (...args: unknown[]) => {
+                releaseTicket();
+                if (current()) handler(...args);
+              };
+            }
+          }
+        }
         const isPlaylist = context.type === 'manifest' || context.type === 'level';
 
         // —— 播放列表：网络加载 + 可选广告过滤 ——
@@ -88,8 +113,6 @@ export function createHlsLoader(
         };
         // Only the explicit iPad watch route may consume prebuffered startup
         // fragments. Other routes retain their existing persistent cache path.
-        const ipad = typeof window !== 'undefined' &&
-          window.location.pathname.startsWith('/ipad-edition/watch');
         const startup = ipad ? takeStartupSegment(key) : null;
         if (startup) { deliver(startup); return; }
         const pending = ipad ? awaitStartupSegment(key, 60) : Promise.resolve(null);
@@ -129,12 +152,16 @@ export function createHlsLoader(
     abort(): void {
       this.destroyed = true;
       this.requestGeneration += 1;
+      this.streamTicket?.release();
+      this.streamTicket = null;
       super.abort();
     }
 
     destroy(): void {
       this.destroyed = true;
       this.requestGeneration += 1;
+      this.streamTicket?.release();
+      this.streamTicket = null;
       super.destroy?.();
     }
   };

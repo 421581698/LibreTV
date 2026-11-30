@@ -1,5 +1,6 @@
 import { parseM3u8Playlist, type ParsedPlaylist } from './m3u8-parse';
 import { resolveCinemaStreamingPolicy } from '@/core/playback/streaming-policy';
+import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
 import { isSafeStartupFetchUrl } from '@/core/playback/startup-channel-manager';
 import {
   buildSegmentCacheKey,
@@ -280,9 +281,16 @@ export class VideoPrefetcher {
         if (!task) return;
         const key = buildSegmentCacheKey(task.url);
         if (isIpad && (!isSafeStartupFetchUrl(task.url) || !policy?.prefetchSegments)) continue;
+        const ticket = isIpad ? getCinemaStreamingScheduler().acquire('prefetch') : null;
+        // A playing video always wins. Missing spare capacity means skip,
+        // never wait in front of the primary HLS segment.
+        if (isIpad && !ticket) continue;
         const started = performance.now();
         try {
-          const res = await fetch(task.url, { signal: this.abort.signal, headers: { Accept: '*/*' } });
+          const signal = ticket
+            ? AbortSignal.any([this.abort.signal, ticket.signal])
+            : this.abort.signal;
+          const res = await fetch(task.url, { signal, headers: { Accept: '*/*' } });
           if (!res.ok) continue;
           if (isIpad && policy) {
             // No full-episode eager buffering: individual speculative reads
@@ -349,6 +357,8 @@ export class VideoPrefetcher {
         } catch {
           // 单分片失败不中断队列（网络抖动/源限流），播放侧有自己的重试
           if (generation !== this.generation) return;
+        } finally {
+          ticket?.release();
         }
         // 周期性触发 LRU 淘汰（写放大与配额的双保险）
         if (Date.now() - lastEvict > EVICT_INTERVAL_MS) {

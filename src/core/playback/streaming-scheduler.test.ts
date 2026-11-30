@@ -39,4 +39,18 @@ describe('V3.0.4 streaming transport scheduler', () => {
     expect(cinemaIsSustainable(12000, 8000)).toBe(true);
     expect(cinemaIsSustainable(0, 8000)).toBeNull();
   });
+  it('preempts an in-flight speculative fragment when real playback begins', () => {
+    const scheduler = new CinemaStreamingScheduler(1);
+    const background = scheduler.acquire('prefetch')!;
+    const foreground = scheduler.acquire('playback')!;
+    expect(background.signal.aborted).toBe(true);
+    expect(background.current()).toBe(false);
+    expect(scheduler.hasActivePlayback).toBe(true);
+    expect(scheduler.acquire('prefetch')).toBeNull();
+    background.release();
+    foreground.release();
+    expect(scheduler.acquire('prefetch')).not.toBeNull();
+    scheduler.dispose();
+  });
+
 });

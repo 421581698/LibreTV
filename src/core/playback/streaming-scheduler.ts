@@ -16,6 +16,7 @@ export class CinemaStreamingScheduler {
   private readonly controllers = new Set<AbortController>();
   private activePlayback = 0;
   private activePrefetch = 0;
+  private readonly speculativeControllers = new Set<AbortController>();
   constructor(private readonly prefetchLimit = 1) {}
   get currentGeneration(): number { return this.generation; }
   get hasActivePlayback(): boolean { return this.activePlayback > 0; }
@@ -27,13 +28,22 @@ export class CinemaStreamingScheduler {
     ++this.generation;
     for (const controller of this.controllers) controller.abort();
     this.controllers.clear();
+    this.speculativeControllers.clear();
     this.activePlayback = 0;
     this.activePrefetch = 0;
   }
   acquire(priority: CinemaStreamRequestPriority): CinemaStreamTicket | null {
     const speculative = priority === 'prefetch';
     if (speculative && (this.activePlayback > 0 || this.activePrefetch >= this.prefetchLimit)) return null;
+    // Actual video fragment requests preempt speculative downloads. They
+    // never change the HLS level or selected provider.
+    if (!speculative) {
+      for (const background of this.speculativeControllers) background.abort();
+      this.speculativeControllers.clear();
+      this.activePrefetch = 0;
+    }
     const controller = new AbortController();
+    if (speculative) this.speculativeControllers.add(controller);
     const generation = this.generation;
     this.controllers.add(controller);
     if (speculative) ++this.activePrefetch;
@@ -43,6 +53,7 @@ export class CinemaStreamingScheduler {
       if (released) return;
       released = true;
       this.controllers.delete(controller);
+      this.speculativeControllers.delete(controller);
       if (generation !== this.generation) return;
       if (speculative) this.activePrefetch = Math.max(0, this.activePrefetch - 1);
       else this.activePlayback = Math.max(0, this.activePlayback - 1);
@@ -55,4 +66,11 @@ export class CinemaStreamingScheduler {
     return ticket;
   }
   dispose(): void { this.invalidate(); }
+}
+
+/** Shared only by the active iPad watch transport; classical pages do not use it. */
+let activeCinemaStreamScheduler: CinemaStreamingScheduler | undefined;
+export function getCinemaStreamingScheduler(): CinemaStreamingScheduler {
+  activeCinemaStreamScheduler ??= new CinemaStreamingScheduler(1);
+  return activeCinemaStreamScheduler;
 }

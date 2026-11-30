@@ -10,7 +10,7 @@ import { getAdvertised4kStatus, resolveQualitySelection, type QualityPreference 
 import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
 import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
-import { CinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
+import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
 import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
@@ -910,11 +910,9 @@ export function PlayerShell({
 
   // 流式播放：hls.js 按播放头顺序请求分片，不因缓存开关扩大到整集级内存缓冲。
   // 30s 常规缓冲、60s 上限；网络抖动由 HLS 自身重试与 ABR 处理。
-  const streamingSchedulerRef = useRef<CinemaStreamingScheduler | null>(null);
-  if (!streamingSchedulerRef.current) streamingSchedulerRef.current = new CinemaStreamingScheduler(1);
   const invalidateStreamingRequests = () => {
     if (typeof window === 'undefined' || !window.location.pathname.startsWith('/ipad-edition/watch')) return;
-    streamingSchedulerRef.current?.invalidate();
+    getCinemaStreamingScheduler().invalidate();
     cancelIpadStartupChannel();
     getVideoPrefetcher().stop();
   };
@@ -2464,7 +2462,7 @@ export function PlayerShell({
       hlsRef.current = null;
       recoveryRef.current?.dispose();
       getVideoPrefetcher().stop();
-      streamingSchedulerRef.current?.dispose();
+      if (window.location.pathname.startsWith('/ipad-edition/watch')) getCinemaStreamingScheduler().dispose();
       // 播放页可能仍持有读取接口：销毁前显式置空，避免「记录当前」读到已销毁实例
       propsRef.current.onPlayerApi?.(null);
       cancelFirstFrameObservation();
