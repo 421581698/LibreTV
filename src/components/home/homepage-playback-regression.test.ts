@@ -398,7 +398,7 @@ describe('首页与播放页回归契约', () => {
     const cinemaActions = source('src/components/ipad-edition/CinemaPlaybackActions.tsx');
     expect(watch).toContain('onRate={(next) => {');
     expect(watch).toContain('cinemaControllerRef.current.setRate(next)');
-    expect(cinemaActions).toContain('[0.75,1,1.25,1.5,2].map');
+    expect(cinemaActions).toContain('[0.5,0.75,1,1.25,1.5,2].map');
     expect(cinemaActions).toContain('aria-pressed={rate === value}');
     expect(cinemaActions).toContain('onRate(value);setRateOpen(false);');
     expect(cinemaActions).toContain('aria-label="关闭倍速菜单"');
