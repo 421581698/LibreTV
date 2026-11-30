@@ -1,4 +1,5 @@
 import { seekWatchPlayback } from '@/lib/watch-playback-state';
+import { CinemaCommandScheduler } from './command-scheduler';
 import {
   transitionCinemaPlayback,
   type CinemaPlaybackEvent,
@@ -40,7 +41,7 @@ export class CinemaPlaybackController {
   private video: HTMLVideoElement | null = null;
   private status: CinemaPlaybackStatus = 'initializing';
   private revision = 0;
-  private playRequest = 0;
+  private scheduler = new CinemaCommandScheduler();
   private pendingPlay = false;
   private error: string | null = null;
   private listeners = new Set<Listener>();
@@ -101,7 +102,7 @@ export class CinemaPlaybackController {
 
   beginSession(sessionKey: string): void {
     if (this.status === 'destroyed' || this.sessionKey === sessionKey) return;
-    this.playRequest++;
+    this.scheduler.invalidate();
     this.pendingPlay = false;
     this.sessionKey = sessionKey;
     this.error = null;
@@ -114,7 +115,7 @@ export class CinemaPlaybackController {
    */
   attach(video: HTMLVideoElement | null): void {
     if (this.status === 'destroyed' || this.video === video) return;
-    this.playRequest++;
+    this.scheduler.invalidate();
     this.pendingPlay = false;
     this.detachMediaEvents?.();
     this.detachMediaEvents = null;
@@ -139,7 +140,7 @@ export class CinemaPlaybackController {
     switch (name) {
       case 'loadstart':
       case 'emptied':
-        this.playRequest++;
+        this.scheduler.invalidate();
         this.pendingPlay = false;
         this.change('load');
         break;
@@ -155,7 +156,7 @@ export class CinemaPlaybackController {
         break;
       case 'pause':
         if (!video.paused || video.ended) return;
-        this.playRequest++;
+        this.scheduler.invalidate();
         this.pendingPlay = false;
         this.change('pause');
         break;
@@ -187,18 +188,18 @@ export class CinemaPlaybackController {
   async play(): Promise<boolean> {
     const video = this.video;
     if (!video || this.status === 'destroyed') return false;
-    const request = ++this.playRequest;
+    const request = this.scheduler.issue();
     this.pendingPlay = true;
     this.change('play-request');
     try {
       await video.play();
-      if (this.video !== video || request !== this.playRequest || !this.hasMedia) return false;
+      if (this.video !== video || !this.scheduler.isCurrent(request) || !this.hasMedia) return false;
       this.pendingPlay = false;
       if (video.paused || video.ended) { this.change('pause'); return false; }
       this.change('playing');
       return true;
     } catch {
-      if (this.video === video && request === this.playRequest && this.hasMedia) {
+      if (this.video === video && this.scheduler.isCurrent(request) && this.hasMedia) {
         this.pendingPlay = false;
         this.change('pause');
       }
@@ -209,7 +210,7 @@ export class CinemaPlaybackController {
   pause(): boolean {
     const video = this.video;
     if (!video || this.status === 'destroyed') return false;
-    this.playRequest++;
+    this.scheduler.invalidate();
     this.pendingPlay = false;
     try {
       video.pause();
@@ -262,7 +263,7 @@ export class CinemaPlaybackController {
 
   dispose(): void {
     if (this.status === 'destroyed') return;
-    this.playRequest++;
+    this.scheduler.invalidate();
     this.pendingPlay = false;
     this.detachMediaEvents?.();
     this.detachMediaEvents = null;

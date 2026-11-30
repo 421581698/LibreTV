@@ -23,3 +23,11 @@ Scope: original PR #99 head branch ONLY (\`feature/libretv-ipad-edition-product\
 5. TestSprite and physical iPad Safari acceptance separately recorded; failures and external blockers never relabeled as success.
 
 Phase 02 submission is a **code candidate**, not final device or CI acceptance.
+
+
+## Controller consolidation follow-up (same Phase 02 batch)
+- \`command-scheduler.ts\`: last-command-wins generation fencing (not a command queue that delays pause behind play).
+- \`player-adapter.ts\`: explicit existing PlayerSkipApi adapter; all iPad write controls route via the controller while media clock and read properties continue to use ArtPlayer.
+- \`continuity.ts\`: identity-bound, read-only continuity snapshot contract; no cross-provider automatic resume or silent source switch.
+- \`phase-02-contracts.test.ts\`: supersession, adapter fallback and exact-episode continuity tests.
+- The older \`bindWatchPlaybackState\` observer remains **classic-only**. iPad media state/rate now comes through the Cinema controller, so two independent observers no longer compete to publish playback UI state.

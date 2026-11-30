@@ -38,6 +38,7 @@ import { qualityKey } from '@/lib/quality';
 import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from '@/lib/player-fullscreen';
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
 import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
+import { adaptCinemaPlayerTransport } from '@/core/cinema/player-adapter';
 import { bindCinemaMediaBridge } from '@/core/cinema/media-bridge';
 import { shouldHandleWatchEpisodeShortcut } from '@/lib/watch-episode-shortcuts';
 import { useFridayGlassPlayback } from '@/components/friday/FridayGlassProvider';
@@ -142,21 +143,7 @@ function WatchContent() {
   const setCinemaPlayerApi = (api: PlayerSkipApi | null) => {
     if (!api) { playerApiRef.current = null; return; }
     if (!isIpadEditionPlayback) { playerApiRef.current = api; return; }
-    playerApiRef.current = {
-      ...api,
-      seek: (seconds) => {
-        if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.seek(seconds);
-        else api.seek(seconds);
-      },
-      pause: () => {
-        if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.pause();
-        else api.pause();
-      },
-      setPlaybackRate: (rate) => {
-        if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.setRate(rate);
-        else api.setPlaybackRate(rate);
-      },
-    };
+    playerApiRef.current = adaptCinemaPlayerTransport(api, () => cinemaControllerRef.current);
   };
   const autoNextTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fullscreenFallbackCleanupRef = useRef<(() => void) | null>(null);
@@ -678,12 +665,12 @@ function WatchContent() {
   }, [episodes, indexParam, directUrl, identityMismatch, isIpadEditionPlayback, vodId, titleParam, detailQuery.data]);  // Keep the cinema transport synchronized with the currently mounted media element.
   // The helper owns native listeners and rebinds safely when PlayerShell replaces video.
   useEffect(() => {
-    if (!frame) return;
+    if (!frame || isIpadEditionPlayback) return;
     return bindWatchPlaybackState(frame, ({ isPlaying, playbackRate }) => {
       setIsPlaying(isPlaying);
       if (playbackRate !== null && playbackRate > 0) setWatchRate(playbackRate);
     });
-  }, [frame]);
+  }, [frame, isIpadEditionPlayback]);
 
   const currentIndex = useMemo(() => {
     if (isIpadEditionPlayback) return indexParam;
@@ -1136,6 +1123,7 @@ function WatchContent() {
     const unsubscribe = controller.subscribe((snapshot) => {
       if (snapshot.status === 'destroyed') return;
       setIsPlaying(snapshot.isPlaying);
+      if (snapshot.playbackRate > 0) setWatchRate(snapshot.playbackRate);
     });
     const releaseBridge = bindCinemaMediaBridge(frame, controller);
     return () => {
