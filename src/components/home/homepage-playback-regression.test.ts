@@ -316,7 +316,11 @@ describe('首页与播放页回归契约', () => {
     expect(watch).toContain('api?.seek(position);');
     expect(watch).toContain('actualPosition = api.getCurrentTime();');
     expect(watch).toContain('const skipCinemaPlayback = (delta: number) => {');
-    expect(watch).toContain('if (!video || !skipWatchPlayback(video, delta)) return;');
+    // Cinema Edition routes user skip commands to the phase-02 controller;
+    // the legacy/native element helper remains available as a fallback.
+    expect(watch).toContain('cinemaControllerRef.current.skip(delta)');
+    expect(watch).toContain('Boolean(video && skipWatchPlayback(video, delta))');
+    expect(watch).toContain('if (!video || !skipped) return;');
     expect(watch).toContain('skipCinemaPlayback(-10);');
     expect(watch).toContain('skipCinemaPlayback(10);');
     expect(watch).toContain('const actualPosition = video.currentTime;');
