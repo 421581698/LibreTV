@@ -1,0 +1,75 @@
+import type { PlaybackHealthEntry, PlaybackHealthMap } from '@/lib/playback-telemetry';
+import type { QualityEntry } from '@/lib/types';
+import { isQualityEntryFresh } from '@/lib/quality';
+
+export interface CinemaRouteCandidate {
+  readonly sourceKey:string;
+  readonly vodId:string;
+  readonly apiVerified?:boolean;
+  readonly mediaPlayable?:boolean;
+}
+export interface CinemaRouteEvidence {
+  readonly sourceHealth:PlaybackHealthMap;
+  readonly resourceHealth:PlaybackHealthMap;
+  readonly qualityMap:Record<string,QualityEntry|undefined>;
+}
+export interface CinemaRouteRequirement {
+  /** Minimum user-requested height. Unknown remains unknown, never fabricated. */
+  readonly minimumHeight:number;
+  readonly requireDolby?:boolean;
+}
+export type CinemaRouteCompatibility='supported'|'unknown'|'insufficient';
+export interface CinemaRouteRank<T> {
+  readonly candidate:T;
+  readonly score:number|null;
+  readonly compatibility:CinemaRouteCompatibility;
+  readonly observedPlayback:boolean;
+}
+const TTL=7*24*60*60*1000;
+const clamp=(x:number)=>Math.max(0,Math.min(1,x));
+const recent=(e:PlaybackHealthEntry|undefined,now:number):e is PlaybackHealthEntry=>
+  Boolean(e&&e.sampleCount>=2&&e.playedSeconds>=60&&Number.isFinite(e.lastSampleAt)&&
+    e.lastSampleAt<=now&&now-e.lastSampleAt<=TTL);
+function evidenceFor(sourceKey:string,resourceId:string,data:CinemaRouteEvidence,now:number) {
+  const prefix=sourceKey+':'+resourceId+':';
+  const local=Object.entries(data.resourceHealth)
+    .filter(([key,entry])=>key.startsWith(prefix)&&recent(entry,now))
+    .sort((a,b)=>b[1].lastSampleAt-a[1].lastSampleAt)[0]?.[1];
+  return local??(recent(data.sourceHealth[sourceKey],now)?data.sourceHealth[sourceKey]:undefined);
+}
+function score(e:PlaybackHealthEntry):number {
+  const stability=clamp(1-(e.stallsPerHour??6)/12)*.65+clamp(1-(e.fatalErrorsPerHour??2)/4)*.35;
+  const speed=e.throughputKbpsAvg&&e.mediaBitrateKbpsAvg
+    ?clamp(e.throughputKbpsAvg/(e.mediaBitrateKbpsAvg*1.5)):.5;
+  const resolution=e.heightMax?clamp(e.heightMax/2160):.5;
+  const startup=e.startupMsAvg?clamp(1-e.startupMsAvg/15000):.5;
+  const history=clamp(e.playedSeconds/1800);
+  const av=.5; // unknown Dolby/HDR support is neutral, never claimed verified
+  return Math.round((stability*.35+speed*.30+resolution*.20+startup*.05+history*.05+av*.05)*100);
+}
+/** Real video observations win over API timing; no automatic switching side effects. */
+export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
+  candidates:readonly T[],data:CinemaRouteEvidence,
+  requirement:CinemaRouteRequirement={minimumHeight:0},now=Date.now(),
+):CinemaRouteRank<T>[] {
+  return candidates.map((candidate,index)=>{
+    const h=evidenceFor(candidate.sourceKey,candidate.vodId,data,now);
+    const raw=data.qualityMap[candidate.sourceKey+':'+candidate.vodId];
+    const quality=raw&&isQualityEntryFresh(raw,now)&&!raw.error?raw:undefined;
+    const height=(quality?.from==='play'?quality.height:undefined)??h?.heightMax??quality?.height;
+    const compatibility:CinemaRouteCompatibility=
+      requirement.requireDolby?'unknown':
+      requirement.minimumHeight<=0?'supported':
+      height===undefined?'unknown':
+      height>=requirement.minimumHeight?'supported':'insufficient';
+    return {candidate,index,score:h?score(h):null,compatibility,
+      observedPlayback:Boolean(h||candidate.mediaPlayable===true)};
+  }).sort((a,b)=>{
+    const bucket=(v:typeof a)=>v.candidate.apiVerified===false?0:
+      v.compatibility==='insufficient'?1:v.compatibility==='unknown'?2:
+      v.observedPlayback?4:3;
+    return bucket(b)-bucket(a)||
+      (b.score===null?0:1)-(a.score===null?0:1)||
+      (b.score??0)-(a.score??0)||a.index-b.index;
+  }).map(({index:_index,...entry})=>entry);
+}
