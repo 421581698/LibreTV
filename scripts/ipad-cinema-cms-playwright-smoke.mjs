@@ -167,6 +167,20 @@ try {
     { name: 'split-view', width: 540, height: 800 },
   ]) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    // Wait for viewport-driven layout to settle before comparing panel geometry.
+    await page.evaluate(async () => {
+      let previous = '', stable = 0;
+      for (let i = 0; i < 120; i++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const video = document.querySelector('.netflix-player-frame video');
+        const rect = video?.getBoundingClientRect();
+        const current = rect ? JSON.stringify([rect.x, rect.y, rect.width, rect.height]) : '';
+        stable = current && current === previous ? stable + 1 : 0;
+        previous = current;
+        if (stable >= 8) return;
+      }
+      throw new Error('Video geometry did not settle after viewport resize');
+    });
     const originalVideo = await page.locator('.netflix-player-frame video').boundingBox();
     if (!originalVideo) throw new Error('Cinema video absent before ' + viewport.name + ' AV opening');
     await page.getByRole('button', { name: '画质', exact: true }).evaluate(button => button.click());
