@@ -56,7 +56,9 @@ export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
     const h=evidenceFor(candidate.sourceKey,candidate.vodId,data,now);
     const raw=data.qualityMap[candidate.sourceKey+':'+candidate.vodId];
     const quality=raw&&isQualityEntryFresh(raw,now)&&!raw.error?raw:undefined;
-    const height=(quality?.from==='play'?quality.height:undefined)??h?.heightMax??quality?.height;
+    // Generic CMS health may describe a *different film*. Only this exact
+    // resource's quality evidence may prove manual-rendition compatibility.
+    const height=quality?.height;
     const compatibility:CinemaRouteCompatibility=
       requirement.requireDolby?'unknown':
       requirement.minimumHeight<=0?'supported':
