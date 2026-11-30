@@ -402,6 +402,11 @@ describe('首页与播放页回归契约', () => {
     expect(cinemaActions).toContain('aria-pressed={rate === value}');
     expect(cinemaActions).toContain('onRate(value);onRateOpenChange(false);');
     expect(cinemaActions).toContain('aria-label="关闭倍速菜单"');
+    expect(cinemaActions).toContain('aria-label="截取当前视频画面"');
+    expect(cinemaActions).toContain('onClick={onScreenshot}');
+    expect(watch).toContain('onScreenshot={() => {');
+    expect(watch).toContain("context.drawImage(video, 0, 0, canvas.width, canvas.height);");
+    expect(watch).toContain("toast('片源或浏览器限制了视频截图', 'info');");
     expect(watch).toContain('rateOpen={cinemaRateOpen && !cinemaPanel && !showPlayerPanel && !cinemaMoreOpen && !cinemaLocked}');
     expect(watch).toContain('open={cinemaCastOpen && !cinemaLocked}');
     expect(watch).toContain('className="cinema-episode-grid"');
