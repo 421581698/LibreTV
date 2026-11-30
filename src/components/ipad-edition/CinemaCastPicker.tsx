@@ -17,6 +17,8 @@ type RemoteVideo = HTMLVideoElement & {
 interface CinemaCastPickerProps {
   getVideo(): HTMLVideoElement | null;
   mediaUrl: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
 }
 
 /**
@@ -24,8 +26,7 @@ interface CinemaCastPickerProps {
  * choices: system AirPlay, optional Google Cast and authenticated DLNA.
  * Devices are never fabricated; source URLs must pass the public media gate.
  */
-export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) {
-  const [open, setOpen] = useState(false);
+export function CinemaCastPicker({ getVideo, mediaUrl, open, onOpenChange }: CinemaCastPickerProps) {
   const [ready, setReady] = useState(false);
   const [connected, setConnected] = useState(false);
   const [googleSubscriptionEpoch, setGoogleSubscriptionEpoch] = useState(0);
@@ -132,7 +133,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     setDlnaDeviceId(null);
     setDlnaDevices([]);
     setBusy(false);
-    setOpen(false);
+    onOpenChange(false);
     setNotice('');
   }, [mediaUrl]);
 
@@ -361,14 +362,15 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     <button type="button" data-friday-material="cinema"
       className="cinema-glass-control cinema-connect" aria-label="投屏"
       title="AirPlay / Google Cast / DLNA" aria-expanded={open}
-      onClick={() => setOpen(value => !value)}>
+      onClick={() => onOpenChange(!open)}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-5M8 16H3V4M8 20l4-5 4 5z" /></svg>
     </button>
+    {open && <button type="button" className="cinema-v10-cast-dismiss" aria-label="关闭投屏设备选择" onClick={() => onOpenChange(false)} />}
     {open && <div className="cinema-v10-cast-panel" role="group" aria-label="选择投屏方式">
       <div className="cinema-v10-cast-heading">
         <strong>{connected ? receiver?.deviceName || 'Google Cast 设备' :
           dlnaState?.connected ? deviceLabel || 'DLNA 电视' : '选择设备'}</strong>
-        <button type="button" aria-label="关闭投屏面板" onClick={() => setOpen(false)}>×</button>
+        <button type="button" aria-label="关闭投屏面板" onClick={() => onOpenChange(false)}>×</button>
       </div>
       {connected && google.current?.connected ? <>
         <p>Google Cast · 设备已连接</p>
