@@ -192,13 +192,13 @@ export class CinemaPlaybackController {
     this.change('play-request');
     try {
       await video.play();
-      if (this.video !== video || request !== this.playRequest || this.status === 'destroyed') return false;
+      if (this.video !== video || request !== this.playRequest || !this.hasMedia) return false;
       this.pendingPlay = false;
       if (video.paused || video.ended) { this.change('pause'); return false; }
       this.change('playing');
       return true;
     } catch {
-      if (this.video === video && request === this.playRequest && this.status !== 'destroyed') {
+      if (this.video === video && request === this.playRequest && this.hasMedia) {
         this.pendingPlay = false;
         this.change('pause');
       }
