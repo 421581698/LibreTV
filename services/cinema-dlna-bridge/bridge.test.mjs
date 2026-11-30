@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import {
-  isPrivateLanIp, safeUpnpUrl, parseRendererDescription, safeTvMedia, startBridge,
+  isPrivateLanIp, safeUpnpUrl, parseRendererDescription, safeTvMedia, buildDlnaMediaMetadata, startBridge,
 } from './bridge.mjs';
 
 const rendererXml = '<?xml version="1.0"?>' +
@@ -81,4 +81,12 @@ test('loopback API requires bearer authorization before device commands', async 
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test('DIDL-Lite metadata carries a public media URL and UPnP protocolInfo without unsafe XML', () => {
+  const metadata = buildDlnaMediaMetadata('https://cdn.example.org/movie.mp4?lang=zh&sort=new', 'video/mp4');
+  assert.match(metadata, /DIDL-Lite/);
+  assert.match(metadata, /protocolInfo="http-get:\*:video\/mp4:\*"/);
+  assert.match(metadata, /lang=zh&amp;sort=new/);
+  assert.throws(() => buildDlnaMediaMetadata('https://localhost/movie.mp4', 'video/mp4'), /public direct media/);
 });

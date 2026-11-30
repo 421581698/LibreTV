@@ -118,6 +118,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     setDlnaState(null);
     setDlnaDeviceId(null);
     setDlnaDevices([]);
+    setBusy(false);
     setOpen(false);
     setNotice('');
   }, [mediaUrl]);
@@ -138,12 +139,29 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const prepareGoogle = async () => {
     if (busy) return;
     setBusy(true);
+    const startingUrl = activeUrl.current;
+    const startingEpoch = lifecycleEpoch.current;
     try {
       await prepareGoogleCastSdk();
+      if (startingUrl !== activeUrl.current || startingEpoch !== lifecycleEpoch.current) return;
       setReady(true);
-      setNotice('Google Cast 已准备，请选择电视。');
-    } catch { setNotice('此浏览器不可用 Google Cast，iPad 可使用系统 AirPlay。'); }
-    finally { setBusy(false); }
+      const media = resolvePublicCastMedia(startingUrl);
+      const existing = google.current ?? new GoogleCastRemoteController();
+      if (media && existing.tryAttachSameSource(media)) {
+        google.current = existing;
+        googleBoundUrl.current = startingUrl;
+        setReceiver(existing.snapshot);
+        setConnected(existing.connected);
+        setNotice('已重新接入电视当前播放的同一片源，未重新发送媒体。');
+      } else {
+        setNotice('Google Cast 已准备，请选择电视。');
+      }
+    } catch {
+      if (startingEpoch === lifecycleEpoch.current)
+        setNotice('此浏览器不可用 Google Cast，iPad 可使用系统 AirPlay。');
+    } finally {
+      if (startingEpoch === lifecycleEpoch.current) setBusy(false);
+    }
   };
   const connectGoogle = async () => {
     if (!ready || busy) return;
@@ -176,10 +194,14 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       setNotice('Google Cast 已接收媒体；电视确认开始播放后再暂停 iPad。');
       if (next.snapshot.playingConfirmed) video?.pause();
     } catch {
-      setConnected(false);
-      setReceiver(null);
-      setNotice('Google Cast 连接或载入失败，请检查电视和媒体格式。');
-    } finally { setBusy(false); }
+      if (startingEpoch === lifecycleEpoch.current) {
+        setConnected(false);
+        setReceiver(null);
+        setNotice('Google Cast 连接或载入失败，请检查电视和媒体格式。');
+      }
+    } finally {
+      if (startingEpoch === lifecycleEpoch.current) setBusy(false);
+    }
   };
   const googleCommand = (action: () => boolean) => {
     if (!google.current?.connected) {
@@ -289,8 +311,10 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     if (!selected || !current || busy) return;
     setBusy(true);
     const resumePosition = action === 'disconnect' ? dlnaState?.position : null;
+    const startingEpoch = lifecycleEpoch.current;
     try {
       const status = await current.control(selected, action, value);
+      if (startingEpoch !== lifecycleEpoch.current || selectedDlna.current !== selected) return;
       if (status.connected) setDlnaState(status);
       else {
         setDlnaState(null); selectedDlna.current = null;
@@ -303,10 +327,14 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       }
       setNotice('DLNA 电视已返回远程命令状态。');
     } catch {
-      setDlnaState(null);
-      selectedDlna.current = null;
-      setNotice('DLNA 设备未确认操作，已退出远程控制状态。');
-    } finally { setBusy(false); }
+      if (startingEpoch === lifecycleEpoch.current && selectedDlna.current === selected) {
+        setDlnaState(null);
+        selectedDlna.current = null;
+        setNotice('DLNA 设备未确认操作，已退出远程控制状态。');
+      }
+    } finally {
+      if (startingEpoch === lifecycleEpoch.current) setBusy(false);
+    }
   };
   const disconnectedDlna = dlnaDeviceId && !dlnaState?.connected;
   const deviceLabel = dlnaDevices.find(d => d.id === dlnaDeviceId)?.name;

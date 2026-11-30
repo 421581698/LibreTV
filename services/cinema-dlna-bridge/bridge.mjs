@@ -125,6 +125,9 @@ async function discoverLan() {
     } catch { return null; }
   }));
   const devices = new Map();
+  for (const [id, entry] of registered) {
+    if (entry.expires < Date.now()) registered.delete(id);
+  }
   for (const descriptor of descriptions) {
     if (!descriptor) continue;
     registered.set(descriptor.id, { ...descriptor, expires: Date.now() + DEVICE_LIFETIME_MS });
@@ -152,6 +155,17 @@ async function soap(service, action, args = {}) {
       SOAPACTION: '"' + service.serviceType + '#' + action + '"' },
     body: xml,
   }));
+}
+/** A standards-compliant DIDL-Lite item helps strict MediaRenderers accept media. */
+export function buildDlnaMediaMetadata(url, mimeType) {
+  if (!safeTvMedia(url, mimeType)) throw Error('DLNA metadata requires public direct media');
+  return '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" ' +
+    'xmlns:dc="http://purl.org/dc/elements/1.1/" ' +
+    'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">' +
+    '<item id="0" parentID="0" restricted="1">' +
+    '<dc:title>LibreTV</dc:title><upnp:class>object.item.videoItem</upnp:class>' +
+    '<res protocolInfo="http-get:*:' + mimeType + ':*">' + escapeXml(url) + '</res>' +
+    '</item></DIDL-Lite>';
 }
 function timecode(seconds) {
   const value = Math.floor(seconds);
@@ -213,7 +227,8 @@ async function execute(input) {
       if (!safeTvMedia(input.url, input.mimeType) || !within(input.position, 864000) ||
         typeof input.autoplay !== 'boolean') throw Error('Invalid media');
       await soap(device.av, 'SetAVTransportURI', {
-        InstanceID: 0, CurrentURI: input.url, CurrentURIMetaData: '',
+        InstanceID: 0, CurrentURI: input.url,
+        CurrentURIMetaData: buildDlnaMediaMetadata(input.url, input.mimeType),
       });
       if (input.position > 0) await soap(device.av, 'Seek', {
         InstanceID: 0, Unit: 'REL_TIME', Target: timecode(input.position),

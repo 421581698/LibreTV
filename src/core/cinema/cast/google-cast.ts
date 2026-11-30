@@ -7,6 +7,7 @@ interface CastMediaInfo { contentId: string; contentType: string }
 interface CastLoadRequest { currentTime: number; autoplay: boolean }
 interface CastSession {
   loadMedia(request: CastLoadRequest): Promise<unknown>;
+  getMediaSession?(): { media?: { contentId?: string } } | null;
   getCastDevice(): { friendlyName?: string } | null;
 }
 interface CastContext {
@@ -20,6 +21,7 @@ interface CastPlayer {
   isConnected: boolean;
   currentTime: number;
   volumeLevel: number;
+  playerState?: string;
 }
 interface CastPlayerController {
   playOrPause(): void;
@@ -149,9 +151,15 @@ export class GoogleCastRemoteController {
   private unsubscribePlayer: (() => void) | null = null;
   private lastSnapshot: GoogleCastPlaybackSnapshot | null = null;
   private generation = 0;
+  private receiverWasConnected = false;
   get connected(): boolean {
     if (typeof window === 'undefined' || !this.session) return false;
-    return castEnvironment().cast?.framework.CastContext.getInstance().getCurrentSession() === this.session;
+    const sameSession = castEnvironment().cast?.framework.CastContext.getInstance().getCurrentSession() === this.session;
+    if (!sameSession) return false;
+    if (this.player?.isConnected === true) this.receiverWasConnected = true;
+    // A transient false state during SDK initialization is not a lost session;
+    // once a receiver was verified, a real disconnect must be reflected.
+    return !(this.receiverWasConnected && this.player?.isConnected === false);
   }
   get deviceName(): string | null {
     return this.connected ? this.session?.getCastDevice()?.friendlyName || null : null;
@@ -169,7 +177,8 @@ export class GoogleCastRemoteController {
   }
   get paused(): boolean { return this.connected ? this.player?.isPaused ?? true : true; }
   get playingConfirmed(): boolean {
-    return this.connected && this.player?.isConnected === true && this.player?.isPaused === false;
+    return this.connected && this.player?.isConnected === true &&
+      this.player?.isPaused === false && this.player?.playerState === 'PLAYING';
   }
   get snapshot(): GoogleCastPlaybackSnapshot {
     return { connected: this.connected, deviceName: this.deviceName, position: this.position,
@@ -194,7 +203,7 @@ export class GoogleCastRemoteController {
     const controller = this.remote;
     if (!controller?.addEventListener || !controller.removeEventListener) return;
     const events = ['isConnectedChanged','isPausedChanged','currentTimeChanged',
-      'durationChanged','volumeLevelChanged'];
+      'durationChanged','volumeLevelChanged','playerStateChanged'];
     const handle = () => this.publish();
     for (const event of events) controller.addEventListener(event, handle);
     this.unsubscribePlayer = () => {
@@ -234,6 +243,7 @@ export class GoogleCastRemoteController {
         throw new Error('Cast was cancelled after media load');
       }
       this.session = session;
+      this.receiverWasConnected = false;
       this.player = new env.cast!.framework.RemotePlayer();
       this.remote = new env.cast!.framework.RemotePlayerController(this.player);
       this.observeRemotePlayer();
@@ -246,6 +256,27 @@ export class GoogleCastRemoteController {
       }
       throw error;
     }
+  }
+  /** Reattach to a Cast session only when the receiver is already showing
+   * this exact approved source. Never load or switch the TV during rejoin. */
+  tryAttachSameSource(media: PublicCastMedia): boolean {
+    if (typeof window === 'undefined') return false;
+    const approved = resolvePublicCastMedia(media.url);
+    if (!approved || approved.mimeType !== media.mimeType) return false;
+    const env = castEnvironment();
+    if (!frameworkReady(env)) return false;
+    const session = env.cast!.framework.CastContext.getInstance().getCurrentSession();
+    if (!session || session.getMediaSession?.()?.media?.contentId !== approved.url) return false;
+    if (this.session === session && this.connected) return true;
+    this.unsubscribePlayer?.();
+    this.generation++;
+    this.session = session;
+    this.receiverWasConnected = false;
+    this.player = new env.cast!.framework.RemotePlayer();
+    this.remote = new env.cast!.framework.RemotePlayerController(this.player);
+    this.observeRemotePlayer();
+    this.publish();
+    return true;
   }
   toggle(): boolean {
     if (!this.connected || !this.remote) return false;
@@ -265,8 +296,13 @@ export class GoogleCastRemoteController {
   disconnect(): void {
     this.generation++;
     this.unsubscribePlayer?.(); this.unsubscribePlayer = null;
-    if (this.connected) castEnvironment().cast?.framework.CastContext.getInstance().endCurrentSession(true);
+    if (this.session && typeof window !== 'undefined') {
+      const context = castEnvironment().cast?.framework.CastContext.getInstance();
+      if (context?.getCurrentSession() === this.session)
+        context.endCurrentSession(true);
+    }
     this.session = null; this.player = null; this.remote = null;
+    this.receiverWasConnected = false;
     this.publish();
   }
 }
