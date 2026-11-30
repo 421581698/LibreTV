@@ -114,19 +114,23 @@ async function discoverLan() {
     });
     setTimeout(finish, 2400);
   });
-  const devices = [];
-  for (const location of locations) {
+  // Concurrent bounded probes prevent one unresponsive TV from blocking all
+  // discovery beyond the HTTPS gateway's ten-second request deadline.
+  const descriptions = await Promise.all([...locations].map(async location => {
     try {
       const response = await fetch(location, {
         redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
       });
-      const descriptor = parseRendererDescription(await boundedBody(response), location);
-      if (!descriptor) continue;
-      registered.set(descriptor.id, { ...descriptor, expires: Date.now() + DEVICE_LIFETIME_MS });
-      devices.push({ id: descriptor.id, name: descriptor.name, manufacturer: descriptor.manufacturer });
-    } catch { /* no fake devices or arbitrary network fallbacks */ }
+      return parseRendererDescription(await boundedBody(response), location);
+    } catch { return null; }
+  }));
+  const devices = new Map();
+  for (const descriptor of descriptions) {
+    if (!descriptor) continue;
+    registered.set(descriptor.id, { ...descriptor, expires: Date.now() + DEVICE_LIFETIME_MS });
+    devices.set(descriptor.id, { id: descriptor.id, name: descriptor.name, manufacturer: descriptor.manufacturer });
   }
-  return devices;
+  return [...devices.values()];
 }
 function escapeXml(value) {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -201,6 +205,8 @@ async function execute(input) {
   if (typeof input.deviceId !== 'string' || !idPattern.test(input.deviceId)) throw Error('Invalid device ID');
   const device = registered.get(input.deviceId);
   if (!device || device.expires < Date.now()) throw Error('Device not discovered recently');
+  // Active, successfully registered receiver sessions remain controllable beyond five minutes.
+  device.expires = Date.now() + DEVICE_LIFETIME_MS;
   switch (input.action) {
     case 'status': return receiverStatus(device);
     case 'load':
