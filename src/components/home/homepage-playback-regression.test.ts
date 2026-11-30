@@ -466,7 +466,7 @@ describe('首页与播放页回归契约', () => {
     expect(player).toContain('restoredRef.current = true;\n        restoreCleanupRef.current?.();\n        restoreCleanupRef.current = null;\n        video.play().catch(() => {');
     // Native HLS cannot guarantee either manual resolution. Both 1080P and 4K
     // must stop rather than silently reducing quality.
-    expect((player.match(/if \(readQualityPreference\(\) !== 'auto'\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((player.match(/if \(readQualityPreference\(cinemaMode\) !== 'auto'\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(player).toContain('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K');
     expect(player).toContain('restoreCleanupRef.current?.();\n        restoreCleanupRef.current = null;\n        video.play().catch(() => {');
     expect(player).toContain('artRef.current?.pause()');
