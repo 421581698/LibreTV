@@ -27,7 +27,8 @@ describe('Cinema Route Engine V3.0.3',()=>{
    {sourceKey:'high',vodId:'1',apiVerified:true},
    {sourceKey:'unknown',vodId:'1',apiVerified:true}],
    {sourceHealth:{low:sample({heightMax:720}),high:sample()},
-    resourceHealth:{},qualityMap:{}},{minimumHeight:1080},now);
+    resourceHealth:{},qualityMap:{'low:1':{from:'play',height:720,timestamp:now},
+      'high:1':{from:'play',height:1080,timestamp:now}}},{minimumHeight:1080},now);
   expect(ranked.map(x=>x.candidate.sourceKey)).toEqual(['high','unknown','low']);
   expect(ranked[2].compatibility).toBe('insufficient');
  });
