@@ -830,3 +830,11 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-dolby-audio-grid > .cinema-v4-dolby-card:first-child {
   grid-column: 1 / -1;
 }
+
+/* Locked Cinema AV ordering: Vision, verified 4K, compact quality tiers, sound. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-vision {
+  display: grid; gap: 6px; margin-bottom: 10px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-vision .cinema-v4-dolby-card {
+  min-height: 44px; padding: 8px;
+}
