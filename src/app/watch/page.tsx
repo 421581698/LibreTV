@@ -2,7 +2,6 @@
 
 import { assessIpadMovieIdentity } from '@/core/identity/assess-media';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
-import { useAutomaticIpadPlaybackRecovery } from '@/core/playback/recovery';
 import { isDistinctIpadEpisode, resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { historyIdFor } from '@/lib/history-id';
 import { verifiedCatalogueId } from '@/core/state/catalogue-id';
@@ -119,9 +118,6 @@ function WatchContent() {
   const indexParam = isIpadEditionPlayback
     ? (Number.isSafeInteger(rawIndex) && rawIndex >= 0 ? rawIndex : -1)
     : parseInt(searchParams.get('index') || '0', 10) || 0;
-  const [runtimeRecovery, setRuntimeRecovery] = useState({ episodeKey: '', attempt: 0, position: 0 });
-  const recoveryEpisodeKey = sourceKey + ':' + vodId + ':' + indexParam;
-  const runtimeRecoveryRequested = runtimeRecovery.episodeKey === recoveryEpisodeKey && runtimeRecovery.attempt > 0;
   const [reversed, setReversed] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<'episodes' | 'sources' | 'details'>('episodes');
   const [watchClock, setWatchClock] = useState({ position: 0, duration: 0 });
@@ -245,29 +241,17 @@ function WatchContent() {
       typeNames: [detailQuery.data.videoInfo?.typeName],
     }) : null;
   const identityMismatch = Boolean(identityAssessment && identityAssessment.status !== 'verified');
-  // No new intermediate UI: on mismatch, silently verify other enabled providers
-  // before showing the existing fail-closed playback error.
-  const requiresAutomaticRecovery = isIpadEditionPlayback && Boolean(vodId && titleParam.trim() && (
-    identityMismatch || runtimeRecoveryRequested || (verified && (!source || detailQuery.isError || (detailQuery.data && episodes.length === 0)))
-  ));
-  const identityRecoveryPending = useAutomaticIpadPlaybackRecovery({
-    enabled: Boolean(verified && requiresAutomaticRecovery),
-    expected: expectedIpadIdentity,
-    sourceKey, vodId, index: indexParam, query: searchParams.toString(), router,
-    requestKey: runtimeRecoveryRequested ? String(runtimeRecovery.attempt) : 'initial',
-    resumePosition: runtimeRecoveryRequested ? runtimeRecovery.position : undefined,
-    episodeLabel: identityAssessment?.status === 'verified'
-      ? detailQuery.data?.episodeItems?.[indexParam]?.title : undefined,
-  });
+  // Route Engine V3.0.3: no background CMS provider selection.
+  // Identity mismatch fails closed; users select another route manually.
   const identityExitRef = useRef('');
   useEffect(() => {
-    if (!verified || !identityMismatch || identityRecoveryPending) return;
+    if (!verified || !identityMismatch) return;
     const key = searchParams.toString();
     if (identityExitRef.current === key) return;
     identityExitRef.current = key;
     toast('暂时没有可确认的播放资源，请稍后重试。', 'info');
     router.replace(catalogueReturnHref || '/ipad-edition/search?q=' + encodeURIComponent(titleParam));
-  }, [verified, identityMismatch, identityRecoveryPending, searchParams, toast, router, catalogueReturnHref, titleParam]);
+  }, [verified, identityMismatch, searchParams, toast, router, catalogueReturnHref, titleParam]);
   const videoTitle = isReadableTitle(titleParam) ? titleParam.trim() : isReadableTitle(detailTitle) ? detailTitle : '未知视频';
   const displayedPosition = scrubbingPosition ?? watchClock.position;
   const hasFiniteDuration = Number.isFinite(watchClock.duration) && watchClock.duration > 0;
@@ -1162,9 +1146,6 @@ function WatchContent() {
       </div>
     );
   }
-  if (requiresAutomaticRecovery && identityRecoveryPending && !runtimeRecoveryRequested) {
-    return <div className="min-h-screen flex items-center justify-center" role="status" aria-label="正在核验备用播放资源"><Spinner size="lg" /></div>;
-  }
   if (!source) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
@@ -1294,22 +1275,9 @@ function WatchContent() {
                   onPlaybackSample={(sample) => useAppStore.getState().recordPlaybackSample(sample)}
                   onRequestFullscreen={requestWatchFullscreen}
                   onRequestSwitchSource={() => {
-                    const video = playerFrameRef.current?.querySelector('video');
-                    const position = video && Number.isFinite(video.currentTime) ? video.currentTime : watchClockRef.current.position;
-                    if (video && Number.isFinite(video.currentTime)) {
-                      setWatchClock((current) => ({ ...current, position: video.currentTime }));
-                    }
                     if (isIpadEditionPlayback) {
-                      // Background source recovery only, bounded to two requests
-                      // for the same film/episode. Never open a new selection UI.
-                      setRuntimeRecovery((previous) => {
-                        if (previous.episodeKey === recoveryEpisodeKey && previous.attempt >= 2) return previous;
-                        return {
-                          episodeKey: recoveryEpisodeKey,
-                          attempt: previous.episodeKey === recoveryEpisodeKey ? previous.attempt + 1 : 1,
-                          position,
-                        };
-                      });
+                      // A network stall can suggest manual action, never switch.
+                      toast('当前线路播放异常；如需换线，请手动打开“线路”并选择。', 'info');
                       return;
                     }
                     setSwitchOpen(true);

@@ -15,6 +15,8 @@ import { useFocusTrap } from './use-focus-trap';
 import { QualityBadge } from './quality-badge';
 import { useQualityProbe } from './use-quality-probe';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
+import { rankCinemaRoutes } from '@/core/cinema/route/ranking';
+import { maySwitchCinemaRoute } from '@/core/cinema/route/guard';
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { matchesIpadMovieIdentity } from '@/core/identity/assess-media';
@@ -157,20 +159,30 @@ export function SwitchSourceModal({
 
         // 2) 并发测速（详情接口耗时）并获取集数
         setPhase('testing');
-        await Promise.all(
-          matched.map(async (c) => {
-            const r = await api.detailSpeed(c.result.vodId,
-              isIpadCinema && c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl)
-                ? { ...c.source, url: c.result.sourceUrl } : c.source,
-              controller.signal);
-            if (cancelled) return;
-            const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
-            c.ok = trusted;
-            c.ms = r.ms;
-            c.episodes = trusted ? (r.detail?.episodes.length ?? 0) : 0;
-            c.error = trusted ? undefined : r.ok ? '影片身份或年份不匹配' : r.error;
-          })
-        );
+        // These are metadata/identity probes, NOT real fragment bandwidth.
+        // iPad: bounded two-worker detail checks avoid monopolizing playback.
+        const verify = async (c: Candidate) => {
+          const r = await api.detailSpeed(c.result.vodId,
+            isIpadCinema && c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl)
+              ? { ...c.source, url: c.result.sourceUrl } : c.source,
+            controller.signal);
+          if (cancelled) return;
+          const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
+          c.ok = trusted;
+          c.ms = r.ms;
+          c.episodes = trusted ? (r.detail?.episodes.length ?? 0) : 0;
+          c.error = trusted ? undefined : r.ok ? '影片身份或年份不匹配' : r.error;
+        };
+        if (isIpadCinema) {
+          let next = 0;
+          await Promise.all(Array.from({ length: Math.min(2, matched.length) }, async () => {
+            while (!controller.signal.aborted && next < matched.length) {
+              await verify(matched[next++]);
+            }
+          }));
+        } else {
+          await Promise.all(matched.map(verify));
+        }
         if (cancelled) return;
         setCandidates(matched);
         setPhase('done');
@@ -198,10 +210,12 @@ export function SwitchSourceModal({
   // 测速完成后补探画质：用户正是在这里比较来源，「快」和「清楚」要能一起看。
   // 只探测速成功的候选——详情接口都打不通的源，再花 8s 探 m3u8 没有意义。
   useEffect(() => {
-    if (phase !== 'done') return;
+    // iPad is commonly playing behind this panel. No automatic batch quality
+    // probe can compete for network bandwidth with the active stream.
+    if (phase !== 'done' || isIpadCinema) return;
     const targets = candidates.filter((c) => c.ok).map((c) => c.result);
     if (targets.length > 0) probe(targets);
-  }, [phase, candidates, probe]);
+  }, [phase, candidates, probe, isIpadCinema]);
 
   const sorted = useMemo(() => {
     const playbackRank = new Map<string, number>(
@@ -213,6 +227,23 @@ export function SwitchSourceModal({
         store.playbackResourceHealth,
       ).map((candidate, index) => [`${candidate.sourceKey}_${candidate.vodId}`, index] as const)
     );
+    if (isIpadCinema) {
+      const ranked = rankCinemaRoutes(
+        candidates.map(c => ({
+          sourceKey: c.source.key,
+          vodId: String(c.result.vodId),
+          apiVerified: c.ok === true,
+          item: c,
+        })),
+        {
+          sourceHealth: store.playbackHealth,
+          resourceHealth: store.playbackResourceHealth,
+          qualityMap: { ...store.qualityMap, ...qualities },
+        },
+      );
+      // Ranking is only a view of evidence; nothing switches automatically.
+      return ranked.map(entry => entry.candidate.item);
+    }
     return [...candidates].sort((a, b) => {
       const aCurrent = isCurrentCandidate(a, currentSourceKey, currentVodId);
       const bCurrent = isCurrentCandidate(b, currentSourceKey, currentVodId);
@@ -234,7 +265,7 @@ export function SwitchSourceModal({
       const msB = b.ok ? b.ms ?? 99_999 : 99_999;
       return msA - msB;
     });
-  }, [candidates, currentSourceKey, currentVodId, qualities, store.qualityMap, store.playbackHealth, store.playbackResourceHealth]);
+  }, [candidates, currentSourceKey, currentVodId, qualities, store.qualityMap, store.playbackHealth, store.playbackResourceHealth, isIpadCinema]);
 
   /**
    * 面板展示的源：优先用户点过的那个；还没点过时先落到「第一个可切换的源」——
@@ -304,6 +335,17 @@ export function SwitchSourceModal({
   };
 
   const switchTo = (c: Candidate) => {
+    if (isIpadCinema && !maySwitchCinemaRoute({
+      cause: 'user',
+      from: currentSourceKey + ':' + currentVodId,
+      to: c.source.key + ':' + c.result.vodId,
+      sourceVerified: c.ok === true,
+      episodeVerified: Boolean(c.episodes),
+      qualityCompatible: true, // Quality compatibility is checked below.
+    })) {
+      toast('请确认影片及线路可用后手动切换；当前线路保持不变。', 'warning');
+      return;
+    }
     if (!c.episodes) {
       toast('该源无可用播放资源', 'warning');
       return;
