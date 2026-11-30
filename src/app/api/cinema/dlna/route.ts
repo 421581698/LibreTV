@@ -7,16 +7,18 @@ const jsonError = (message: string, status: number) =>
   Response.json({ error: message }, { status, headers: { 'Cache-Control': 'no-store' } });
 
 /** Disabled by default. The browser never receives the bridge secret. */
-function upstreamConfig(): { url: string; secret: string } | null {
+function upstreamConfig(): { url: string; secret: string; accessKey: string } | null {
   const raw = process.env.CINEMA_DLNA_BRIDGE_URL;
   const secret = process.env.CINEMA_DLNA_BRIDGE_TOKEN;
-  if (process.env.CINEMA_DLNA_ENABLED !== 'true' || !raw || !secret || secret.length < 32) return null;
+  const accessKey = process.env.CINEMA_DLNA_USER_ACCESS_KEY;
+  if (process.env.CINEMA_DLNA_ENABLED !== 'true' || !raw || !secret || secret.length < 32 ||
+    !accessKey || accessKey.length < 32 || accessKey === secret) return null;
   try {
     const url = new URL(raw);
     if (url.protocol !== 'https:' || url.username || url.password || url.port ||
       url.search || url.hash || url.pathname !== '/api/cinema/dlna' ||
       !url.hostname.includes('.')) return null;
-    return { url: url.href, secret };
+    return { url: url.href, secret, accessKey };
   } catch { return null; }
 }
 function validate(input: unknown): input is Record<string, unknown> {
@@ -38,9 +40,19 @@ function validate(input: unknown): input is Record<string, unknown> {
   }
   return true;
 }
+function authorized(provided: string | null, expected: string): boolean {
+  if (!provided || provided.length > 256) return false;
+  let mismatch = provided.length ^ expected.length;
+  for (let i = 0; i < Math.max(provided.length, expected.length); i++) {
+    mismatch |= (provided.charCodeAt(i) || 0) ^ (expected.charCodeAt(i) || 0);
+  }
+  return mismatch === 0;
+}
 export async function POST(request: Request): Promise<Response> {
   const upstream = upstreamConfig();
   if (!upstream) return jsonError('DLNA bridge not configured', 404);
+  if (!authorized(request.headers.get('x-cinema-dlna-access'), upstream.accessKey))
+    return jsonError('DLNA user authorization required', 401);
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) return jsonError('Invalid origin', 403);
   const site = request.headers.get('sec-fetch-site');
