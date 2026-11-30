@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { GoogleCastRemoteController, prepareGoogleCastSdk, resolvePublicCastMedia } from '@/core/cinema/cast/google-cast';
+import { GoogleCastRemoteController, prepareGoogleCastSdk, resolvePublicCastMedia, type GoogleCastPlaybackSnapshot } from '@/core/cinema/cast/google-cast';
 
 type RemoteVideo = HTMLVideoElement & {
   webkitShowPlaybackTargetPicker?: () => void;
@@ -18,10 +18,20 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [receiver, setReceiver] = useState<GoogleCastPlaybackSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const controller = useRef<GoogleCastRemoteController | null>(null);
   const activeUrl = useRef(mediaUrl);
+  useEffect(() => {
+    const current = controller.current;
+    if (!current) return;
+    return current.subscribe(snapshot => {
+      setReceiver(snapshot);
+      setConnected(snapshot.connected);
+      if (!snapshot.connected) setNotice('电视连接已断开，可以重新选择设备。');
+    });
+  }, [connected]);
   useEffect(() => {
     if (activeUrl.current !== mediaUrl) {
       activeUrl.current = mediaUrl;
@@ -29,6 +39,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       // the newly selected source or a privileged/expired media URL.
       if (controller.current?.connected) controller.current.disconnect();
       setConnected(false);
+      setReceiver(null);
       setNotice('');
       setOpen(false);
     }
@@ -64,6 +75,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       await next.connectAndLoad(directMedia, video?.currentTime ?? 0, video?.paused ?? false);
       if (!next.connected) throw new Error('No confirmed Cast session');
       controller.current = next;
+      setReceiver(next.snapshot);
       setConnected(true);
       setNotice('电视已接收媒体。可从这里控制播放。');
       // The TV now independently buffers; never pause the phone video before
@@ -71,6 +83,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       video?.pause();
     } catch {
       setConnected(false);
+      setReceiver(null);
       setNotice('连接或传输失败。请确认电视支持 Google Cast 与当前媒体格式。');
     } finally {
       setBusy(false);
@@ -86,6 +99,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const disconnect = () => {
     controller.current?.disconnect();
     setConnected(false);
+    setReceiver(null);
     setNotice('已结束电视投屏。手机播放可手动继续。');
   };
   const video = getVideo() as RemoteVideo | null;
@@ -106,6 +120,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       </div>
       {connected && controller.current?.connected ? <>
         <p>Google Cast · 设备已连接</p>
+        <p role="status" aria-live="polite">电视状态：{receiver?.paused ? '已暂停' : '播放中'}{receiver ? ` · ${Math.floor(receiver.position)} 秒` : ''}</p>
         <div className="cinema-v10-cast-remote">
           <button type="button" onClick={() => command(() => controller.current!.toggle())}>播放 / 暂停</button>
           <button type="button" onClick={() => command(() => controller.current!.seek(Math.max(0, controller.current!.position - 10)))}>后退 10 秒</button>
