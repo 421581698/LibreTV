@@ -30,6 +30,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const [connected, setConnected] = useState(false);
   const [receiver, setReceiver] = useState<GoogleCastPlaybackSnapshot | null>(null);
   const [dlnaDevices, setDlnaDevices] = useState<DlnaDevice[]>([]);
+  const [dlnaAccess, setDlnaAccess] = useState('');
   const [dlnaState, setDlnaState] = useState<DlnaTransportState | null>(null);
   const [dlnaDeviceId, setDlnaDeviceId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -176,10 +177,15 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   };
   const discoverDlna = async () => {
     if (busy) return;
+    if (dlnaAccess.length < 32) {
+      setNotice('请先输入管理员授权的 DLNA 本次会话访问口令。');
+      return;
+    }
     const config = {
       verified: true,
       origin: window.location.origin,
       endpoint: window.location.origin + '/api/cinema/dlna',
+      accessToken: dlnaAccess,
     };
     const candidate = createVerifiedDlnaBridge(config);
     if (!candidate) {
@@ -294,8 +300,12 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
         </button> : <button type="button" disabled={busy} onClick={() => void connectGoogle()}>
           {busy ? '正在连接…' : '选择 Google Cast 电视'}
         </button>}
-        <button type="button" disabled={busy} onClick={() => void discoverDlna()}>
-          {busy ? '正在发现…' : '查找 DLNA / UPnP 电视'}
+        <input type="password" aria-label="DLNA 访问口令"
+          autoComplete="off" maxLength={256} value={dlnaAccess}
+          onChange={event => setDlnaAccess(event.target.value)}
+          placeholder="DLNA 授权口令（仅本次会话）" />
+        <button type="button" disabled={busy || dlnaAccess.length < 32} onClick={() => void discoverDlna()}>
+          {busy ? '正在发现…' : '验证并发现 DLNA 电视'}
         </button>
         {dlnaDevices.map(device => <button type="button" disabled={busy}
           key={device.id} onClick={() => void connectDlna(device)}>
