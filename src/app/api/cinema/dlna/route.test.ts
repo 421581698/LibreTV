@@ -68,4 +68,18 @@ describe('Cinema Stage 09 hosted DLNA gateway security', () => {
     expect((init.headers as Record<string, string>)['x-cinema-dlna-access']).toBeUndefined();
     expect(init.redirect).toBe('error');
   });
+  it('bounds chunked user requests and upstream responses before JSON parsing', async () => {
+    const upstream = vi.fn(async () => new Response('x'.repeat(70_000), { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const huge = new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-cinema-dlna-access': access },
+      body: JSON.stringify({ action: 'discover', padding: 'y'.repeat(10_000) }),
+    });
+    expect((await POST(huge)).status).toBe(413);
+    expect(upstream).not.toHaveBeenCalled();
+    expect((await POST(request({ action: 'discover' }, { access }))).status).toBe(502);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
 });

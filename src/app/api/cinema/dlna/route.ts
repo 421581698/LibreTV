@@ -48,6 +48,34 @@ function authorized(provided: string | null, expected: string): boolean {
   }
   return mismatch === 0;
 }
+class DlnaBodyLimitError extends Error {}
+
+/** Bound network bodies while streaming, before allocating or parsing JSON. */
+async function readDlnaBody(body: ReadableStream<Uint8Array> | null, limit: number): Promise<string> {
+  if (!body) throw new Error('Missing DLNA JSON body');
+  const reader = body.getReader();
+  const blocks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) throw new DlnaBodyLimitError();
+      blocks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const complete = new Uint8Array(total);
+  let offset = 0;
+  for (const block of blocks) {
+    complete.set(block, offset);
+    offset += block.byteLength;
+  }
+  return new TextDecoder().decode(complete);
+}
 export async function POST(request: Request): Promise<Response> {
   const upstream = upstreamConfig();
   if (!upstream) return jsonError('DLNA bridge not configured', 404);
@@ -62,8 +90,12 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const declared = request.headers.get('content-length');
     if (declared && Number(declared) > 4096) return jsonError('Request too large', 413);
-    const body = await request.text();
-    if (new TextEncoder().encode(body).byteLength > 4096) return jsonError('Request too large', 413);
+    let body: string;
+    try { body = await readDlnaBody(request.body, 4096); }
+    catch (error) {
+      if (error instanceof DlnaBodyLimitError) return jsonError('Request too large', 413);
+      throw error;
+    }
     const parsed: unknown = JSON.parse(body);
     if (!validate(parsed)) return jsonError('Invalid DLNA action', 400);
     const response = await fetch(upstream.url, {
@@ -75,8 +107,12 @@ export async function POST(request: Request): Promise<Response> {
     if (!response.ok) return jsonError('DLNA bridge refused request', 502);
     const length = response.headers.get('content-length');
     if (length && Number(length) > 65536) return jsonError('DLNA bridge response too large', 502);
-    const data = await response.text();
-    if (new TextEncoder().encode(data).byteLength > 65536) return jsonError('DLNA bridge response too large', 502);
+    let data: string;
+    try { data = await readDlnaBody(response.body, 65536); }
+    catch (error) {
+      if (error instanceof DlnaBodyLimitError) return jsonError('DLNA bridge response too large', 502);
+      throw error;
+    }
     return Response.json(JSON.parse(data), { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return jsonError('DLNA bridge unavailable', 502);
