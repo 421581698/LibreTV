@@ -92,10 +92,11 @@ export function createVerifiedDlnaBridge(
         body: JSON.stringify(body),
       });
       if (!response.ok || response.type === 'opaque') throw new DlnaBridgeError('DLNA bridge request rejected');
-      const declared = Number(response.headers.get('content-length'));
+      const declaredHeader = response.headers.get('content-length');
+      const declared = declaredHeader === null ? 0 : Number(declaredHeader);
       if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) throw new DlnaBridgeError('DLNA bridge response too large');
       const text = await response.text();
-      if (text.length > MAX_RESPONSE_BYTES) throw new DlnaBridgeError('DLNA bridge response too large');
+      if (new TextEncoder().encode(text).byteLength > MAX_RESPONSE_BYTES) throw new DlnaBridgeError('DLNA bridge response too large');
       return convert(JSON.parse(text) as unknown);
     } catch (error) {
       if (error instanceof DlnaBridgeError) throw error;
