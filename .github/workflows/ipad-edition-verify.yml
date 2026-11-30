@@ -125,6 +125,8 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test -- --reporter=dot
+      - name: DLNA SSDP SOAP sidecar security and API regression
+        run: node --test services/cinema-dlna-bridge/bridge.test.mjs
       - name: Two-instance isolated cancellation protocol integration smoke
         run: node scripts/ipad-edition-two-instance-cancel-smoke.mjs
       - name: AV1 decoded-frame timing extractor regression
