@@ -2717,34 +2717,14 @@ export function PlayerShell({
       {cinemaMode && (cinemaPanel === 'audio' || cinemaPanel === 'subtitles') && (
         <div className="cinema-v4-panel-heading" role="group" aria-label="音频与字幕分类">
           <div className="cinema-v4-panel-tabs">
-            <button type="button" aria-pressed={cinemaPanel === 'audio'} onClick={() => onCinemaPanelChange?.('audio')}>音画增强</button>
+            <button type="button" aria-pressed={cinemaPanel === 'audio'} onClick={() => onCinemaPanelChange?.('audio')}>音轨</button>
             <button type="button" aria-pressed={cinemaPanel === 'subtitles'} onClick={() => onCinemaPanelChange?.('subtitles')}>字幕</button>
           </div>
           <button type="button" className="cinema-v4-panel-close" aria-label="关闭音频与字幕设置" onClick={onCloseCinemaPanel}>×</button>
         </div>
       )}
       {cinemaMode && cinemaPanel === 'audio' && (
-        <div className="cinema-v4-dolby-panel" role="group" aria-label="影院音画增强与可用 Dolby 源">
-          <p className="cinema-v4-dolby-section">画质增强</p>
-          <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
-            aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
-            <strong>{dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先' : 'Cinema 画质增强'}</strong><span>{dolbyVisionFormatReport?.declarations?.length ? '源站格式声明 · 输出待真机验证' : 'SDR 视频处理 · 非 Dolby Vision'}</span>
-          </button>
-          <p className="cinema-v4-dolby-section">影院音效</p>
-          <div className="cinema-v4-dolby-audio-grid">
-            <button type="button" className="cinema-v4-dolby-card" aria-pressed={currentDolbyChoice.audio || (cinemaSoundActive.url===url && cinemaSoundActive.audio)}
-              onClick={() => requestDolbyCard('audio')}>
-              <strong>{knownDolbyAudioCodecs.length ? 'Dolby Audio 音轨优先' : 'Cinema 音效增强'}</strong><span>{knownDolbyAudioCodecs.length ? 'AC-3 / E-AC-3 声明 · 输出未验证' : 'PCM 动态音效 · 非 Dolby 解码'}</span>
-            </button>
-            <button type="button" className="cinema-v4-dolby-card" aria-pressed={cinemaSoundActive.url===url && cinemaSoundActive.spatial}
-              data-cinema-spatial-processing={cinemaSoundActive.url === url && cinemaSoundActive.spatial ? 'active-virtual-hrtf' : 'inactive'}
-              onClick={() => requestDolbyCard('atmos')}>
-              <strong>Cinema 空间音效</strong><span>HRTF 虚拟空间音频 · 非 Dolby Atmos</span>
-            </button>
-          </div>
-          <p className="cinema-v4-dolby-status" role="status">{dolbyCardStatus}</p>
-          {audioTrackOptions.length > 1 && <div className="mt-4 border-t border-white/15 pt-3" data-testid="cinema-audio-track-controls">{renderAudioTrackOptions()}</div>}
-        </div>
+        <div className="cinema-v4-dolby-panel" role="group" aria-label="音轨">{audioTrackOptions.length > 1 ? <div data-testid="cinema-audio-track-controls">{renderAudioTrackOptions()}</div> : <p>当前无其他可选音轨</p>}</div>
       )}
       {cinemaMode && cinemaPanel === 'subtitles' && (
         <div className="cinema-v4-subtitle-panel" role="group" aria-label="字幕选择">
@@ -2796,7 +2776,7 @@ export function PlayerShell({
         </div>
       )}
       {(!cinemaMode || cinemaPanel === 'quality') && <div className={cinemaMode ? 'cinema-v4-quality-panel' : 'player-quality-controls absolute right-3 top-3 z-20 flex flex-col items-end gap-2'}>
-        {cinemaMode && <div className="cinema-v4-quality-heading"><strong>播放画质</strong><button type="button" className="cinema-v4-panel-close" onClick={onCloseCinemaPanel} aria-label="关闭画质设置">×</button></div>}
+        {cinemaMode && <div className="cinema-v4-quality-heading"><strong>画质与音效</strong><button type="button" className="cinema-v4-panel-close" onClick={onCloseCinemaPanel} aria-label="关闭画质设置">×</button></div>}
         {!cinemaMode && <button
           type="button"
           className="player-quality-badge"
@@ -2810,8 +2790,8 @@ export function PlayerShell({
         {(cinemaMode || qualityPanelOpen) && (
           <div className="w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-black/90 p-3 text-white shadow-2xl backdrop-blur-xl">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-semibold">播放画质</span>
-              <span className="text-[10px] text-white/55">{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
+              <span className="text-sm font-semibold">画质</span>
+              <span className={cinemaMode ? "hidden" : "text-[10px] text-white/55"}>{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {([
@@ -2860,13 +2840,36 @@ export function PlayerShell({
                 </button>
               ))}
             </div>
+            {cinemaMode && <div className="cinema-av-enhancements" role="group" aria-label="影音增强">
+          <p className="cinema-v4-dolby-section">画质增强</p>
+          <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
+            aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
+            <strong>{dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先' : '画质增强'}</strong><span>{dolbyVisionFormatReport?.declarations?.length ? '源站格式声明 · 输出待真机验证' : 'SDR 视频处理 · 非 Dolby Vision'}</span>
+          </button>
+          <p className="cinema-v4-dolby-section">影院音效</p>
+          <div className="cinema-v4-dolby-audio-grid">
+            <button type="button" className="cinema-v4-dolby-card" aria-pressed={currentDolbyChoice.audio || (cinemaSoundActive.url===url && cinemaSoundActive.audio)}
+              onClick={() => requestDolbyCard('audio')}>
+              <strong>{knownDolbyAudioCodecs.length ? 'Dolby Audio 音轨优先' : '音效增强'}</strong><span>{knownDolbyAudioCodecs.length ? 'AC-3 / E-AC-3 声明 · 输出未验证' : 'PCM 动态音效 · 非 Dolby 解码'}</span>
+            </button>
+            <button type="button" className="cinema-v4-dolby-card" aria-pressed={cinemaSoundActive.url===url && cinemaSoundActive.spatial}
+              data-cinema-spatial-processing={cinemaSoundActive.url === url && cinemaSoundActive.spatial ? 'active-virtual-hrtf' : 'inactive'}
+              onClick={() => requestDolbyCard('atmos')}>
+              <strong>空间音频</strong><span>HRTF 虚拟空间音频 · 非 Dolby Atmos</span>
+            </button>
+          </div>
+          <p className="cinema-v4-dolby-status" role="status">{dolbyCardStatus}</p>
+          
+        </div>}
             <div className="mt-3 space-y-1 text-xs text-white/75">
+              <div className={cinemaMode ? "hidden" : "space-y-1"}>
               <p>源站 4K：{getAdvertised4kStatus(availableQualityHeights, availableQualityLevelCount, qualityMetadataComplete) === 'advertised' ? 'HLS 清单声明有 4K（不代表当前解码为 4K）' : getAdvertised4kStatus(availableQualityHeights, availableQualityLevelCount, qualityMetadataComplete) === 'not-advertised' ? 'HLS 清单未声明 4K' : '无法验证（档位分辨率元数据缺失）'}</p>
               <p>可用档位：{availableQualityHeights.length ? availableQualityHeights.map((height) => `${height}P`).join(' / ') : availableQualityLevelCount > 0 ? `已读取 ${availableQualityLevelCount} 个 HLS 档位，但分辨率元数据缺失` : '暂不可读取'}</p>
               <p>当前实际解码：{actualQualityHeight > 0 ? `${actualQualityWidth > 0 ? `${actualQualityWidth}×` : ''}${actualQualityHeight}（${actualQualityHeight}P）` : '等待视频解码'}</p>
               <p>当前 HLS 档位：{qualityControlMode !== 'hls' ? '当前播放路径不支持档位读取' : selectedHlsRendition ? `Level ${selectedHlsRendition.index} · ${selectedHlsRendition.height > 0 ? `${selectedHlsRendition.height}P` : '分辨率未知'} · ${selectedHlsRendition.bitrate > 0 ? `${(selectedHlsRendition.bitrate / 1_000_000).toFixed(2)} Mbps` : '码率未知'}` : '等待 HLS 选择档位'}</p>
               <p>实测视频片段码率：{observedMediaBitrateKbps > 0 ? `${(observedMediaBitrateKbps / 1000).toFixed(2)} Mbps` : '等待视频分片'}</p>
               <p>最近分片下载吞吐：{observedThroughputKbps > 0 ? `${(observedThroughputKbps / 1000).toFixed(2)} Mbps` : '等待网络采样'}</p>
+              </div>
               {qualityNotice && <p role="status" className="pt-1 text-amber-300">{qualityNotice}</p>}
               {networkQualityWarning && <p role="alert" className="pt-1 text-amber-300">{networkQualityWarning}</p>}
             </div>

@@ -752,3 +752,16 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-controls-hidden .cinema-edge-lock,
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-panel-open .cinema-edge-lock,
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-v4-locked .cinema-edge-lock { visibility:hidden; pointer-events:none; }
+
+/* Unified AV overlay: video geometry is unchanged; no independent glass sheet. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel {
+  inset: 0 0 0 auto; width: 40%; max-width: none; max-height: none;
+  box-sizing: border-box; padding: max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) 20px;
+  border: 0; border-radius: 0; box-shadow: none; background: linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.96));
+  backdrop-filter: none; -webkit-backdrop-filter: none; overflow-y: auto; overscroll-behavior: contain;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel button[aria-pressed="true"] { color:#79baff; background:rgba(0,122,255,.22); }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel button { min-height:44px; }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-enhancements { display:grid; gap:6px; margin-top:12px; }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-av-enhancements .cinema-v4-dolby-card { min-height:44px; padding:8px; }
+@media (max-width: 650px) { .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel { width:min(100%,340px); } }
