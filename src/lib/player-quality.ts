@@ -1,4 +1,4 @@
-export type QualityPreference = 'auto' | '1080' | '4k';
+export type QualityPreference = 'auto' | '720' | '1080' | '4k';
 
 export interface QualityLevelOption {
   index: number;
@@ -29,8 +29,8 @@ export interface QualitySelection {
 
 /**
  * Resolve a manual rendition without silently selecting a lower tier.
- * 1080P is a strict ceiling; 4K mode selects the best available <=2160p
- * and reports when the source does not advertise a 4K rendition.
+ * Manual 720P, 1080P and 4K select only a verified rendition in the requested tier.
+ * Missing tiers pause rather than silently downgrade.
  */
 export function resolveQualitySelection(
   input: QualityLevelOption[],
@@ -44,11 +44,11 @@ export function resolveQualitySelection(
   // Manual = fixed tier, NOT an upper bound or a best-effort preference.
   // A source with only 720P must never be used as a silent 1080P fallback,
   // and 4K selection must never silently become 1080P or adaptive.
-  const min=preference==='1080'?1000:2000;
-  const max=preference==='1080'?1150:2304;
+  const min=preference==='720'?680:preference==='1080'?1000:2000;
+  const max=preference==='720'?760:preference==='1080'?1150:2304;
   const eligible=levels.filter(level=>level.height>=min&&level.height<=max);
   if(eligible.length===0){
-    const label=preference==='1080'?'1080P':'4K';
+    const label=preference==='720'?'720P':preference==='1080'?'1080P':'4K';
     return {heights,shouldPause:true,
       notice:levels.length===0
         ? '源站没有可验证的清晰度档位，无法保持所选 '+label+'；已暂停播放。'
