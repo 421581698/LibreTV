@@ -1,6 +1,6 @@
 'use client';
 import { PlaybackErrorBoundary } from '@/components/playback-error-boundary';
-import { CinemaStartupOverlay, type CinemaStartupKind, type CinemaStartupRoute } from '@/components/cinema-startup-overlay';
+import { CINEMA_STARTUP_DURATION_MS, CinemaStartupOverlay, type CinemaStartupKind, type CinemaStartupRoute } from '@/components/cinema-startup-overlay';
 
 import { useEffect, useRef, useState } from 'react';
 import Artplayer from 'artplayer';
@@ -317,7 +317,7 @@ export function PlayerShell({
   };
   useEffect(()=>{
     if(!cinemaStartup)return;
-    const timer=window.setTimeout(()=>setCinemaStartup(current=>current?.sequence===cinemaStartup.sequence?null:current),1800);
+    const timer=window.setTimeout(()=>setCinemaStartup(current=>current?.sequence===cinemaStartup.sequence?null:current),CINEMA_STARTUP_DURATION_MS);
     return ()=>window.clearTimeout(timer);
   },[cinemaStartup]);
   const [hlsDolbyAudioCodecs, setHlsDolbyAudioCodecs] = useState<{ url: string; codecs: string[] } | null>(null);
