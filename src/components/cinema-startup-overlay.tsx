@@ -1,5 +1,7 @@
 'use client';
 
+export const CINEMA_STARTUP_DURATION_MS = 2500;
+
 export type CinemaStartupKind='vision'|'audio'|'spatial';
 export type CinemaStartupRoute='enhanced'|'native';
 
@@ -49,26 +51,26 @@ export function CinemaStartupOverlay({
       alignItems:'center',justifyContent:'center',gap:12,padding:20,borderRadius:24,
       background:'radial-gradient(ellipse,rgba(23,20,17,.88),rgba(0,0,0,.05) 80%)',
       color:route==='native'?'#d1d5db':'#e5c78d',textAlign:'center',
-      textShadow:'0 2px 12px #000',animation:'cinema-intro-out 1.8s ease-out both',
+      textShadow:'0 2px 12px #000',animation:`cinema-intro-out ${CINEMA_STARTUP_DURATION_MS}ms ease-out both`,
     }}>
       {kind==='vision'?
         <div style={{width:72,height:48,border:'2px solid currentColor',borderRadius:6,
           boxShadow:'0 0 16px rgba(228,191,115,.30)',
-          display:'grid',placeItems:'center',animation:'cinema-intro-ring 1.8s ease-out both'}}>
+          display:'grid',placeItems:'center',animation:`cinema-intro-ring ${CINEMA_STARTUP_DURATION_MS}ms ease-out both`}}>
           <span style={{fontSize:24,fontWeight:700}}>V</span>
         </div>
         :kind==='audio'?
           <div style={{display:'flex',height:48,gap:7,alignItems:'center'}}>
             {[18,36,48,30,18].map((height,index)=><span key={index}
               style={{display:'block',width:5,height,borderRadius:4,
-                background:'currentColor',animation:'cinema-intro-wave .5s ease-in-out infinite',
+                background:'currentColor',animation:'cinema-intro-wave .5s ease-in-out 4 both',
                 animationDelay:`${index*.10}s`}} />)}
           </div>
           :<div style={{width:74,height:52,position:'relative',display:'grid',placeItems:'center'}}>
             <span style={{position:'absolute',inset:3,border:'2px solid currentColor',
-              borderRadius:'50%',transform:'rotate(30deg)',animation:'cinema-intro-ring 1.8s ease-out both'}}/>
+              borderRadius:'50%',transform:'rotate(30deg)',animation:`cinema-intro-ring ${CINEMA_STARTUP_DURATION_MS}ms ease-out both`}}/>
             <span style={{position:'absolute',inset:3,border:'2px solid currentColor',
-              borderRadius:'50%',transform:'rotate(-30deg)',animation:'cinema-intro-ring 1.8s ease-out reverse both'}}/>
+              borderRadius:'50%',transform:'rotate(-30deg)',animation:`cinema-intro-ring ${CINEMA_STARTUP_DURATION_MS}ms ease-out reverse both`}}/>
             <span style={{width:12,height:12,borderRadius:'50%',background:'currentColor'}}/>
           </div>}
       <strong style={{fontSize:18,letterSpacing:'.15em'}}>{title}</strong>
