@@ -37,6 +37,8 @@ import { resolveSource, useAppStore } from '@/lib/store';
 import { qualityKey } from '@/lib/quality';
 import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from '@/lib/player-fullscreen';
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
+import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
+import { bindCinemaMediaBridge } from '@/core/cinema/media-bridge';
 import { shouldHandleWatchEpisodeShortcut } from '@/lib/watch-episode-shortcuts';
 import { useFridayGlassPlayback } from '@/components/friday/FridayGlassProvider';
 import { nextCinemaPlaybackRate, toggleCinemaPanel, shouldHoldCinemaControls } from '@/lib/cinema-v4-controls';
@@ -134,6 +136,28 @@ function WatchContent() {
   const [switchOpen, setSwitchOpen] = useState(false);
   const [skipPanelOpen, setSkipPanelOpen] = useState(false);
   const playerApiRef = useRef<PlayerSkipApi | null>(null);
+  const cinemaControllerRef = useRef<CinemaPlaybackController | null>(null);
+  // Only the iPad Edition receives the new command ownership layer.
+  // Retain the existing ArtPlayer API for reads and for classic playback.
+  const setCinemaPlayerApi = (api: PlayerSkipApi | null) => {
+    if (!api) { playerApiRef.current = null; return; }
+    if (!isIpadEditionPlayback) { playerApiRef.current = api; return; }
+    playerApiRef.current = {
+      ...api,
+      seek: (seconds) => {
+        if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.seek(seconds);
+        else api.seek(seconds);
+      },
+      pause: () => {
+        if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.pause();
+        else api.pause();
+      },
+      setPlaybackRate: (rate) => {
+        if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.setRate(rate);
+        else api.setPlaybackRate(rate);
+      },
+    };
+  };
   const autoNextTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fullscreenFallbackCleanupRef = useRef<(() => void) | null>(null);
   const playerFrameRef = useRef<HTMLDivElement | null>(null);
@@ -269,7 +293,10 @@ function WatchContent() {
 
   const skipCinemaPlayback = (delta: number) => {
     const video = playerFrameRef.current?.querySelector('video');
-    if (!video || !skipWatchPlayback(video, delta)) return;
+    const skipped = isIpadEditionPlayback && cinemaControllerRef.current?.hasMedia
+      ? cinemaControllerRef.current.skip(delta)
+      : Boolean(video && skipWatchPlayback(video, delta));
+    if (!video || !skipped) return;
     // Paused media may not emit timeupdate after seeking. Sync the cinema
     // timeline immediately with the actual position chosen by the engine.
     const actualPosition = video.currentTime;
@@ -1099,6 +1126,26 @@ function WatchContent() {
     setCinemaLocked(false);
   }, [currentUrl]);
 
+  // Phase 02: one iPad-only controller per active media identity.
+  // The bridge tracks ArtPlayer/NativeFallback element replacement; it never
+  // creates or loads a second HTMLMediaElement and does not change legacy pages.
+  useEffect(() => {
+    if (!isIpadEditionPlayback || !frame || !cinemaMediaGate.showPlayer) return;
+    const controller = new CinemaPlaybackController(cinemaMediaGate.media.episodeKey);
+    cinemaControllerRef.current = controller;
+    const unsubscribe = controller.subscribe((snapshot) => {
+      if (snapshot.status === 'destroyed') return;
+      setIsPlaying(snapshot.isPlaying);
+    });
+    const releaseBridge = bindCinemaMediaBridge(frame, controller);
+    return () => {
+      releaseBridge();
+      unsubscribe();
+      controller.dispose();
+      if (cinemaControllerRef.current === controller) cinemaControllerRef.current = null;
+    };
+  }, [isIpadEditionPlayback, frame, cinemaMediaGate.showPlayer, cinemaMediaGate.media.episodeKey]);
+
   // Shared action: both UI variants use the same download semantics.
   const downloadCurrentEpisode = () => {
     if (!currentUrl) return;
@@ -1224,7 +1271,7 @@ function WatchContent() {
               ) : (currentUrl || cinemaMediaGate.holdingPrevious) ? (
                 <PlaybackErrorBoundary key={isIpadEditionPlayback ? "ipad-cinema" : playerUrl} resetKey={cinemaMediaGate.media.url} label="player" fallback={isIpadEditionPlayback ? (retry) => (
                   <NativeCinemaFallback key={cinemaMediaGate.media.url} url={cinemaMediaGate.media.url} retry={retry}
-                    onApi={(api) => { playerApiRef.current = api; }}
+                    onApi={setCinemaPlayerApi}
                     onClock={(position, duration) => {
                       if (isCurrentPlaybackEvent(cinemaMediaGate.media.episodeKey)) setWatchClock({ position, duration });
                     }}
@@ -1248,7 +1295,7 @@ function WatchContent() {
                   autoSkipSegments={store.autoSkipSegments}
                   pendingStart={pendingStart}
                   onPendingStart={setPendingStart}
-                  onPlayerApi={(api) => { playerApiRef.current = api; }}
+                  onPlayerApi={setCinemaPlayerApi}
                   onRecordSegment={handleRecordSegment}
                   episodeKey={cinemaMediaGate.media.episodeKey}
                   sourceKey={cinemaMediaGate.media.sourceKey}
@@ -1371,11 +1418,15 @@ function WatchContent() {
                 onClick={() => {
                   const video = playerFrameRef.current?.querySelector('video');
                   if (!video) return;
-                  toggleWatchPlayback(
-                    video,
-                    (candidate) => playerFrameRef.current?.querySelector('video') === candidate,
-                    setIsPlaying,
-                  );
+                  if (isIpadEditionPlayback && cinemaControllerRef.current?.hasMedia) {
+                    void cinemaControllerRef.current.toggle();
+                  } else {
+                    toggleWatchPlayback(
+                      video,
+                      (candidate) => playerFrameRef.current?.querySelector('video') === candidate,
+                      setIsPlaying,
+                    );
+                  }
                 }}
               >
                 {isPlaying
@@ -1622,7 +1673,8 @@ function WatchContent() {
               sourcePanelOpen={showPlayerPanel && sidebarTab === 'sources'}
               onRate={() => {
                 const next = nextCinemaPlaybackRate(playerApiRef.current?.getPlaybackRate() ?? watchRate);
-                playerApiRef.current?.setPlaybackRate(next);
+                if (cinemaControllerRef.current?.hasMedia) cinemaControllerRef.current.setRate(next);
+                else playerApiRef.current?.setPlaybackRate(next);
                 if (playerApiRef.current) setWatchRate(playerApiRef.current.getPlaybackRate());
               }}
               onLock={() => { setCinemaPanel(null); setCinemaLocked((locked) => !locked); }}
