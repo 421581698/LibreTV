@@ -44,6 +44,7 @@ import { useFridayGlassPlayback } from '@/components/friday/FridayGlassProvider'
 import { nextCinemaPlaybackRate, toggleCinemaPanel, shouldHoldCinemaControls } from '@/lib/cinema-v4-controls';
 import { isCinemaPlaybackEventCurrent, isCinemaPlaybackTransitionPending, resolveCinemaBoundPlaybackUrl, selectCinemaPlaybackMedia, type CinemaPlaybackMedia } from '@/lib/cinema-playback-gate';
 import { CinemaPlaybackActions } from '@/components/ipad-edition/CinemaPlaybackActions';
+import { CinemaCastPicker } from '@/components/ipad-edition/CinemaCastPicker';
 import { ClassicWatchTitle, ClassicWatchRateButton, ClassicWatchTools } from '@/components/watch/ClassicWatchControls';
 import { usePlaybackEdition } from '@/components/watch/PlaybackEditionContext';
 import {
@@ -1199,7 +1200,8 @@ function WatchContent() {
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control" aria-label="全屏播放" title="全屏播放" onClick={requestWatchFullscreen}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
             </button>}
-            <button type="button" data-friday-material="cinema" className={`cinema-glass-control${isIpadEditionPlayback ? " cinema-connect" : ""}`} aria-label="投屏" title={isIpadEditionPlayback ? "Cinema Connect · AirPlay / 投屏" : "投屏 / AirPlay"} onClick={() => {
+            {isIpadEditionPlayback && <CinemaCastPicker getVideo={() => playerFrameRef.current?.querySelector('video') ?? null} mediaUrl={cinemaMediaGate.media.url} />}
+            {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control" aria-label="投屏" title={isIpadEditionPlayback ? "Cinema Connect · AirPlay / 投屏" : "投屏 / AirPlay"} onClick={() => {
               const video = playerFrameRef.current?.querySelector('video') as (HTMLVideoElement & {
                 webkitShowPlaybackTargetPicker?: () => void;
                 remote?: { prompt?: () => Promise<void> };
@@ -1223,7 +1225,7 @@ function WatchContent() {
               toast('当前浏览器不支持 AirPlay 或远程播放投屏', 'info');
             }}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-5M8 16H3V4M8 20l4-5 4 5z" /></svg>
-            </button>
+            </button>}
             {isIpadEditionPlayback && <div className="cinema-v10-more-wrap">
               <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => setCinemaMoreOpen(open => !open)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
@@ -1687,7 +1689,7 @@ function WatchContent() {
               onClick={() => setShowPlayerPanel(false)}
             />
           )}
-          <aside id="netflix-watch-utility-panel" className={cn('netflix-watch-sidebar netflix-watch-utility-panel', showPlayerPanel && 'is-open')} aria-hidden={!showPlayerPanel}>
+          <aside id="netflix-watch-utility-panel" className={cn('netflix-watch-sidebar netflix-watch-utility-panel', showPlayerPanel && 'is-open', isIpadEditionPlayback && sidebarTab === 'sources' && 'cinema-v10-route-panel')} aria-hidden={!showPlayerPanel}>
             {isIpadEditionPlayback && (
               <div className="netflix-watch-panel-heading">
                 <strong>播放内容</strong>
