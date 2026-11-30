@@ -12,3 +12,9 @@ Scope: existing PR #99 Draft only; no main merge, production changes, or new pla
 - Tests must prove generation cancellation, playback priority, bounded fetch, quality preference continuity and classic watch isolation. The true 1080P/4K endurance and <3s stable first frame must be checked against authorized streams on physical iPad Safari before product acceptance.
 
 Known unresolved: Cloudflare Workers Builds skipped/failing check and PR merge conflicts are independent of GitHub Actions success. Do not merge PR #99 or modify production without explicit authorization.
+
+## Integrated implementation
+- hls-loader: bounded asynchronous cache lookup on iPad, cancellation-safe generation and zero-offset BYTERANGE handling; preserve classic behavior.
+- player-shell: iPad-only seek cancellation of speculative startup requests; HLS instance handles active fragment seeks, and manual currentLevel pin remains unchanged.
+- video-prefetcher: one speculative task at a time on iPad, validated public HTTP(S) URLs and a 4 MiB per-fragment budget, excluding large reads; classic path unchanged.
+- Real throughput metrics and user-facing warnings remain those of original HLS FRAG_LOADED, never synthetic network measurements.

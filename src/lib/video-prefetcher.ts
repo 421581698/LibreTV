@@ -1,4 +1,6 @@
 import { parseM3u8Playlist, type ParsedPlaylist } from './m3u8-parse';
+import { resolveCinemaStreamingPolicy } from '@/core/playback/streaming-policy';
+import { isSafeStartupFetchUrl } from '@/core/playback/startup-channel-manager';
 import {
   buildSegmentCacheKey,
   loadCacheSettings,
@@ -260,7 +262,15 @@ export class VideoPrefetcher {
     let cached = 0;
     let bytes = 0;
     let lastEvict = Date.now();
-    const concurrency = Math.min(options.concurrency ?? 3, 4);
+    // iPad: only one speculative fragment at a time. The active HLS
+    // renderer must own the network; classic playback retains old limits.
+    const isIpad = typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/ipad-edition/watch');
+    const policy = isIpad ? resolveCinemaStreamingPolicy(
+      typeof navigator === 'undefined' ? undefined :
+      (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number } }).connection
+    ) : null;
+    const concurrency = isIpad ? 1 : Math.min(options.concurrency ?? 3, 4);
 
     const worker = async (): Promise<void> => {
       while (cursor < taskQueue.length) {
@@ -269,11 +279,22 @@ export class VideoPrefetcher {
         const task = taskQueue[cursor++];
         if (!task) return;
         const key = buildSegmentCacheKey(task.url);
+        if (isIpad && (!isSafeStartupFetchUrl(task.url) || !policy?.prefetchSegments)) continue;
         const started = performance.now();
         try {
           const res = await fetch(task.url, { signal: this.abort.signal, headers: { Accept: '*/*' } });
           if (!res.ok) continue;
+          if (isIpad && policy) {
+            // No full-episode eager buffering: individual speculative reads
+            // are bounded even when Content-Length is omitted.
+            const contentLength = Number(res.headers.get('content-length') || 0);
+            if (contentLength > policy.maxSegmentBytes) {
+              await res.body?.cancel().catch(() => undefined);
+              continue;
+            }
+          }
           const buffer = await res.arrayBuffer();
+          if (isIpad && policy && buffer.byteLength > policy.maxSegmentBytes) continue;
           if (generation !== this.generation) return;
           const costMs = performance.now() - started;
           const result = await putCachedSegmentResilient(key, buffer, {
