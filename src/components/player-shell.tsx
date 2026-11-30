@@ -2874,6 +2874,15 @@ export function PlayerShell({
               onClick={() => requestDolbyCard('atmos')}>
               <strong>空间音频</strong><span>HRTF 虚拟空间音频 · 非 Dolby Atmos</span>
             </button>
+            <button type="button" className="cinema-v4-dolby-card"
+              aria-pressed={!currentDolbyChoice.audio && (cinemaSoundActive.url !== url || (!cinemaSoundActive.audio && !cinemaSoundActive.spatial))}
+              onClick={() => {
+                stopCinemaSound();
+                setDolbyCardChoice(choice => choice.url === url ? { ...choice, audio: false } : choice);
+                setDolbyCardStatus('已停止自主音效处理，保留浏览器当前原生音轨；实际设备输出仍需确认。');
+              }}>
+              <strong>原声</strong><span>浏览器原生音轨 · 不做 DSP 处理</span>
+            </button>
           </div>
           <p className="cinema-v4-dolby-status" role="status">{dolbyCardStatus}</p>
           
