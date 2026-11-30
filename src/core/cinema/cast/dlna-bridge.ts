@@ -13,6 +13,8 @@ export interface DlnaBridgeConfiguration {
   readonly endpoint: string;
   readonly origin: string;
   readonly verified: boolean;
+  /** User-supplied, per-session permission, never stored or sent to the TV. */
+  readonly accessToken: string;
 }
 export interface DlnaDevice {
   id: string;
@@ -42,7 +44,8 @@ const MAX_RESPONSE_BYTES = 64 * 1024;
 const TIMEOUT_MS = 8000;
 
 export function validateDlnaBridgeConfiguration(config: DlnaBridgeConfiguration): URL | null {
-  if (!config.verified) return null;
+  if (!config.verified || typeof config.accessToken !== 'string' ||
+    config.accessToken.length < 32 || config.accessToken.length > 256) return null;
   try {
     const endpoint = new URL(config.endpoint);
     const origin = new URL(config.origin);
@@ -89,7 +92,8 @@ export function createVerifiedDlnaBridge(
       const response = await fetcher(endpoint!.href, {
         method: 'POST', mode: 'same-origin', credentials: 'same-origin',
         cache: 'no-store', redirect: 'error', signal: abort.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json',
+          'X-Cinema-Dlna-Access': config.accessToken },
         body: JSON.stringify(body),
       });
       if (!response.ok || response.type === 'opaque') throw new DlnaBridgeError('DLNA bridge request rejected');
@@ -128,7 +132,7 @@ export function createVerifiedDlnaBridge(
       }, signal);
     },
     load(deviceId, media, position, autoplay) {
-      validDevice(deviceId);
+      if (!SAFE_ID.test(deviceId)) return Promise.reject(new DlnaBridgeError('Invalid device identifier'));
       const resolved = resolvePublicCastMedia(media.url);
       if (!resolved || media.mimeType !== resolved.mimeType ||
         !Number.isFinite(position) || position < 0 || position > 86400 * 10)
