@@ -39,8 +39,18 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   const bridge = useRef<DlnaBridgeClient | null>(null);
   const selectedDlna = useRef<string | null>(null);
   const activeUrl = useRef(mediaUrl);
+  const lifecycleEpoch = useRef(0);
+  const dlnaDiscoveryAbort = useRef<AbortController | null>(null);
+  const dlnaLoadAbort = useRef<AbortController | null>(null);
+  const googleBoundUrl = useRef<string | null>(null);
   const getVideoRef = useRef(getVideo);
   getVideoRef.current = getVideo;
+
+  useEffect(() => () => {
+    lifecycleEpoch.current++;
+    dlnaDiscoveryAbort.current?.abort();
+    dlnaLoadAbort.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (!connected || !google.current) return;
@@ -48,6 +58,8 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       setReceiver(snapshot);
       setConnected(snapshot.connected);
       if (!snapshot.connected) setNotice('Google Cast 设备已断开。可以手动重新连接。');
+      if (snapshot.playingConfirmed && googleBoundUrl.current === activeUrl.current)
+        getVideoRef.current()?.pause();
     });
   }, [connected]);
 
@@ -55,12 +67,15 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     if (!dlnaState?.connected || !selectedDlna.current || !bridge.current) return;
     let disposed = false;
     let checking = false;
+    let consecutiveErrors = 0;
     const tick = async () => {
       if (checking || !bridge.current || !selectedDlna.current) return;
       checking = true;
+      const device = selectedDlna.current;
       try {
-        const status = await bridge.current.status(selectedDlna.current);
-        if (disposed) return;
+        const status = await bridge.current.status(device);
+        if (disposed || selectedDlna.current !== device) return;
+        consecutiveErrors = 0;
         setDlnaState(status.connected ? status : null);
         if (!status.connected) {
           setNotice('DLNA 设备已断开，可重新选择电视。');
@@ -70,10 +85,15 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
           getVideoRef.current()?.pause();
         }
       } catch {
-        if (!disposed) {
-          setDlnaState(null);
-          selectedDlna.current = null;
-          setNotice('DLNA 状态同步失败，请手动重新选择设备。');
+        if (!disposed && selectedDlna.current === device) {
+          consecutiveErrors++;
+          if (consecutiveErrors >= 3) {
+            setDlnaState(null);
+            selectedDlna.current = null;
+            setNotice('DLNA 连续三次无法恢复连接，请手动重新选择电视。');
+          } else {
+            setNotice('DLNA 状态暂时中断，正在自动重试接收端状态；不会重复传送片源。');
+          }
         }
       } finally { checking = false; }
     };
@@ -84,6 +104,10 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
   useEffect(() => {
     if (activeUrl.current === mediaUrl) return;
     activeUrl.current = mediaUrl;
+    lifecycleEpoch.current++;
+    googleBoundUrl.current = null;
+    dlnaDiscoveryAbort.current?.abort();
+    dlnaLoadAbort.current?.abort();
     // Never broadcast a new episode to the old TV without user permission.
     google.current?.disconnect();
     const deviceId = selectedDlna.current;
@@ -130,15 +154,18 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     }
     setBusy(true);
     const startingUrl = mediaUrl;
+    const startingEpoch = lifecycleEpoch.current;
     try {
       const video = getVideo();
       const next = google.current ?? new GoogleCastRemoteController();
-      await next.connectAndLoad(media, video?.currentTime ?? 0, video?.paused ?? false);
-      if (!next.connected || startingUrl !== activeUrl.current) {
+      await next.connectAndLoad(media, video?.currentTime ?? 0, video?.paused ?? false,
+        () => startingUrl === activeUrl.current && startingEpoch === lifecycleEpoch.current);
+      if (!next.connected || startingUrl !== activeUrl.current || startingEpoch !== lifecycleEpoch.current) {
         next.disconnect();
         throw Error('Cast session ended or source changed');
       }
       google.current = next;
+      googleBoundUrl.current = startingUrl;
       if (selectedDlna.current) {
         void bridge.current?.control(selectedDlna.current, 'disconnect').catch(() => {});
         selectedDlna.current = null;
@@ -146,8 +173,8 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       }
       setReceiver(next.snapshot);
       setConnected(true);
-      setNotice('Google Cast 已接收媒体，远程状态来自接收端。');
-      video?.pause();
+      setNotice('Google Cast 已接收媒体；电视确认开始播放后再暂停 iPad。');
+      if (next.snapshot.playingConfirmed) video?.pause();
     } catch {
       setConnected(false);
       setReceiver(null);
@@ -173,6 +200,7 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
         try { video.currentTime = position; } catch { /* media may no longer be seekable */ }
       }
     }
+    googleBoundUrl.current = null;
     setConnected(false);
     setReceiver(null);
     setNotice('Google Cast 已断开，已尝试保留本机播放位置。');
@@ -196,15 +224,24 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
     }
     setBusy(true);
     setDlnaDevices([]);
+    dlnaDiscoveryAbort.current?.abort();
+    const abort = new AbortController();
+    dlnaDiscoveryAbort.current = abort;
+    const startingEpoch = lifecycleEpoch.current;
     try {
-      const discovered = await candidate.discover();
+      const discovered = await candidate.discover(abort.signal);
+      if (abort.signal.aborted || startingEpoch !== lifecycleEpoch.current) return;
       bridge.current = candidate;
       setDlnaDevices(discovered);
       setNotice(discovered.length ? '已发现真实 DLNA 设备，请选择电视。' :
         '桥接已响应，但未发现可用的 DLNA 电视。');
     } catch {
-      setNotice('DLNA 桥接未配置、不可访问或设备发现失败；不会显示虚假设备。');
-    } finally { setBusy(false); }
+      if (!abort.signal.aborted && startingEpoch === lifecycleEpoch.current)
+        setNotice('DLNA 桥接未配置、不可访问或设备发现失败；不会显示虚假设备。');
+    } finally {
+      if (dlnaDiscoveryAbort.current === abort) dlnaDiscoveryAbort.current = null;
+      if (startingEpoch === lifecycleEpoch.current) setBusy(false);
+    }
   };
   const connectDlna = async (device: DlnaDevice) => {
     if (busy || !bridge.current) return;
@@ -214,16 +251,21 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       return;
     }
     const startingUrl = mediaUrl;
+    const startingEpoch = lifecycleEpoch.current;
     setBusy(true);
+    const abort = new AbortController();
+    dlnaLoadAbort.current = abort;
     try {
       const video = getVideo();
       const state = await bridge.current.load(device.id, media,
-        Math.max(0, video?.currentTime ?? 0), !video?.paused);
-      if (!state.connected || state.deviceId !== device.id || startingUrl !== activeUrl.current) {
+        Math.max(0, video?.currentTime ?? 0), !video?.paused, abort.signal);
+      if (!state.connected || state.deviceId !== device.id || startingUrl !== activeUrl.current ||
+        startingEpoch !== lifecycleEpoch.current || abort.signal.aborted) {
         if (state.connected) void bridge.current.control(device.id, 'disconnect').catch(() => {});
         throw Error('No verified remote state');
       }
       if (google.current?.connected) google.current.disconnect();
+      googleBoundUrl.current = null;
       setConnected(false);
       setReceiver(null);
       selectedDlna.current = device.id;
@@ -232,9 +274,14 @@ export function CinemaCastPicker({ getVideo, mediaUrl }: CinemaCastPickerProps) 
       if (state.playing) video?.pause();
       setNotice('已连接 DLNA 电视。只有接收端报告播放后才会暂停本机媒体。');
     } catch {
-      setDlnaState(null);
-      setNotice('DLNA 加载失败，电视可能不支持当前媒体格式或 UPnP 命令。');
-    } finally { setBusy(false); }
+      if (!abort.signal.aborted && startingEpoch === lifecycleEpoch.current) {
+        setDlnaState(null);
+        setNotice('DLNA 加载失败，电视可能不支持当前媒体格式或 UPnP 命令。');
+      }
+    } finally {
+      if (dlnaLoadAbort.current === abort) dlnaLoadAbort.current = null;
+      if (startingEpoch === lifecycleEpoch.current) setBusy(false);
+    }
   };
   const dlnaCommand = async (action: DlnaAction, value?: number) => {
     const selected = selectedDlna.current;

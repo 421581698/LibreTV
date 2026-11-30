@@ -61,4 +61,23 @@ describe('Cinema Stage 09 DLNA bridge fail-closed client', () => {
       vi.fn(async () => response('x'.repeat(65537))) as typeof fetch)!;
     await expect(oversized.discover()).rejects.toThrow('too large');
   });
+  it('rejects forged receiver identity and impossible connection state', async () => {
+    const spoofed = createVerifiedDlnaBridge(CONFIG,
+      vi.fn(async () => response({ ...STATE, deviceId: 'another-tv' })) as typeof fetch)!;
+    await expect(spoofed.status('livingroom-1')).rejects.toThrow('identity');
+    const inconsistent = createVerifiedDlnaBridge(CONFIG,
+      vi.fn(async () => response({ ...STATE, connected: false, playing: true, deviceId: null })) as typeof fetch)!;
+    await expect(inconsistent.status('livingroom-1')).rejects.toThrow('Invalid');
+  });
+  it('honours abort before discovery and never treats aborted scans as real devices', async () => {
+    const calls = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.signal?.aborted) throw new Error('aborted');
+      return response([]);
+    });
+    const client = createVerifiedDlnaBridge(CONFIG, calls as typeof fetch)!;
+    const abort = new AbortController();
+    abort.abort();
+    await expect(client.discover(abort.signal)).rejects.toThrow();
+  });
+
 });

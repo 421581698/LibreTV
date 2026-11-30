@@ -81,4 +81,50 @@ describe('Cinema Stage 09 Google Cast verified receiver state', () => {
     expect(cast.seek(120)).toBe(false);
     expect([...listeners.values()].every(set => set.size === 0)).toBe(true);
   });
+  it('rejects a stale episode before the sender can load it on the TV', async () => {
+    let finishPicker!: () => void;
+    const loaded = vi.fn(async () => {});
+    const session = { loadMedia: loaded, getCastDevice: () => ({ friendlyName: 'Living Room' }) };
+    const currentSession = () => session;
+    vi.stubGlobal('window', {
+      cast: { framework: { CastContext: { getInstance: () => ({
+        setOptions() {}, requestSession: () => new Promise<void>(resolve => { finishPicker = resolve; }),
+        getCurrentSession: currentSession, endCurrentSession: vi.fn(),
+      }) }, RemotePlayer: class {}, RemotePlayerController: class {} } },
+      chrome: { cast: { media: { DEFAULT_MEDIA_RECEIVER_APP_ID: 'CC1AD845',
+        MediaInfo: class { constructor(_url: string, _format: string) {} },
+        LoadRequest: class { constructor(_media: unknown) {} },
+      } } },
+    });
+    const controller = new GoogleCastRemoteController();
+    let valid = true;
+    const pending = controller.connectAndLoad(
+      { url: 'https://cdn.example.org/a.mp4', mimeType: 'video/mp4' }, 4, false,
+      () => valid,
+    );
+    valid = false;
+    finishPicker();
+    await expect(pending).rejects.toThrow('cancelled');
+    expect(loaded).not.toHaveBeenCalled();
+  });
+
+  it('does not claim confirmed playback from a successfully loaded Cast session alone', async () => {
+    const session = { loadMedia: vi.fn(async () => {}), getCastDevice: () => null };
+    vi.stubGlobal('window', {
+      cast: { framework: { CastContext: { getInstance: () => ({
+        setOptions() {}, requestSession: async () => {}, getCurrentSession: () => session,
+        endCurrentSession() {},
+      }) }, RemotePlayer: class { isPaused = false; isConnected = false; currentTime = 10; volumeLevel = 1; },
+      RemotePlayerController: class { constructor(_player: unknown) {} } } },
+      chrome: { cast: { media: { DEFAULT_MEDIA_RECEIVER_APP_ID: 'CC1AD845',
+        MediaInfo: class { constructor(_url: string, _format: string) {} },
+        LoadRequest: class { constructor(_media: unknown) {} },
+      } } },
+    });
+    const controller = new GoogleCastRemoteController();
+    await controller.connectAndLoad({ url: 'https://cdn.example.org/a.mp4', mimeType: 'video/mp4' }, 0, false);
+    expect(controller.snapshot.connected).toBe(true);
+    expect(controller.snapshot.playingConfirmed).toBe(false);
+  });
+
 });

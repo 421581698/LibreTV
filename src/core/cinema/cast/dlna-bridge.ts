@@ -32,7 +32,7 @@ export interface DlnaTransportState {
 export type DlnaAction = 'play' | 'pause' | 'seek' | 'volume' | 'disconnect';
 export interface DlnaBridgeClient {
   discover(signal?: AbortSignal): Promise<DlnaDevice[]>;
-  load(deviceId: string, media: PublicCastMedia, position: number, autoplay: boolean): Promise<DlnaTransportState>;
+  load(deviceId: string, media: PublicCastMedia, position: number, autoplay: boolean, signal?: AbortSignal): Promise<DlnaTransportState>;
   control(deviceId: string, action: DlnaAction, value?: number): Promise<DlnaTransportState>;
   status(deviceId: string): Promise<DlnaTransportState>;
 }
@@ -62,7 +62,10 @@ function readState(raw: unknown): DlnaTransportState {
   const value = raw as Record<string, unknown>;
   if (typeof value.connected !== 'boolean' ||
     (value.deviceId !== null && (typeof value.deviceId !== 'string' || !SAFE_ID.test(value.deviceId))) ||
-    typeof value.playing !== 'boolean') throw new DlnaBridgeError('Invalid DLNA state');
+    typeof value.playing !== 'boolean' ||
+    (value.connected && value.deviceId === null) ||
+    (!value.connected && (value.deviceId !== null || value.playing)))
+    throw new DlnaBridgeError('Invalid DLNA state');
   const numberOrNull = (input: unknown, min: number, max: number): number | null => {
     if (input === null) return null;
     return typeof input === 'number' && Number.isFinite(input) && input >= min && input <= max ? input : null;
@@ -86,6 +89,7 @@ export function createVerifiedDlnaBridge(
     signal?: AbortSignal): Promise<T> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+    if (signal?.aborted) abort.abort();
     const onAbort = () => abort.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
@@ -100,9 +104,27 @@ export function createVerifiedDlnaBridge(
       const declaredHeader = response.headers.get('content-length');
       const declared = declaredHeader === null ? 0 : Number(declaredHeader);
       if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) throw new DlnaBridgeError('DLNA bridge response too large');
-      const text = await response.text();
-      if (new TextEncoder().encode(text).byteLength > MAX_RESPONSE_BYTES) throw new DlnaBridgeError('DLNA bridge response too large');
-      return convert(JSON.parse(text) as unknown);
+      if (!response.body) throw new DlnaBridgeError('DLNA bridge returned no response body');
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_RESPONSE_BYTES)
+            throw new DlnaBridgeError('DLNA bridge response too large');
+          chunks.push(value);
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      return convert(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
     } catch (error) {
       if (error instanceof DlnaBridgeError) throw error;
       throw new DlnaBridgeError('DLNA bridge is unreachable or returned invalid data');
@@ -111,6 +133,12 @@ export function createVerifiedDlnaBridge(
       signal?.removeEventListener('abort', onAbort);
     }
   }
+  const deviceState = (id: string) => (raw: unknown) => {
+    const state = readState(raw);
+    if (state.connected && state.deviceId !== id)
+      throw new DlnaBridgeError('DLNA receiver identity changed unexpectedly');
+    return state;
+  };
   const validDevice = (id: string) => {
     if (!SAFE_ID.test(id)) throw new DlnaBridgeError('Invalid device identifier');
   };
@@ -131,14 +159,14 @@ export function createVerifiedDlnaBridge(
         });
       }, signal);
     },
-    load(deviceId, media, position, autoplay) {
+    load(deviceId, media, position, autoplay, signal) {
       if (!SAFE_ID.test(deviceId)) return Promise.reject(new DlnaBridgeError('Invalid device identifier'));
       const resolved = resolvePublicCastMedia(media.url);
       if (!resolved || media.mimeType !== resolved.mimeType ||
         !Number.isFinite(position) || position < 0 || position > 86400 * 10)
         return Promise.reject(new DlnaBridgeError('Unsafe or unsupported DLNA media'));
       return request({ action: 'load', deviceId, url: resolved.url,
-        mimeType: resolved.mimeType, position, autoplay: Boolean(autoplay) }, readState);
+        mimeType: resolved.mimeType, position, autoplay: Boolean(autoplay) }, deviceState(deviceId), signal);
     },
     control(deviceId, action, value) {
       validDevice(deviceId);
@@ -147,8 +175,8 @@ export function createVerifiedDlnaBridge(
           (typeof value !== 'number' || !Number.isFinite(value) ||
            value < 0 || value > (action === 'volume' ? 1 : 86400 * 10))))
         return Promise.reject(new DlnaBridgeError('Invalid DLNA remote command'));
-      return request({ action, deviceId, ...(value === undefined ? {} : { value }) }, readState);
+      return request({ action, deviceId, ...(value === undefined ? {} : { value }) }, deviceState(deviceId));
     },
-    status(deviceId) { validDevice(deviceId); return request({ action: 'status', deviceId }, readState); },
+    status(deviceId) { validDevice(deviceId); return request({ action: 'status', deviceId }, deviceState(deviceId)); },
   };
 }
