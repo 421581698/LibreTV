@@ -33,7 +33,7 @@ export function CinemaPlaybackActions({
       <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-label={`播放速度 ${rate} 倍`} onClick={onRate}>
         <span aria-hidden="true" className="cinema-v4-tool-symbol">{rate}×</span><span>倍速</span>
       </button>
-      <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-pressed={locked} onClick={onLock}>
+      <button type="button" data-friday-material="cinema" className="cinema-v4-tool" aria-label={locked ? '解除触控锁定' : '锁定触控'} aria-pressed={locked} onClick={onLock}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>{locked ? '解锁' : '锁定'}</span>
       </button>
       {hasEpisodes && <button type="button" data-friday-material="cinema" className="cinema-v4-tool" onClick={onEpisodes}>

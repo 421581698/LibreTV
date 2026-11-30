@@ -317,6 +317,15 @@ function WatchContent() {
       setControlsVisible(true);
     };
     const hideControls = () => {
+      // Keep focused keyboard controls accessible; pointer focus alone does not
+      // prevent normal Cinema auto-hide.
+      const focused = document.activeElement;
+      if (isIpadEditionPlayback && focused instanceof Element && shell.contains(focused) &&
+          focused.matches(':focus-visible')) {
+        controlsHideTimerRef.current = null;
+        showControls();
+        return;
+      }
       // Always inspect the currently mounted media element when the deadline fires.
       const activeVideo = frame.querySelector('video');
       recordControlsDebug('timer-fire', activeVideo
@@ -610,6 +619,17 @@ function WatchContent() {
     shell.addEventListener('touchstart', revealControls, { passive: true, capture: true });
     shell.addEventListener('click', onShellClick, true);
     shell.addEventListener('keydown', revealControls, true);
+    const onFocusIn = () => {
+      if (isIpadEditionPlayback && !shell.classList.contains('cinema-v4-locked'))
+        keepControlsVisible('focus-in');
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!isIpadEditionPlayback) return;
+      if (event.relatedTarget instanceof Node && shell.contains(event.relatedTarget)) return;
+      if (video && !video.paused && !video.ended) scheduleHide();
+    };
+    shell.addEventListener('focusin', onFocusIn);
+    shell.addEventListener('focusout', onFocusOut);
     window.addEventListener('pointerup', endScrubbing, true);
     window.addEventListener('pointercancel', cancelScrubbing, true);
     window.addEventListener('touchend', endScrubbing, true);
@@ -627,6 +647,8 @@ function WatchContent() {
       shell.removeEventListener('touchstart', revealControls, true);
       shell.removeEventListener('click', onShellClick, true);
       shell.removeEventListener('keydown', revealControls, true);
+      shell.removeEventListener('focusin', onFocusIn);
+      shell.removeEventListener('focusout', onFocusOut);
       window.removeEventListener('pointerup', endScrubbing, true);
       window.removeEventListener('pointercancel', cancelScrubbing, true);
       window.removeEventListener('touchend', endScrubbing, true);
@@ -1099,6 +1121,20 @@ function WatchContent() {
     setCinemaMoreOpen(false);
     setCinemaLocked(false);
   }, [currentUrl]);
+  // Exit a single Cinema interaction layer per Escape. Classic watch remains
+  // unchanged; hardware fullscreen is still handled by the browser.
+  useEffect(() => {
+    if (!isIpadEditionPlayback) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (cinemaLocked) { event.preventDefault(); setCinemaLocked(false); }
+      else if (cinemaMoreOpen) { event.preventDefault(); setCinemaMoreOpen(false); }
+      else if (cinemaPanel) { event.preventDefault(); setCinemaPanel(null); }
+      else if (showPlayerPanel) { event.preventDefault(); setShowPlayerPanel(false); }
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => document.removeEventListener('keydown', onEscape);
+  }, [isIpadEditionPlayback, cinemaLocked, cinemaMoreOpen, cinemaPanel, showPlayerPanel]);
 
   // Phase 02: one iPad-only controller per active media identity.
   // The bridge tracks ArtPlayer/NativeFallback element replacement; it never
@@ -1647,10 +1683,15 @@ function WatchContent() {
                 else playerApiRef.current?.setPlaybackRate(next);
                 if (playerApiRef.current) setWatchRate(playerApiRef.current.getPlaybackRate());
               }}
-              onLock={() => { setCinemaPanel(null); setCinemaLocked((locked) => !locked); }}
-              onEpisodes={() => { setCinemaPanel(null); setSidebarTab('episodes'); setShowPlayerPanel(true); }}
-              onAudioAndSubtitles={() => { setShowPlayerPanel(false); setCinemaPanel((panel) => panel === 'audio' || panel === 'subtitles' ? null : toggleCinemaPanel(panel, 'audio')); }}
-              onQuality={() => { setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'quality')); }}
+              onLock={() => {
+                setCinemaPanel(null);
+                setCinemaMoreOpen(false);
+                setShowPlayerPanel(false);
+                setCinemaLocked((locked) => !locked);
+              }}
+              onEpisodes={() => { setCinemaMoreOpen(false); setCinemaPanel(null); setSidebarTab('episodes'); setShowPlayerPanel(true); }}
+              onAudioAndSubtitles={() => { setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => panel === 'audio' || panel === 'subtitles' ? null : toggleCinemaPanel(panel, 'audio')); }}
+              onQuality={() => { setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'quality')); }}
               onSources={() => { setCinemaPanel(null); setSidebarTab('sources'); setShowPlayerPanel(true); }}
               onDiagnostics={() => { setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'diagnostics')); }}
               onFullscreen={requestWatchFullscreen}

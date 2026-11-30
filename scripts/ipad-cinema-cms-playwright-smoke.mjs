@@ -92,6 +92,18 @@ try {
   await castPanel.getByRole('button', { name: '关闭投屏面板' }).click();
   await castPanel.waitFor({ state: 'hidden' });
 
+  // Stage 10: Escape releases a visual panel and the touch shield, while
+  // maintaining a single in-video control bar and its real media element.
+  await page.getByRole('button', { name: '画质', exact: true }).click();
+  await page.getByRole('button', { name: '关闭画质设置' }).waitFor({ state: 'visible', timeout: 10000 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '关闭画质设置' }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '锁定触控' }).click();
+  await page.getByRole('button', { name: '解锁屏幕' }).waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '解锁屏幕' }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '锁定触控' }).waitFor({ state: 'visible' });
+
   await page.getByRole('button', { name: '选集', exact: true }).click();
   await page.locator('.netflix-episode-list button').nth(1).click();
   await page.waitForFunction(() => new URLSearchParams(location.search).get('index') === '1');
