@@ -78,6 +78,20 @@ try {
   const legacySelectors = '.netflix-title-row, .netflix-watch-tools, .watch-cinema-rate';
   if (await page.locator(legacySelectors).count()) throw new Error('Legacy UI rendered inside Cinema');
 
+  // Stage 09: keep the single iPad Cast control accessible on synthetic
+  // Chromium without inventing AirPlay/DLNA receivers or contacting any TV.
+  await page.getByRole('button', { name: '投屏', exact: true }).click();
+  const castPanel = page.getByRole('group', { name: '选择投屏方式' });
+  await castPanel.waitFor({ state: 'visible', timeout: 10000 });
+  if (!await castPanel.getByRole('button', { name: '验证并发现 DLNA 电视' }).isDisabled())
+    throw new Error('Unauthenticated DLNA device discovery was enabled');
+  if (await castPanel.locator('input[aria-label="DLNA 访问口令"][type="password"]').count() !== 1)
+    throw new Error('DLNA session access key is not a hidden, opt-in input');
+  if (await castPanel.getByRole('button', { name: '启用 Google Cast' }).count() !== 1)
+    throw new Error('Explicit Google Cast opt-in is missing');
+  await castPanel.getByRole('button', { name: '关闭投屏面板' }).click();
+  await castPanel.waitFor({ state: 'hidden' });
+
   await page.getByRole('button', { name: '选集', exact: true }).click();
   await page.locator('.netflix-episode-list button').nth(1).click();
   await page.waitForFunction(() => new URLSearchParams(location.search).get('index') === '1');

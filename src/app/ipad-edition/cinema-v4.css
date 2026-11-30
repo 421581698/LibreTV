@@ -664,6 +664,16 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-panel > button {
   display: block; width: 100%; text-align: left; margin-top: 8px;
 }
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-panel > input[type="password"] {
+  display: block; box-sizing: border-box; width: 100%; min-height: 44px;
+  margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+  background: rgba(255,255,255,.08); color: #fff;
+  border: 1px solid rgba(255,255,255,.2);
+  font: inherit; font-size: 14px;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-panel > input[type="password"]:focus-visible {
+  outline: 2px solid rgba(159,200,255,.95); outline-offset: 2px;
+}
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-cast-panel p {
   font-size: 12px; line-height: 1.6; color: rgba(255,255,255,.7); margin-top: 8px;
 }
