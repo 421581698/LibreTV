@@ -126,7 +126,10 @@ describe('iPad Edition navigation contract', () => {
 
   it('closes wide navigation after route changes and reports its expanded state accessibly', () => {
     expect(shell).toContain('setSidebarOpen(false);');
-    expect(shell).toContain('}, [pathname, wideLayout]);');
+    expect(shell).toContain('setSidebarOpen(false);\n  }, [pathname]);');
+    expect(shell).toContain('if (wideLayoutRef.current === expanded) return;');
+    expect(shell).toContain('wideLayoutRef.current = expanded;\n      setWideLayout(expanded);\n      setSidebarOpen(false);');
+    expect(shell).not.toContain('}, [pathname, wideLayout]);');
     expect(shell).toContain('aria-expanded={sidebarOpen}');
   });
 
