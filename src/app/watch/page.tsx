@@ -1125,6 +1125,13 @@ function WatchContent() {
     setCinemaCastOpen(false);
     setCinemaLocked(false);
   }, [currentUrl]);
+  // Include direct player-shell callbacks and sidebar changes in Cast exclusivity.
+  // Cast opening itself closes the other layers before changing its state.
+  useEffect(() => {
+    if (cinemaPanel || showPlayerPanel || cinemaMoreOpen || cinemaRateOpen || cinemaLocked) {
+      setCinemaCastOpen(false);
+    }
+  }, [cinemaPanel, showPlayerPanel, cinemaMoreOpen, cinemaRateOpen, cinemaLocked]);
   // Exit a single Cinema interaction layer per Escape. Classic watch remains
   // unchanged; hardware fullscreen is still handled by the browser.
   useEffect(() => {
