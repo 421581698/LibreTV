@@ -1478,7 +1478,7 @@ function WatchContent() {
               <div className="watch-cinema-playback">
                 <div className="watch-cinema-time">
                   <span>{formatWatchTime(displayedPosition)}</span>
-                  <span>{watchClock.duration > 0 ? `-${formatWatchTime(Math.max(0, watchClock.duration - displayedPosition))}` : '--:--'}</span>
+                  <span>{watchClock.duration > 0 ? (isIpadEditionPlayback ? formatWatchTime(watchClock.duration) : `-${formatWatchTime(Math.max(0, watchClock.duration - displayedPosition))}`) : '--:--'}</span>
                 </div>
                 {isIpadEditionPlayback ? (
                   <div
