@@ -11,6 +11,7 @@ import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
 import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
 import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
+import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
 import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
@@ -1335,6 +1336,9 @@ export function PlayerShell({
     }
     armMetadataWatchdog(video, mediaUrl);
     const hls = new Hls(buildHlsConfig());
+    const stability = new SameRouteRecovery();
+    const ipadStability = window.location.pathname.startsWith('/ipad-edition/watch');
+    let sameRoutePending = false;
     if (nativeAudioFallback) restoredRef.current = false;
     hlsRef.current = hls;
     // Destroyed HLS instances may still flush queued callbacks. Every callback
@@ -1542,6 +1546,11 @@ export function PlayerShell({
           if (data.frag?.type === 'main') {
             const throughputKbps = bytes * 8 / loadMs;
             const mediaBitrateKbps = bytes * 8 / (mediaSeconds * 1000);
+            if (ipadStability) {
+              const limits = resolveStableBuffer(mediaBitrateKbps, throughputKbps / mediaBitrateKbps, hls.config.maxBufferSize);
+              hls.config.maxBufferLength = limits.maxBufferLength;
+              hls.config.maxMaxBufferLength = limits.maxMaxBufferLength;
+            }
             if (mediaBitrateKbps > 0 && throughputKbps < mediaBitrateKbps * 1.25) {
               unsustainableFragmentsRef.current += 1;
               sustainableFragmentsRef.current = 0;
@@ -1576,6 +1585,11 @@ export function PlayerShell({
       if (!isCurrentHls()) return;
       // The selected playlist rendition and decoded video dimensions are different observations.
       // Track the HLS level in Auto as well as manual modes; never present it as decoded quality.
+      if (ipadStability && readQualityPreference() !== 'auto' && !matchesPinnedLevel(hls.manualLevel, data.level)) {
+        video.pause();
+        setQualityNotice('检测到非锁定档位，已暂停播放，未授权降档。');
+        return;
+      }
       const level = hls.levels[data.level];
       if (level) {
         const selected = {
@@ -1595,6 +1609,7 @@ export function PlayerShell({
     hls.on(Hls.Events.FRAG_BUFFERED, () => {
       if (!isCurrentHls()) return;
       mediaHealthyRef.current = true;
+      stability.buffered();
     });
 
     hls.on(Hls.Events.ERROR, (_evt, data) => {
@@ -1608,6 +1623,22 @@ export function PlayerShell({
         showHint(rolledBack ? '音轨加载失败，已恢复原音轨' : '音轨加载失败，请尝试其他音轨');
       }
       if (!data.fatal) return;
+      if (ipadStability && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        if (sameRoutePending) return;
+        const delay = stability.next();
+        if (delay !== null) {
+          sameRoutePending = true;
+          playbackMetricsRef.current.recoveries += 1;
+          showHint('网络中断，正在原线路重试，保持所选画质');
+          setTimeout(() => {
+            sameRoutePending = false;
+            if (isCurrentHls()) hls.startLoad(video.currentTime);
+          }, delay);
+        } else {
+          showHint('原线路重试已达上限，请手动重试或选择线路');
+        }
+        return;
+      }
       const recovery = recoveryRef.current;
       if (!recovery) return;
       const decision = recovery.onFatal(data.type, data.details);
