@@ -1232,7 +1232,7 @@ function WatchContent() {
               </button>
               {cinemaMoreOpen && <div id="cinema-v10-more-menu" role="menu" className="cinema-v10-more-menu">
                 <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>线路</button>
-                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setShowPlayerPanel(false);setCinemaPanel('diagnostics');}}>播放设置</button>
+                <button role="menuitem" type="button" onClick={() => {setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>播放设置</button>
               </div>}
             </div>}
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-expanded={showPlayerPanel} aria-controls="netflix-watch-utility-panel" aria-label="选集与换源" onClick={() => { setCinemaPanel(null); setShowPlayerPanel((value) => !value); }}>

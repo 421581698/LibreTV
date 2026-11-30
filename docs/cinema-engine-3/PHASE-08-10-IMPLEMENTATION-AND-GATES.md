@@ -19,3 +19,8 @@ Never merge PR #99, modify main or production; no fake Dolby badge, TV devices, 
 - Direct media URL is rejected unless public HTTPS, supported format, no private network host, no URL credentials or known secret query key. No blind proxy, credential transfer, or arbitrary LAN probing. A protected CMS/registry URL is therefore not automatically castable.
 - RemotePlayerController drives verified session play/pause, seek and volume, with endCurrentSession disconnect. A loaded session is required before a connected label is shown; the name is obtained from actual SDK session data.
 - AirPlay still uses the browser's native media picker, not a fake in-app device list. Google Cast opt-in on non-AirPlay browsers uses a temporary compact UI, pending the user's final cast-panel visual decision.
+
+## Playback policy closure
+- "播放设置" opens the existing advanced user settings, not developer diagnostics. The Dolby card labels now distinguish confirmed source declarations from Cinema SDR/PCM/HRTF enhancements. The HRTF implementation is explicitly non-Atmos.
+- Strict manual tier: native HLS 1080/4K cannot be pinned and now pauses instead of continuing silently in a lower rendition; single-file decode must match requested height or pause. Auto is the only path allowed to use ABR.
+- Google Cast security policy additionally rejects private 172.16–31/12 and shared 100.64/10 literal addresses.

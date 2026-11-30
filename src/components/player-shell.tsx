@@ -2678,22 +2678,22 @@ export function PlayerShell({
         </div>
       )}
       {cinemaMode && cinemaPanel === 'audio' && (
-        <div className="cinema-v4-dolby-panel" role="group" aria-label="杜比音画增强">
+        <div className="cinema-v4-dolby-panel" role="group" aria-label="影院音画增强与可用 Dolby 源">
           <p className="cinema-v4-dolby-section">画质增强</p>
           <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
             aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
-            <strong>{currentDolbyChoice.vision && cinemaHdrGpuRef.current ? 'Cinema 画质' : '杜比视界'}</strong><span>{currentDolbyChoice.vision && cinemaHdrGpuRef.current ? 'Cinema Vision SDR' : 'Dolby Vision'}</span>
+            <strong>{dolbyVisionFormatReport?.declarations?.length ? 'Dolby Vision 原生优先' : 'Cinema 画质增强'}</strong><span>{dolbyVisionFormatReport?.declarations?.length ? '源站格式声明 · 输出待真机验证' : 'SDR 视频处理 · 非 Dolby Vision'}</span>
           </button>
           <p className="cinema-v4-dolby-section">影院音效</p>
           <div className="cinema-v4-dolby-audio-grid">
             <button type="button" className="cinema-v4-dolby-card" aria-pressed={currentDolbyChoice.audio || (cinemaSoundActive.url===url && cinemaSoundActive.audio)}
               onClick={() => requestDolbyCard('audio')}>
-              <strong>{cinemaSoundActive.url===url && cinemaSoundActive.audio ? 'Cinema 音效' : '杜比音效'}</strong><span>{cinemaSoundActive.url===url && cinemaSoundActive.audio ? 'Cinema Audio DSP' : 'Dolby Audio'}</span>
+              <strong>{knownDolbyAudioCodecs.length ? 'Dolby Audio 音轨优先' : 'Cinema 音效增强'}</strong><span>{knownDolbyAudioCodecs.length ? 'AC-3 / E-AC-3 声明 · 输出未验证' : 'PCM 动态音效 · 非 Dolby 解码'}</span>
             </button>
             <button type="button" className="cinema-v4-dolby-card" aria-pressed={cinemaSoundActive.url===url && cinemaSoundActive.spatial}
               data-cinema-spatial-processing={cinemaSoundActive.url === url && cinemaSoundActive.spatial ? 'active-virtual-hrtf' : 'inactive'}
               onClick={() => requestDolbyCard('atmos')}>
-              <strong>{cinemaSoundActive.url===url && cinemaSoundActive.spatial ? 'Cinema 空间音效' : '杜比全景声'}</strong><span>{cinemaSoundActive.url===url && cinemaSoundActive.spatial ? 'Cinema HRTF' : 'Dolby Atmos'}</span>
+              <strong>Cinema 空间音效</strong><span>HRTF 虚拟空间音频 · 非 Dolby Atmos</span>
             </button>
           </div>
           <p className="cinema-v4-dolby-status" role="status">{dolbyCardStatus}</p>
@@ -2784,18 +2784,20 @@ export function PlayerShell({
                       void artRef.current?.play?.();
                     }
                     if (qualityControlMode === 'native' && value !== 'auto') {
-                      if (value === '1080') artRef.current?.pause();
-                      if (value === '4k') void artRef.current?.play?.();
+                      artRef.current?.pause();
                       setQualityNotice(value === '1080'
-                        ? '原生 HLS 无法强制限制在 1080P，已暂停以免播放超过所选上限；请选择自动继续播放。'
-                        : '原生 HLS 不支持强制锁定 4K；Safari 会自行选择档位，源站 4K 档位也无法在此路径验证。');
+                        ? 'Safari 原生 HLS 无法锁定 1080P，已暂停播放；选择自动才允许 ABR。'
+                        : 'Safari 原生 HLS 无法证明固定 4K 档位，已暂停播放；不会静默降为 1080P。');
                     } else if (qualityControlMode === 'single' && value !== 'auto') {
-                      if (value === '1080' && (actualQualityHeight === 0 || actualQualityHeight > 1080)) {
+                      const matchingDecodedTier = value === '1080'
+                        ? actualQualityHeight >= 1000 && actualQualityHeight <= 1150
+                        : actualQualityHeight >= 2000 && actualQualityHeight <= 2304;
+                      if (!matchingDecodedTier) {
                         artRef.current?.pause();
-                        setQualityNotice('当前是单文件直链，无法切换或限制分辨率；实际画质未确认在 1080P 以下，已暂停以免超过所选上限。');
+                        setQualityNotice('单文件直链无法切换分辨率，且未证实为所选画质；已暂停播放，未降档。');
                       } else {
                         void artRef.current?.play?.();
-                        setQualityNotice('当前资源是单文件直链，没有可切换的多档清晰度；显示值为实际解码画质。');
+                        setQualityNotice('当前单文件解码画质与所选档位一致，文件没有独立画质切换功能。');
                       }
                     }
                   }}

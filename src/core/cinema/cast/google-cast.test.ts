@@ -10,6 +10,8 @@ describe('Google Cast direct-media fail-closed policy', () => {
     for (const url of [
       'http://cdn.example.org/a.m3u8',
       'https://192.168.1.4/a.m3u8',
+      'https://172.16.3.4/a.m3u8',
+      'https://100.64.2.3/a.mp4',
       'https://localhost/a.mp4',
       'https://tv.local/a.mp4',
       'https://user:password@cdn.example.org/a.mp4',
