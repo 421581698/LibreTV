@@ -61,6 +61,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           ffmpeg -version
+      - name: Verify browser HLS transient failure recovery and continued playback
+        run: node scripts/ipad-streaming-resilience-smoke.mjs
       - name: Verify iPad prebuffered ArtPlayer handoff and decoded first frame
         run: node scripts/ipad-instant-playback-smoke.mjs
       - name: Verify Cinema V5.1 real PCM DSP and virtual HRTF
