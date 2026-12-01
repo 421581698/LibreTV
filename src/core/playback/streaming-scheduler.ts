@@ -38,7 +38,12 @@ export class CinemaStreamingScheduler {
     // Actual video fragment requests preempt speculative downloads. They
     // never change the HLS level or selected provider.
     if (!speculative) {
-      for (const background of this.speculativeControllers) background.abort();
+      for (const background of this.speculativeControllers) {
+        background.abort();
+        // A preempted ticket no longer owns a slot. Its late release must not
+        // decrement a new speculative task acquired in this generation.
+        this.controllers.delete(background);
+      }
       this.speculativeControllers.clear();
       this.activePrefetch = 0;
     }
@@ -52,11 +57,14 @@ export class CinemaStreamingScheduler {
     const release = () => {
       if (released) return;
       released = true;
-      this.controllers.delete(controller);
-      this.speculativeControllers.delete(controller);
-      if (generation !== this.generation) return;
-      if (speculative) this.activePrefetch = Math.max(0, this.activePrefetch - 1);
-      else this.activePlayback = Math.max(0, this.activePlayback - 1);
+      const wasActive = this.controllers.delete(controller);
+      const ownedPrefetchSlot = this.speculativeControllers.delete(controller);
+      if (generation !== this.generation || !wasActive) return;
+      if (speculative) {
+        if (ownedPrefetchSlot) this.activePrefetch = Math.max(0, this.activePrefetch - 1);
+      } else {
+        this.activePlayback = Math.max(0, this.activePlayback - 1);
+      }
     };
     const ticket: CinemaStreamTicket = {
       generation, signal: controller.signal, priority,

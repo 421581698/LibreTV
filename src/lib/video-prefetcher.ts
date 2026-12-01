@@ -120,6 +120,12 @@ export class VideoPrefetcher {
   ensure(options: PrefetchOptions): void {
     const settings = loadCacheSettings();
     if (!settings.enabled || !shouldPrefetch()) {
+      // Disabling the feature must cancel an already-running download, not just
+      // change the status label while its workers continue in the background.
+      this.generation += 1;
+      this.abort.abort();
+      this.descriptor = undefined;
+      this.onProgress = options.onProgress;
       this.setState({ state: 'disabled', cached: 0, total: 0, bytes: 0 });
       return;
     }
@@ -160,6 +166,7 @@ export class VideoPrefetcher {
   stop(): void {
     this.generation += 1;
     this.abort.abort();
+    this.descriptor = undefined;
     this.setState({ state: 'idle', cached: 0, total: 0, bytes: 0 });
   }
 
@@ -207,6 +214,7 @@ export class VideoPrefetcher {
     const generation = ++this.generation;
     this.abort.abort();
     this.abort = new AbortController();
+    const runAbort = this.abort;
     this.onProgress = options.onProgress;
     this.descriptor = descriptor;
     this.currentTime = options.currentTime;
@@ -277,6 +285,7 @@ export class VideoPrefetcher {
       while (cursor < taskQueue.length) {
         if (generation !== this.generation) return;
         await this.waitForResume(generation);
+        if (generation !== this.generation || runAbort.signal.aborted) return;
         const task = taskQueue[cursor++];
         if (!task) return;
         const key = buildSegmentCacheKey(task.url);
@@ -288,8 +297,8 @@ export class VideoPrefetcher {
         const started = performance.now();
         try {
           const signal = ticket
-            ? AbortSignal.any([this.abort.signal, ticket.signal])
-            : this.abort.signal;
+            ? AbortSignal.any([runAbort.signal, ticket.signal])
+            : runAbort.signal;
           const res = await fetch(task.url, { signal, headers: { Accept: '*/*' } });
           if (!res.ok) continue;
           if (isIpad && policy) {
@@ -345,6 +354,9 @@ export class VideoPrefetcher {
             costMs,
             settings,
           });
+          // Cache writes cannot be aborted once started. A previous run must
+          // never publish statistics or cancel a replacement run on completion.
+          if (generation !== this.generation || runAbort.signal.aborted) return;
           if (result === 'ok') {
             cached += 1;
             bytes += buffer.byteLength;

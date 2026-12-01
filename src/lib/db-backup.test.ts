@@ -67,7 +67,8 @@ describe('config backup/import round trip', () => {
   it('restores modern history fields and exact timestamps, favorites, progress and search history', async () => {
     const history = {
       id: '["s","v"]', sourceKey: 's', vodId: 'v', sourceUrl: 'https://example.com',
-      title: 'Movie', mediaId: 'tmdb:movie:1726', pic: 'poster', typeName: 'Drama', year: '2026', area: 'CN',
+      title: 'Movie', mediaId: 'tmdb:movie:1726', identityTitles: ['Movie', '电影'],
+      pic: 'poster', typeName: 'Drama', year: '2026', area: 'CN',
       episodeIndex: 3, totalEpisodes: 12, playbackPosition: 123, duration: 500,
       timestamp: 1700000000000,
     };
@@ -96,6 +97,17 @@ describe('config backup/import round trip', () => {
       { text: 'Movie', timestamp: 1700000000003 },
     ]);
     expect(settings.get('libretv-settings')).toBe('{"state":{"theme":"dark"}}');
+  });
+
+  it('restores validated history title aliases without importing arbitrary values', async () => {
+    await importConfig(JSON.stringify({
+      name: 'LibreTV-Settings',
+      data: { viewingHistory: JSON.stringify([{
+        sourceKey: 's', vodId: 'v', title: 'Movie',
+        identityTitles: ['Movie', 42, '', '  ', '电影'],
+      }]) },
+    }));
+    expect((await db.history.toArray())[0].identityTitles).toEqual(['Movie', '电影']);
   });
 
   it('migrates legacy history without losing its original playback timestamp', async () => {

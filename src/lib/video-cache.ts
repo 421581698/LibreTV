@@ -40,8 +40,10 @@ export const DEFAULT_CACHE_SETTINGS: CacheSettings = {
 
 const SETTINGS_KEY = 'libretv-video-cache-settings';
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
+function clamp(value: number, min: number, max: number, fallback: number): number {
+  // Stored preferences can contain JSON strings, null or non-finite numbers.
+  // Never let an invalid value turn quota comparisons into NaN/Infinity.
+  return Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback;
 }
 
 export function normalizeCacheSettings(input: unknown): CacheSettings {
@@ -49,9 +51,9 @@ export function normalizeCacheSettings(input: unknown): CacheSettings {
   return {
     enabled: raw.enabled !== false,
     // 0 = 无限（铺满到片尾）；否则 60s ~ 7200s
-    horizonSeconds: raw.horizonSeconds === 0 ? 0 : clamp(raw.horizonSeconds ?? DEFAULT_CACHE_SETTINGS.horizonSeconds, 60, 7200),
-    maxBytesPerEpisode: clamp(raw.maxBytesPerEpisode ?? DEFAULT_CACHE_SETTINGS.maxBytesPerEpisode, 50 * 1024 * 1024, 8 * 1024 * 1024 * 1024),
-    maxTotalBytes: clamp(raw.maxTotalBytes ?? DEFAULT_CACHE_SETTINGS.maxTotalBytes, 100 * 1024 * 1024, 20 * 1024 * 1024 * 1024),
+    horizonSeconds: raw.horizonSeconds === 0 ? 0 : clamp(raw.horizonSeconds ?? DEFAULT_CACHE_SETTINGS.horizonSeconds, 60, 7200, DEFAULT_CACHE_SETTINGS.horizonSeconds),
+    maxBytesPerEpisode: clamp(raw.maxBytesPerEpisode ?? DEFAULT_CACHE_SETTINGS.maxBytesPerEpisode, 50 * 1024 * 1024, 8 * 1024 * 1024 * 1024, DEFAULT_CACHE_SETTINGS.maxBytesPerEpisode),
+    maxTotalBytes: clamp(raw.maxTotalBytes ?? DEFAULT_CACHE_SETTINGS.maxTotalBytes, 100 * 1024 * 1024, 20 * 1024 * 1024 * 1024, DEFAULT_CACHE_SETTINGS.maxTotalBytes),
   };
 }
 
@@ -142,16 +144,30 @@ export async function putCachedSegmentResilient(
   const put = async (): Promise<CachePutResult> => {
     try {
       const cache = await store.open(VIDEO_CACHE_NAME);
+      const previous = await cache.match(key);
       const headers = new Headers({ 'Content-Type': 'video/mp2t', 'Content-Length': String(bytes) });
       await cache.put(key, new Response(buffer.slice(0), { headers }));
-      await db.segmentMeta.put({
-        key,
-        episodeKey: opts.episodeKey,
-        index: opts.index,
-        bytes,
-        costMs: Math.max(1, Math.round(opts.costMs)),
-        lastAccess: Date.now(),
-      });
+      try {
+        await db.segmentMeta.put({
+          key,
+          episodeKey: opts.episodeKey,
+          index: opts.index,
+          bytes,
+          costMs: Math.max(1, Math.round(opts.costMs)),
+          lastAccess: Date.now(),
+        });
+      } catch (error) {
+        // The browser cache and IndexedDB are different transaction domains.
+        // Roll back the newly written bytes if their LRU metadata cannot commit.
+        try {
+          if (previous) await cache.put(key, previous);
+          else await cache.delete(key);
+        } catch {
+          // Best effort: quota failure may also prevent restoring old bytes.
+          try { await cache.delete(key); } catch { /* storage unavailable */ }
+        }
+        throw error;
+      }
       return 'ok';
     } catch (err) {
       return err instanceof DOMException && err.name === 'QuotaExceededError' ? 'quota' : 'failed';

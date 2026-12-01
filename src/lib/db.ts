@@ -367,6 +367,14 @@ export async function importConfig(content: string): Promise<void> {
         const value = optional(item, field);
         if (value !== undefined) entry[field] = value;
       }
+      // Preserve verified same-work aliases across export/import. Older backups
+      // omit this optional field and remain compatible.
+      if (Array.isArray(item.identityTitles)) {
+        const titles = item.identityTitles
+          .filter((title): title is string => typeof title === 'string' && title.trim().length > 0)
+          .slice(0, 12);
+        if (titles.length) entry.identityTitles = titles;
+      }
       return [entry];
     });
   const progress: ProgressEntry[] = parseEntries('viewingProgress')

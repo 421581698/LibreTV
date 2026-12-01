@@ -29,6 +29,21 @@ describe('V3.0.4 streaming transport scheduler', () => {
     current.release();
     expect(scheduler.hasActivePlayback).toBe(false);
   });
+  it('does not count a preempted ticket late release against a new prefetch slot', () => {
+    const scheduler = new CinemaStreamingScheduler(1);
+    const old = scheduler.acquire('prefetch')!;
+    const playback = scheduler.acquire('playback')!;
+    expect(old.signal.aborted).toBe(true);
+    playback.release();
+    const current = scheduler.acquire('prefetch')!;
+    expect(current.current()).toBe(true);
+    old.release();
+    // The current slot remains occupied: no second speculative request.
+    expect(scheduler.acquire('prefetch')).toBeNull();
+    current.release();
+    expect(scheduler.acquire('prefetch')).not.toBeNull();
+    scheduler.dispose();
+  });
   it('does not change resolution when network is constrained; only prefetch/buffer transport', () => {
     const slow = resolveCinemaStreamingPolicy({ saveData: true, effectiveType: '2g' });
     const fast = resolveCinemaStreamingPolicy({ effectiveType: '4g' });
