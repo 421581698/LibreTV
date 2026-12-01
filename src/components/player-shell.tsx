@@ -956,7 +956,17 @@ export function PlayerShell({
       startLevel: -1,
       abrEwmaDefaultEstimate: 500_000,
       appendErrorMaxRetry: 5,
-      loader: createHlsLoader(Hls, { blockAd: p.adFilter }) as unknown as HlsConfig['loader'],
+      loader: createHlsLoader(Hls, {
+        blockAd: p.adFilter,
+        // Ephemeral, opt-in performance audit. Never expose media URLs or persist probe data.
+        onProbe: (hit) => {
+          if (typeof window !== 'undefined' &&
+              window.location.pathname.startsWith('/ipad-edition/watch') &&
+              new URLSearchParams(window.location.search).get('__perf_audit') === '1') {
+            window.dispatchEvent(new CustomEvent('libretv:ipad-cache-probe', { detail: { hit } }));
+          }
+        },
+      }) as unknown as HlsConfig['loader'],
     };
   };
 

@@ -82,13 +82,77 @@ try {
   await page.route('**/api/dolby-vision/cms-binding?*',route=>route.fulfill({
     status:404,contentType:'application/json',body:'{"error":"unbound"}',
   }));
-  const params = new URLSearchParams({source:'friday-cms',id:'public-hls-smoke',
+  const params = new URLSearchParams({__perf_audit:'1',source:'friday-cms',id:'public-hls-smoke',
     index:'0',title,sourceUrl:provider});
   const response = await page.goto(base+'/ipad-edition/watch?'+params.toString(),{
     waitUntil:'domcontentloaded',timeout:60000});
   if(!response?.ok()) throw new Error('Preview Cinema HTTP '+response?.status());
   const video = page.locator('.netflix-player-frame video');
   await video.waitFor({state:'attached',timeout:45000});
+  // Record measured Preview browser evidence; no raw media URLs or identifying data.
+  async function beginAudit(label) {
+    await video.evaluate((name) => {
+      const node = document.querySelector('.netflix-player-frame video');
+      if (!node) throw new Error('No playback element for performance audit');
+      const started = performance.now();
+      const metrics = { label: name, firstFrameMs: null, stalls: 0, totalStallMs: 0,
+        waitingAt: null, hits: 0, misses: 0, peakHeapBytes: null, initialHeapBytes: null,
+        lastHeapBytes: null, frameCountAtStart: node.getVideoPlaybackQuality?.().totalVideoFrames ?? null };
+      const sample = () => {
+        const heap = performance.memory?.usedJSHeapSize;
+        if (typeof heap === 'number' && Number.isFinite(heap)) {
+          if (metrics.initialHeapBytes === null) metrics.initialHeapBytes = heap;
+          metrics.lastHeapBytes = heap;
+          metrics.peakHeapBytes = Math.max(metrics.peakHeapBytes ?? 0, heap);
+        }
+      };
+      const waiting = () => { if (!node.paused && metrics.waitingAt === null) {
+        metrics.stalls += 1; metrics.waitingAt = performance.now();
+      }};
+      const resumed = () => { if (metrics.waitingAt !== null) {
+        metrics.totalStallMs += performance.now() - metrics.waitingAt; metrics.waitingAt = null;
+      }};
+      const probe = (event) => { if (event.detail?.hit === true) metrics.hits++;
+        else if (event.detail?.hit === false) metrics.misses++;
+      };
+      const frameId = typeof node.requestVideoFrameCallback === 'function'
+        ? node.requestVideoFrameCallback(() => { metrics.firstFrameMs = Math.round(performance.now() - started); })
+        : undefined;
+      node.addEventListener('waiting', waiting);
+      node.addEventListener('playing', resumed);
+      window.addEventListener('libretv:ipad-cache-probe', probe);
+      sample();
+      const interval = setInterval(sample, 1000);
+      window.__ipadPerfAudit = () => {
+        clearInterval(interval);
+        node.removeEventListener('waiting', waiting);
+        node.removeEventListener('playing', resumed);
+        window.removeEventListener('libretv:ipad-cache-probe', probe);
+        if (frameId !== undefined && metrics.firstFrameMs === null)
+          node.cancelVideoFrameCallback?.(frameId);
+        resumed();
+        sample();
+        const seconds = Math.max((performance.now() - started) / 1000, 0.001);
+        const frames = node.getVideoPlaybackQuality?.().totalVideoFrames ?? null;
+        return { ...metrics, waitingAt: undefined,
+          measuredSeconds: Number(seconds.toFixed(3)),
+          stallsPerHour: Number((metrics.stalls * 3600 / seconds).toFixed(3)),
+          decodedFrameDelta: frames === null || metrics.frameCountAtStart === null
+            ? null : Math.max(0, frames - metrics.frameCountAtStart),
+          cacheHitRate: metrics.hits + metrics.misses > 0
+            ? Number((metrics.hits / (metrics.hits + metrics.misses)).toFixed(4)) : null,
+          cacheProbeCount: metrics.hits + metrics.misses,
+          heapDeltaBytes: metrics.initialHeapBytes === null || metrics.lastHeapBytes === null
+            ? null : metrics.lastHeapBytes - metrics.initialHeapBytes,
+          memoryKind: metrics.initialHeapBytes === null ? 'unavailable' : 'Chrome JS heap estimate',
+        };
+      };
+    }, label);
+  }
+  async function endAudit() {
+    return page.evaluate(() => window.__ipadPerfAudit?.() ?? null);
+  }
+  const performanceBaseline = [];
   async function verifyPlaying(label){
     // Trigger muted user-gesture-free playback before waiting for readiness.
     // Waiting for readyState first can deadlock players that defer media loading
@@ -121,20 +185,26 @@ try {
     console.log('PASS '+label+' '+JSON.stringify(state));
     return state;
   }
+  await beginAudit('Apple fMP4 Preview Chrome');
   const first = await verifyPlaying('Cinema real public fMP4 HLS decode');
+  performanceBaseline.push(await endAudit());
   await page.getByRole('button',{name:'选集',exact:true}).click();
   await page.locator('.cinema-episode-grid .cinema-episode-tile').nth(1).click();
   await page.waitForFunction(()=>new URLSearchParams(location.search).get('index')==='1');
+  await beginAudit('Mux AES-128 Preview Chrome');
   const second = await verifyPlaying('Cinema real public AES-128 HLS decode after episode switch');
+  performanceBaseline.push(await endAudit());
   // A legally reusable real animated short is tested as its own film identity,
   // never disguised as a new episode of an unrelated catalogue title.
-  const openFilmParams = new URLSearchParams({source:'friday-cms',id:'licensed-open-film-bbb',
+  const openFilmParams = new URLSearchParams({__perf_audit:'1',source:'friday-cms',id:'licensed-open-film-bbb',
     index:'0',title:'Big Buck Bunny',sourceUrl:provider});
   const filmResponse = await page.goto(base+'/ipad-edition/watch?'+openFilmParams.toString(),{
     waitUntil:'domcontentloaded',timeout:60000});
   if(!filmResponse?.ok()) throw new Error('Open-film Cinema route HTTP '+filmResponse?.status());
   await video.waitFor({state:'attached',timeout:45000});
+  await beginAudit('Big Buck Bunny Preview Chrome');
   const openFilm = await verifyPlaying('Cinema licensed open short film Big Buck Bunny decode');
+  performanceBaseline.push(await endAudit());
   if (failures.length) throw new Error('Preview browser page errors: '+failures.join('; '));
   // Some legal-source requests may be mediated by the application's same-origin proxy;
   // successful decoded frames and an advancing timeline, not direct CDN URLs,
@@ -143,6 +213,7 @@ try {
   await page.screenshot({path:'artifacts/ipad-visual-audit/real-media/chromium-real-hls.png'});
   const result = {result:'PASS',mode:'Preview Chromium real public HLS playback',
     streamKinds:['Apple fMP4','Mux AES-128','Blender Big Buck Bunny CC BY 3.0'],first,second,openFilm,requestedOrigins:[...fetched],
+    performanceBaseline, measurementLimits: 'Preview Chrome, optional JS heap and cache probes; not physical iPad or long soak',
     cmsFilmIdentityVerified:false,licensedOpenFilmPlayback:true,commercialCmsFilmPlayback:false,physicalIpadSafari:false};
   await fs.writeFile('artifacts/ipad-visual-audit/real-media/report.json',JSON.stringify(result,null,2));
   console.log(JSON.stringify(result));
