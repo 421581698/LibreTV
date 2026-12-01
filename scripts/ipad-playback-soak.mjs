@@ -8,8 +8,8 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 
 const minutes = Number(process.env.IPAD_SOAK_MINUTES ?? '0.5');
-if (!Number.isFinite(minutes) || minutes < 0.25 || minutes > 120) {
-  throw new Error('IPAD_SOAK_MINUTES must be 0.25 through 120');
+if (!Number.isFinite(minutes) || minutes < 0.25 || minutes > 240) {
+  throw new Error('IPAD_SOAK_MINUTES must be 0.25 through 240');
 }
 const dir = await mkdtemp(join(tmpdir(), 'ipad-soak-'));
 let browser;
