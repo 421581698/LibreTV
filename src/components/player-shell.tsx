@@ -10,6 +10,7 @@ import { canSelectCinemaQuality, getAdvertised4kStatus, resolveQualitySelection,
 import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
 import { takeIpadDecodedStandby } from '@/core/playback/decoded-standby';
+import { peekCinemaHandoff, confirmCinemaHandoff } from '@/core/playback/handoff-evidence';
 import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
 import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
 import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
@@ -1937,6 +1938,27 @@ export function PlayerShell({
       },
     });
     artRef.current = art;
+    const intendedHandoff = cinemaMode && warmedVideo ? peekCinemaHandoff(episodeKey || '') : null;
+    let handoffFrameId: number | null = null;
+    if (intendedHandoff) {
+      // Only the newly adopted native decoder may close this measurement.
+      // Keep playback rate/volume/mute controls; source audio codec/Atmos output
+      // remain unverified until the real device proves them.
+      art.video.defaultPlaybackRate = intendedHandoff.playbackRate;
+      art.video.playbackRate = intendedHandoff.playbackRate;
+      art.video.volume = intendedHandoff.volume;
+      art.video.muted = intendedHandoff.muted;
+      if (typeof art.video.requestVideoFrameCallback === 'function') {
+        handoffFrameId = art.video.requestVideoFrameCallback((_now, metadata) => {
+          const actual = art.video;
+          confirmCinemaHandoff(episodeKey || '', {
+            position: metadata.mediaTime, decodedWidth: actual.videoWidth,
+            decodedHeight: actual.videoHeight, playbackRate: actual.playbackRate,
+            volume: actual.volume, muted: actual.muted,
+          });
+        });
+      }
+    }
     const cancelFirstFrameObservation = cinemaMode ? observeIpadFirstFrame(art.video) : () => {};
     experimentalAudioSessionRef.current = new ExperimentalAudioSession(art.video);
     // Keep the page timeline correct even before playback starts and after a
@@ -2548,6 +2570,8 @@ export function PlayerShell({
       // 播放页可能仍持有读取接口：销毁前显式置空，避免「记录当前」读到已销毁实例
       propsRef.current.onPlayerApi?.(null);
       cancelFirstFrameObservation();
+      if (handoffFrameId !== null && typeof art.video.cancelVideoFrameCallback === 'function')
+        art.video.cancelVideoFrameCallback(handoffFrameId);
       art.destroy();
       artRef.current = null;
       window.dispatchEvent(new CustomEvent('friday-player-state', { detail: { active: false } }));

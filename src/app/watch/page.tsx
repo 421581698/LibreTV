@@ -40,6 +40,8 @@ import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '
 import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
 import { findVerifiedIpadResource, ipadResourceKey, type VerifiedIpadResource } from '@/core/resource/coordinator';
 import { primeIpadDecodedStandby, ipadDecodedStandbyReady, cancelIpadDecodedStandby } from '@/core/playback/decoded-standby';
+import { beginCinemaHandoff, cancelCinemaHandoff } from '@/core/playback/handoff-evidence';
+import { cinemaRequiredHeight } from '@/core/cinema/route/preference';
 import { planCinemaColdFailover } from '@/core/cinema/route/failover';
 import { readCinemaRouteQualityPreference } from '@/core/cinema/route/preference';
 import { adaptCinemaPlayerTransport } from '@/core/cinema/player-adapter';
@@ -1013,6 +1015,7 @@ function WatchContent() {
     standbyDiscoveryStartedRef.current = '';
     standbyPrimeTimeRef.current = 0;
     cancelIpadDecodedStandby();
+    cancelCinemaHandoff();
   }, [sourceKey, vodId, currentIndex, currentUrl]);
   const prepareCinemaAlternate = useCallback(() => {
     if (!isIpadEditionPlayback || !verified || identityAssessment?.status !== 'verified' ||
@@ -1124,6 +1127,15 @@ function WatchContent() {
         // Avoid a redundant CMS network lookup during the predecoded handoff.
         queryClient.setQueryData(['detail', warm.source.key, String(warm.item.vodId),
           warm.item.sourceUrl || warm.source.url], warm.detail);
+        const currentVideo = playerFrameRef.current?.querySelector('video');
+        const destinationEpisodeKey = warm.source.key + ':' + String(warm.item.vodId) + ':' + currentIndex;
+        beginCinemaHandoff({
+          episodeKey: destinationEpisodeKey, position,
+          playbackRate: currentVideo?.playbackRate ?? 1,
+          volume: currentVideo?.volume ?? 0.8,
+          muted: currentVideo?.muted ?? false,
+          requiredHeight: cinemaRequiredHeight(readCinemaRouteQualityPreference()),
+        });
         router.replace(readyPlan.href, {scroll:false});
         return;
       }
