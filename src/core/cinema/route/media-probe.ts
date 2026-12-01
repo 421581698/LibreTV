@@ -19,6 +19,7 @@ let active=false;
  */
 export async function probeCinemaMedia(request:CinemaMediaProbeRequest):Promise<CinemaMediaProbeResult> {
   if(!request.userInitiated||request.playbackActive||active)return {status:'busy'};
+  if(request.signal?.aborted)return {status:'failed'};
   let url:URL;
   try{url=new URL(request.url);}catch{return {status:'unsupported'};}
   if(!['http:','https:'].includes(url.protocol)||url.username||url.password||
