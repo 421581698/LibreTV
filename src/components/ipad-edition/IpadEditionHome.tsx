@@ -14,7 +14,7 @@ import { useIpadEditionPosterNavigation } from '@/components/ipad-edition/useIpa
 const RAIL_SIZE = 10;
 const HERO_SIZE = 5;
 const LATEST_RELEASE_RAIL_SIZE = 30;
-const SECONDARY_RAIL_ROOT_MARGIN = '700px 0px';
+const SECONDARY_RAIL_ROOT_MARGIN = '220px 0px';
 
 async function fetchRegionalMovieSearch(query: string, region: 'US' | 'CN', signal?: AbortSignal): Promise<{ items: DoubanItem[] }> {
   const params = new URLSearchParams({ query, region });
