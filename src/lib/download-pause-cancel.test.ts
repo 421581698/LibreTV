@@ -1,7 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { PauseResumeController } from './m3u8-downloader';
+import { describe, expect, it, vi } from 'vitest';
+import { PauseResumeController, waitForSegmentRetry } from './m3u8-downloader';
 
 describe('download cancellation while paused', () => {
+  it('cancels the segment retry backoff timer immediately on abort', async () => {
+    vi.useFakeTimers();
+    try {
+      const abort = new AbortController();
+      const waiting = waitForSegmentRetry(3000, abort.signal);
+      expect(vi.getTimerCount()).toBe(1);
+      abort.abort();
+      await waiting;
+      expect(vi.getTimerCount()).toBe(0);
+      await waitForSegmentRetry(3000, abort.signal);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
   it('wakes a paused worker on cancellation without requiring resume', async () => {
     const pause = new PauseResumeController();
     const abort = new AbortController();

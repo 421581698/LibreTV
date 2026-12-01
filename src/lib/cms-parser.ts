@@ -107,6 +107,14 @@ export function isMovieType(typeName: string | undefined, episodeCount = 0): boo
   return episodeCount <= 1;
 }
 
+function decodeCmsNumericEntity(entity: string, digits: string, radix: number): string {
+  const value = Number.parseInt(digits, radix);
+  // Malformed third-party HTML entities must not crash all detail parsing.
+  if (!Number.isSafeInteger(value) || value <= 0 || value > 0x10FFFF ||
+      (value >= 0xD800 && value <= 0xDFFF)) return entity;
+  return String.fromCodePoint(value);
+}
+
 /** 将 CMS 简介中的 HTML 转为纯文本，不把不可信标记交给 React 渲染。 */
 export function cmsDescriptionToText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -121,8 +129,8 @@ export function cmsDescriptionToText(value: unknown): string | undefined {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (entity, code: string) => decodeCmsNumericEntity(entity, code, 10))
+    .replace(/&#x([\da-f]+);/gi, (entity, code: string) => decodeCmsNumericEntity(entity, code, 16))
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')

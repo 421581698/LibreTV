@@ -123,6 +123,21 @@ async function fetchSegment(url: string, signal: AbortSignal): Promise<ArrayBuff
  * 取回单个分片（含退避重试）。返回 undefined 表示任务已中止，调用方应直接 return。
  * 4xx 视为源站确定性缺失：立刻抛错并提示换源，不做无谓的退避重试。
  */
+/** Interrupt retry backoff immediately when the user cancels or changes source. */
+export async function waitForSegmentRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+    if (signal.aborted) finish();
+  });
+}
+
 async function fetchSegmentWithRetry(
   url: string,
   index: number,
@@ -137,7 +152,7 @@ async function fetchSegmentWithRetry(
       if (err instanceof SegmentFetchError && !err.retryable) {
         throw new Error(`分片 ${index} 源站缺失（${err.message}），该来源无法完整下载，建议更换来源`);
       }
-      await new Promise((r) => setTimeout(r, 1000 * (retry + 1)));
+      await waitForSegmentRetry(1000 * (retry + 1), signal);
     }
   }
   throw new Error(`分片 ${index} 下载失败（已重试 ${MAX_SEGMENT_RETRIES} 次）`);

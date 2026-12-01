@@ -238,6 +238,9 @@ describe('电影类型识别与 CMS 简介清理', () => {
     expect(cmsDescriptionToText('<p>简介&nbsp;内容</p><script>alert(1)</script><b>科幻&amp;冒险</b>'))
       .toBe('简介 内容\n科幻&冒险');
     expect(cmsDescriptionToText('普通文本')).toBe('普通文本');
+    expect(cmsDescriptionToText('电影&#x4E2D;&#20013;')).toBe('电影中中');
+    expect(cmsDescriptionToText('剧情&#1114112;内容&#xD800;结束'))
+      .toBe('剧情&#1114112;内容&#xD800;结束');
   });
 });
 
