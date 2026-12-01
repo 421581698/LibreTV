@@ -43,11 +43,10 @@ export class CinemaStreamingScheduler {
     if (this.activePlayback === 0 && this.activePrefetch < this.prefetchLimit) return Promise.resolve(true);
     return new Promise(resolve => {
       let settled = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
       const done = (available: boolean) => {
         if (settled) return;
         settled = true;
-        if (timer !== undefined) clearTimeout(timer);
+        clearTimeout(timer);
         signal.removeEventListener('abort', abort);
         this.speculativeWaiters.delete(check);
         resolve(available);
@@ -59,7 +58,7 @@ export class CinemaStreamingScheduler {
       };
       this.speculativeWaiters.add(check);
       signal.addEventListener('abort', abort, { once: true });
-      timer = setTimeout(() => done(false), Math.max(0, Math.min(timeoutMs, 5000)));
+      const timer = setTimeout(() => done(false), Math.max(0, Math.min(timeoutMs, 5000)));
       check();
     });
   }
