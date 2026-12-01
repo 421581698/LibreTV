@@ -17,6 +17,7 @@ export class CinemaStreamingScheduler {
   private activePlayback = 0;
   private activePrefetch = 0;
   private readonly speculativeControllers = new Set<AbortController>();
+  private readonly speculativeWaiters = new Set<() => void>();
   constructor(private readonly prefetchLimit = 1) {}
   get currentGeneration(): number { return this.generation; }
   get hasActivePlayback(): boolean { return this.activePlayback > 0; }
@@ -31,6 +32,40 @@ export class CinemaStreamingScheduler {
     this.speculativeControllers.clear();
     this.activePlayback = 0;
     this.activePrefetch = 0;
+  }
+  /**
+   * Wait for a spare speculative slot without reserving bandwidth or blocking
+   * any playback request. Bounded by both timeout and the current run's AbortSignal.
+   * A quick foreground fragment must not permanently discard the next warm segment.
+   */
+  waitForPrefetchSlot(signal: AbortSignal, timeoutMs = 2500): Promise<boolean> {
+    if (signal.aborted) return Promise.resolve(false);
+    if (this.activePlayback === 0 && this.activePrefetch < this.prefetchLimit) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = (available: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        this.speculativeWaiters.delete(check);
+        resolve(available);
+      };
+      const abort = () => done(false);
+      const check = () => {
+        if (signal.aborted) { done(false); return; }
+        if (this.activePlayback === 0 && this.activePrefetch < this.prefetchLimit) done(true);
+      };
+      this.speculativeWaiters.add(check);
+      signal.addEventListener('abort', abort, { once: true });
+      timer = setTimeout(() => done(false), Math.max(0, Math.min(timeoutMs, 5000)));
+      check();
+    });
+  }
+  private notifySpeculativeWaiters(): void {
+    if (this.activePlayback === 0 && this.activePrefetch < this.prefetchLimit)
+      for (const notify of [...this.speculativeWaiters]) notify();
   }
   acquire(priority: CinemaStreamRequestPriority): CinemaStreamTicket | null {
     const speculative = priority === 'prefetch';
@@ -65,6 +100,7 @@ export class CinemaStreamingScheduler {
       } else {
         this.activePlayback = Math.max(0, this.activePlayback - 1);
       }
+      this.notifySpeculativeWaiters();
     };
     const ticket: CinemaStreamTicket = {
       generation, signal: controller.signal, priority,

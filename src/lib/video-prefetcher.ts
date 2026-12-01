@@ -307,6 +307,8 @@ export class VideoPrefetcher {
 
     this.setState({ state: 'running', cached: 0, total: taskQueue.length, bytes: 0 });
     let cursor = 0;
+    // At most two retries for a segment preempted by real playback.
+    const preemptedRetries = new Map<string, number>();
     let cached = 0;
     let bytes = 0;
     let lastEvict = Date.now();
@@ -341,7 +343,15 @@ export class VideoPrefetcher {
         const ticket = isIpad ? getCinemaStreamingScheduler().acquire('prefetch') : null;
         // A playing video always wins. Missing spare capacity means skip,
         // never wait in front of the primary HLS segment.
-        if (isIpad && !ticket) continue;
+        if (isIpad && !ticket) {
+          // The player has priority, but discarding every task while a short
+          // foreground fragment is in flight defeats speculative caching.
+          // Wait only for spare capacity, with an abortable finite bound.
+          const available = await getCinemaStreamingScheduler().waitForPrefetchSlot(runAbort.signal);
+          if (generation !== this.generation || runAbort.signal.aborted) return;
+          if (available) cursor--; // One iPad worker owns this cursor.
+          continue;
+        }
         const started = performance.now();
         try {
           const signal = ticket
@@ -415,8 +425,16 @@ export class VideoPrefetcher {
             return;
           }
         } catch {
-          // 单分片失败不中断队列（网络抖动/源限流），播放侧有自己的重试
+          // Playback preemption is not a failed source and can be retried
+          // at most twice when a spare slot becomes available.
           if (generation !== this.generation) return;
+          if (isIpad && ticket?.signal.aborted && !runAbort.signal.aborted) {
+            const attempts = preemptedRetries.get(key) ?? 0;
+            if (attempts < 2) {
+              preemptedRetries.set(key, attempts + 1);
+              cursor--;
+            }
+          }
         } finally {
           ticket?.release();
         }

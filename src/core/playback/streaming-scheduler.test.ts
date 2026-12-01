@@ -68,4 +68,31 @@ describe('V3.0.4 streaming transport scheduler', () => {
     scheduler.dispose();
   });
 
+  it('defers but never blocks playback while a prefetch worker waits for spare capacity', async () => {
+    const scheduler = new CinemaStreamingScheduler(1);
+    const playback = scheduler.acquire('playback')!;
+    const waiting = scheduler.waitForPrefetchSlot(new AbortController().signal, 500);
+    expect(scheduler.acquire('prefetch')).toBeNull();
+    playback.release();
+    expect(await waiting).toBe(true);
+    const prefetch = scheduler.acquire('prefetch')!;
+    expect(prefetch.current()).toBe(true);
+    const urgent = scheduler.acquire('playback')!;
+    expect(prefetch.signal.aborted).toBe(true);
+    urgent.release();
+    scheduler.dispose();
+  });
+  it('drops stale waiters on AbortSignal cancellation or finite timeout', async () => {
+    const scheduler = new CinemaStreamingScheduler();
+    const playback = scheduler.acquire('playback')!;
+    const scope = new AbortController();
+    const cancelled = scheduler.waitForPrefetchSlot(scope.signal, 500);
+    scope.abort();
+    expect(await cancelled).toBe(false);
+    expect(await scheduler.waitForPrefetchSlot(new AbortController().signal, 5)).toBe(false);
+    playback.release();
+    expect(await scheduler.waitForPrefetchSlot(new AbortController().signal)).toBe(true);
+    scheduler.dispose();
+  });
+
 });
