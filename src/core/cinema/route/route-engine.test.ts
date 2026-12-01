@@ -32,6 +32,15 @@ describe('Cinema Route Engine V3.0.3',()=>{
   expect(ranked.map(x=>x.candidate.sourceKey)).toEqual(['high','unknown','low']);
   expect(ranked[2].compatibility).toBe('insufficient');
  });
+ it('does not promote future-dated or invalid quality evidence',()=>{
+  const candidates=[{sourceKey:'future',vodId:'1'},{sourceKey:'invalid',vodId:'1'},{sourceKey:'valid',vodId:'1'}];
+  const ranked=rankCinemaRoutes(candidates,{sourceHealth:{},resourceHealth:{},qualityMap:{
+   'future:1':{from:'play',height:2160,timestamp:now+1},
+   'invalid:1':{from:'play',height:2160,timestamp:NaN},
+   'valid:1':{from:'play',height:1080,timestamp:now}}},{minimumHeight:1080},now);
+  expect(ranked.map(x=>x.candidate.sourceKey)).toEqual(['valid','future','invalid']);
+  expect(ranked.map(x=>x.compatibility)).toEqual(['supported','unknown','unknown']);
+ });
  it('never fabricates Dolby from playlist declared quality',()=>{
   const result=rankCinemaRoutes([{sourceKey:'a',vodId:'1'}],
    {sourceHealth:{},resourceHealth:{},qualityMap:{'a:1':{height:2160,from:'probe',timestamp:now}}},
