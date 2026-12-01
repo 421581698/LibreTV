@@ -53,7 +53,19 @@ describe('iPad Edition scoped offline service worker', () => {
     });
     expect((await response)?.status).toBe(200);
     expect(w.network).toHaveBeenCalledOnce();
-    expect(w.match).toHaveBeenCalledWith('/ipad-edition-offline.html');
+    expect(w.match).toHaveBeenCalledWith('/ipad-edition-offline.html', { cacheName: 'libretv-ipad-offline-v1' });
+  });
+
+  it('does not serve an unrelated cache entry when the edition fallback is missing', async () => {
+    const w = runWorker();
+    w.match.mockImplementation(async () => undefined as unknown as Response);
+    let response: Promise<Response> | undefined;
+    w.handlers.get('fetch')?.({
+      request: { url: 'https://example.test/ipad-edition', mode: 'navigate', method: 'GET' },
+      respondWith: (promise: Promise<Response>) => { response = promise; },
+    });
+    expect((await response)?.type).toBe('error');
+    expect(w.match).toHaveBeenCalledWith('/ipad-edition-offline.html', { cacheName: 'libretv-ipad-offline-v1' });
   });
 
   it('uses the network response unchanged while online', async () => {
