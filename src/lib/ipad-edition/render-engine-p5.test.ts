@@ -17,6 +17,15 @@ describe('P5 lightweight iPad first-paint capability audit', () => {
       vi.unstubAllGlobals();
     }
   });
+  it('preserves low-resource CPU and memory policy without a GPU allocation', () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal('navigator', { deviceMemory: 3, hardwareConcurrency: 4 });
+    try {
+      const caps = detectLightweightRenderCapabilities();
+      expect(caps.lowPower).toBe(true);
+      expect(selectRenderPolicy(caps).allowContinuousAnimation).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('respects motion, transparency and Data Saver without changing artwork or quality', () => {
     vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query.includes('motion') || query.includes('transparency') }) });
     vi.stubGlobal('navigator', { connection: { saveData: true } });
