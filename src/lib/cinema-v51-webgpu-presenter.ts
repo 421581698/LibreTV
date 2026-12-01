@@ -89,8 +89,14 @@ export async function createCinemaExtendedWebGpuPresenter(
   const context=canvas.getContext('webgpu') as unknown as GpuCanvas|null;
   if(!context||typeof context.getConfiguration!=='function')return null;
   const adapter=await api.requestAdapter();
-  if(!adapter)return null;
+  if(!adapter||!canvas.isConnected)return null;
   const device=await adapter.requestDevice();
+  // The host may unmount while requestDevice awaits. A GPUDevice acquired
+  // after that point has no caller-owned presenter that could stop it.
+  if(!canvas.isConnected){
+    try{device.destroy();}catch{/* driver shutdown */}
+    return null;
+  }
   let stopped=false;
   let submittedFrameCount=0;
   let lastSubmittedPtsUs:number|null=null;
@@ -117,12 +123,14 @@ export async function createCinemaExtendedWebGpuPresenter(
     const pipeline=device.createRenderPipelineAsync
       ?await device.createRenderPipelineAsync(description)
       :device.createRenderPipeline(description);
+    if(!canvas.isConnected){stop();return null;}
     const sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
     const cropBuffer=device.createBuffer({size:16,usage:72}); // UNIFORM | COPY_DST
     void device.lost.then(()=>{
       if(stopped)return;
       stop();onFailure('WebGPU HDR 设备丢失，已恢复原生画面。');
     }).catch(()=>{});
+    if(!canvas.isConnected){stop();return null;}
     canvas.dataset.cinemaHdrHighPrecision='candidate';
     canvas.style.pointerEvents='none';
     canvas.style.display='none';

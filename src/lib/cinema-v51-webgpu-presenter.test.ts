@@ -38,6 +38,23 @@ describe('WebGPU extended output submission receipt, not physical HDR proof',()=
   presenter?.stop();
   expect(canvas.style.display).toBe('none');
  });
+ it('destroys a GPU device acquired after canvas unmount during async initialization',async()=>{
+  vi.stubGlobal('window',{matchMedia:()=>({matches:true})});
+  let finishRequest!: (device: unknown)=>void;
+  const requested=new Promise<unknown>(resolve=>{finishRequest=resolve;});
+  const device={destroy:vi.fn()};
+  const context={getConfiguration:()=>({format:'rgba16float',colorSpace:'display-p3',toneMapping:{mode:'extended'}}),
+    configure:vi.fn(),unconfigure:vi.fn()};
+  const canvas={isConnected:true,style:{display:''},getContext:()=>context};
+  const gpu={requestAdapter:async()=>({requestDevice:()=>requested})};
+  const initializing=createCinemaExtendedWebGpuPresenter(canvas as unknown as HTMLCanvasElement,vi.fn(),gpu as never);
+  await vi.waitFor(()=>expect(typeof finishRequest).toBe('function'));
+  canvas.isConnected=false;
+  finishRequest(device);
+  expect(await initializing).toBeNull();
+  expect(device.destroy).toHaveBeenCalledOnce();
+  expect(context.configure).not.toHaveBeenCalled();
+ });
  it('rejects a non-extended canvas rather than claiming HDR output',()=>{
   expect(cinemaSupportsExtendedConfiguration({format:'rgba16float',colorSpace:'display-p3',toneMapping:{mode:'standard'}})).toBe(false);
   expect(cinemaSupportsExtendedConfiguration({format:'bgra8unorm',colorSpace:'display-p3',toneMapping:{mode:'extended'}})).toBe(false);
