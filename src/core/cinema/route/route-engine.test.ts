@@ -49,6 +49,22 @@ describe('Cinema Route Engine V3.0.3',()=>{
   expect(maySwitchCinemaRoute({...request,cause:'user',qualityCompatible:false})).toBe(false);
   expect(maySwitchCinemaRoute({...request,cause:'user',episodeVerified:false})).toBe(false);
  });
+ it('requires explicit authorization and a ready exact-title standby for failure-driven recovery',()=>{
+  const verified={cause:'stall' as const,from:'provider-a',to:'provider-b',
+    sourceVerified:true,episodeVerified:true,qualityCompatible:true,
+    automaticRecoveryEnabled:true,standbyReady:true,titleVerified:true,destinationAuthorized:true};
+  expect(maySwitchCinemaRoute(verified)).toBe(true);
+  expect(maySwitchCinemaRoute({...verified,cause:'error'})).toBe(true);
+  expect(maySwitchCinemaRoute({...verified,cause:'automatic'})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,cause:'probe'})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,standbyReady:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,automaticRecoveryEnabled:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,titleVerified:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,destinationAuthorized:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,episodeVerified:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,qualityCompatible:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...verified,to:'provider-a'})).toBe(false);
+ });
  it('expires and bounds in-memory cache',()=>{
   const cache=new CinemaRouteEvidenceCache<number>(20,1);
   cache.set('a',1,0);expect(cache.get('a',10)).toBe(1);
