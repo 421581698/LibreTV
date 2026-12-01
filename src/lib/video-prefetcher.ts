@@ -204,14 +204,19 @@ export class VideoPrefetcher {
     }
   }
 
-  private waitForResume(generation: number): Promise<void> {
-    if (!this.throttled || generation !== this.generation) return Promise.resolve();
+  private waitForResume(generation: number, signal: AbortSignal): Promise<void> {
+    if (!this.throttled || generation !== this.generation || signal.aborted) return Promise.resolve();
     return new Promise((resolve) => {
-      const check = setInterval(() => {
-        if (!this.throttled || generation !== this.generation) {
-          clearInterval(check);
-          resolve();
-        }
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const finish = () => {
+        if (timer !== undefined) clearInterval(timer);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      signal.addEventListener('abort', finish, { once: true });
+      if (signal.aborted) { finish(); return; }
+      timer = setInterval(() => {
+        if (!this.throttled || generation !== this.generation) finish();
       }, 500);
     });
   }
@@ -290,7 +295,7 @@ export class VideoPrefetcher {
     const worker = async (): Promise<void> => {
       while (cursor < taskQueue.length) {
         if (generation !== this.generation) return;
-        await this.waitForResume(generation);
+        await this.waitForResume(generation, runAbort.signal);
         if (generation !== this.generation || runAbort.signal.aborted) return;
         const task = taskQueue[cursor++];
         if (!task) return;
