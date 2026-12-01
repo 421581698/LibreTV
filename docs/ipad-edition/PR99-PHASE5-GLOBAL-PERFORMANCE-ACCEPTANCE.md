@@ -24,3 +24,7 @@
 - **性能数据不能虚构**：需在同环境/网络/设备下记录导航开始→首内容 LCP 或 hero 可见、关键请求数、首屏布局稳定性、图片重复请求、操作 INP/响应耗时、长任务/RAF FPS、JS heap（若可用）。真实 CPU/GPU 用 Safari Web Inspector / Instruments 或 iPad 真机性能工具；Chrome 模拟不能代表 iPad CPU/GPU/发热。
 - TestSprite 必须有有效 Key 与 Project ID 且实际运行才计 PASS，否则明确 NOT RUN；云端浏览器不是实体 iPad Safari。监控数据缺失记为 `notMeasured` 而不是 0。
 - 固定影音面板外观、电影资源身份、功能契约、用户画质选择与 Dolby/HDR 硬件声明不可变更。CI 全绿不等于用户真机验收或性能目标达成。
+
+## P5.9 可复现实测方案
+
+CI Preview 新增 `scripts/ipad-phase5-performance-preview.mjs`：启动真实 Chrome，导航 iPad 首页、滚动到最新上映、点搜索并返回，在相同 Preview 上收集 hero 可见时间、FCP/LCP（若支持）、long tasks、RAF 估算帧率、图片重复请求数、首屏前后公共数据请求次数与 JS heap 估计；JSON 存入现有 `ipad-edition-visual-audit` 工件。报告有缺失值则记 `metricsMissing`，不捏造硬件 GPU 或内存结果，也不上传带凭据的 URL。没有控制外部网络的前后 A/B 数据，故本结果仅证明新版页面表现而非提升百分比。

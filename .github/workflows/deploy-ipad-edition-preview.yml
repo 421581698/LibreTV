@@ -214,6 +214,14 @@ jobs:
         run: |
           mkdir -p artifacts/ipad-visual-audit/cinema-effects
           node scripts/ipad-cinema-preview-effects-playwright-smoke.mjs
+      - name: P5 measured homepage and navigation performance (Chromium only)
+        if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          IPAD_P5_PREVIEW_URL: https://libretv-ipad-edition-preview.bggdbh.workers.dev
+        run: |
+          mkdir -p artifacts/ipad-visual-audit
+          node scripts/ipad-phase5-performance-preview.mjs
       - name: Audit Friday glass appearance and capsule motion
         shell: bash
         timeout-minutes: 7
