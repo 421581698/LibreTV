@@ -417,6 +417,7 @@ export async function createCinemaSoundSession(
     context.removeEventListener('statechange',stateChanged);
   };
   try {const resumed=context.resume();if(mirror&&!video.paused)await Promise.all([resumed,mirror.play()]);else await resumed;} catch {session.stop();return null;}
+  if(stopped||video.isConnected===false){session.stop();return null;}
   if(context.state!=='running'){session.stop();onState({audio:false,spatial:false,output:'native',reason:'音频上下文未进入运行状态，未启用增强。'});return null;}
   checkRaf=requestAnimationFrame(check);
   return session;
