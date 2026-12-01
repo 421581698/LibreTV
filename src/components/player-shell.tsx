@@ -2772,7 +2772,7 @@ export function PlayerShell({
             </div>}
             <div className="grid grid-cols-3 gap-1.5">
               {(cinemaMode ? ([
-                ['4k', '4K HDR'],
+                ['4k', hasDeclared4kHdrRendition ? '4K HDR' : '4K'],
                 ['1080', '1080P'],
                 ['720', '720P'],
                 ['auto', '智能'],

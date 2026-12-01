@@ -48,6 +48,12 @@ describe('iPhone homepage detail navigation and top search', () => {
     expect(player).not.toContain('router.push');
   });
 
+  it('uses v8 canonical history identity and guards late progress from prior episodes', () => {
+    expect(player).toContain('db.history.get(historyIdFor(item.sourceKey, item.vodId))');
+    expect(player).toContain('updateHistoryProgress(item.sourceKey, item.vodId, position, duration, episodeIndex)');
+    expect(player).not.toContain("db.history.get(`${item.sourceKey}_${item.vodId}`)");
+  });
+
   it('inline player aborts pending detail requests and supports closing without route navigation', () => {
     expect(player).toContain('const controller = new AbortController()');
     expect(player).toContain('return () => controller.abort()');

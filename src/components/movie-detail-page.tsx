@@ -13,6 +13,7 @@ import { selectCinemaTitleLogo, type CinemaLogoAsset } from '@/lib/ipad-edition/
 import { LoadingState, ErrorState } from '@/components/states';
 import { addFavorite, addSearchHistory, db, removeFavorite } from '@/lib/db';
 import { favoriteIdFor } from '@/lib/favorite-id';
+import { historyIdFor, progressPrefixFor, progressEpisodeIndexFor } from '@/lib/history-id';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { readIpadIdentityParams, appendIpadIdentityParams } from '@/core/playback/route-identity';
 import { formatRemarks } from '@/lib/remarks';
@@ -90,19 +91,23 @@ export function MovieDetailPage({ watchPath = '/watch' }: { watchPath?: '/watch'
     [favoriteId],
   );
   const history = useLiveQuery(
-    () => sourceKey && vodId ? db.history.get(`${sourceKey}_${vodId}`) : undefined,
+    () => sourceKey && vodId ? db.history.get(historyIdFor(sourceKey, vodId)) : undefined,
     [sourceKey, vodId],
   );
   const progress = useLiveQuery(
     () => sourceKey && vodId
-      ? db.progress.where('key').startsWith(`${sourceKey}_${vodId}_`).toArray()
+      ? db.progress.where('key').startsWith(progressPrefixFor(sourceKey, vodId)).toArray()
       : [],
     [sourceKey, vodId],
   );
-  const progressByIndex = useMemo(
-    () => new Map((progress ?? []).map((entry) => [Number(entry.key.split('_').at(-1)), entry])),
-    [progress],
-  );
+  const progressByIndex = useMemo(() => {
+    const byIndex = new Map<number, NonNullable<typeof progress>[number]>();
+    for (const entry of progress ?? []) {
+      const index = progressEpisodeIndexFor(entry.key, sourceKey, vodId);
+      if (index !== null) byIndex.set(index, entry);
+    }
+    return byIndex;
+  }, [progress, sourceKey, vodId]);
 
   useEffect(() => {
     if (!sourceKey || !vodId) {
