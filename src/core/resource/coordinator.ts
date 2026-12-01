@@ -34,6 +34,8 @@ export interface IpadResourceSearch {
   maxDetails?: number;
   /** Interactive startup prefers the first eligible resource over extra probes. */
   fastStart?: boolean;
+  /** Automatic provider replacement requires conflict-free year/type/title evidence. */
+  strictIdentity?: boolean;
   requiredEpisodeCount?: number;
   requiredEpisodeLabel?: string;
   rank?: (items: SearchResultItem[]) => SearchResultItem[];
@@ -139,7 +141,11 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
       );
       const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], matchedIndex);
       const playable = Boolean(episode && validateSourceUrl(episode));
-      if (assessment.playableByIdentityPolicy && playable) {
+      // Initial user-directed discovery can tolerate conflicting CMS metadata.
+      // Autonomous replacement cannot: it might switch to another film or season.
+      const identityAllowed = assessment.playableByIdentityPolicy &&
+        (options.strictIdentity !== true || assessment.reasons.length === 0);
+      if (identityAllowed && playable) {
         // Existing live probe checks HLS playlists/segments with SSRF and host
         // limits. A bounded inconclusive probe cannot blacklist a valid film.
         let probe: LiveProbeResult | undefined;
@@ -176,7 +182,7 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         continue;
       }
       diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
-        verdict: playable ? assessment.identity : 'unavailable',
+        verdict: playable ? (identityAllowed ? assessment.identity : 'rejected') : 'unavailable',
         reasons: playable ? assessment.reasons : ['missing-or-invalid-episode-url'] });
     } catch (error) {
       if (signal.aborted) return undefined;
@@ -281,8 +287,10 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
         detail.episodes ?? [], detail.episodeItems,
         Math.max(0, (options.requiredEpisodeCount ?? 1) - 1), options.requiredEpisodeLabel);
       const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], episodeIndex);
-      if (!evidence.playableByIdentityPolicy || !episode || !validateSourceUrl(episode)) {
-        const verdict = episode ? evidence.identity : 'unavailable';
+      const identityAllowed = evidence.playableByIdentityPolicy &&
+        (options.strictIdentity !== true || evidence.reasons.length === 0);
+      if (!identityAllowed || !episode || !validateSourceUrl(episode)) {
+        const verdict = episode ? (identityAllowed ? evidence.identity : 'rejected') : 'unavailable';
         const reasons = episode ? evidence.reasons : ['missing-or-invalid-episode-url'];
         const diagnostic: IpadResourceDiagnostic = {
           sourceKey: source.key, vodId: String(item.vodId), verdict, reasons,

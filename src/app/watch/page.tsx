@@ -1041,7 +1041,7 @@ function WatchContent() {
           excluded: new Set([ipadResourceKey(sourceKey, vodId)]),
           requiredEpisodeCount: currentIndex + 1,
           requiredEpisodeLabel: detailQuery.data?.episodeItems?.[currentIndex]?.title,
-          maxDetails: 4,
+          strictIdentity: true, maxDetails: 4,
         });
         if (controller.signal.aborted || !result || result.segmentVerified !== true ||
             !state.selectedKeys.includes(result.source.key) ||
@@ -1145,7 +1145,7 @@ function WatchContent() {
           expected: expectedIpadIdentity, sources, yellowFilter: state.yellowFilter,
           signal: controller.signal, excluded: tried,
           requiredEpisodeCount: currentIndex + 1, requiredEpisodeLabel: episodeLabel,
-          maxDetails: 8,
+          strictIdentity: true, maxDetails: 8,
         });
         if (controller.signal.aborted) return;
         const plan = candidate && planCinemaColdFailover({

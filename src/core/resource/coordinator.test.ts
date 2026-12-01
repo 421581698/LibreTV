@@ -363,6 +363,22 @@ describe('iPad automatic playback coordinator', () => {
     expect(calls).toBe(2);
   });
 
+  it('strict autonomous failover rejects a same-title provider with conflicting year evidence', async () => {
+    const candidate = [{ sourceKey:'good',sourceName:'Good',vodId:'strict-conflict',
+      name:'Unique Recovery Film',year:'2026' }];
+    vi.spyOn(api,'search').mockResolvedValue({list:candidate,failures:[]} as never);
+    vi.spyOn(api,'detail').mockResolvedValue({
+      videoInfo:{title:'Unique Recovery Film',year:'2025',typeName:'电影'},
+      episodes:['https://video.example/unique.mp4'],
+    } as never);
+    const result=await findVerifiedIpadResource({
+      expected:{titles:['Unique Recovery Film'],year:'2026',type:'movie'},
+      sources,yellowFilter:false,signal:new AbortController().signal,
+      strictIdentity:true,
+    });
+    expect(result).toBeUndefined();
+    expect(api.liveProbe).not.toHaveBeenCalled();
+  });
   it('stops immediately on cancelled playback', async () => {
     const search = vi.spyOn(api, 'search');
     const controller = new AbortController();
