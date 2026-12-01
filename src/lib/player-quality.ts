@@ -59,3 +59,21 @@ export function resolveQualitySelection(
       (level.bitrate??0)>(best.bitrate??0))?level:best);
   return {heights,selectedIndex:selected.index,selectedHeight:selected.height,shouldPause:false};
 }
+
+/** Four frozen quality slots stay visible. A fixed choice is actionable only
+ * when this playback path can actually prove the requested resolution.
+ * A source declaration never implies native Safari can pin its HLS rendition.
+ */
+export function canSelectCinemaQuality(
+  preference: QualityPreference,
+  mode: 'hls' | 'native' | 'single',
+  availableHeights: readonly number[],
+  decodedHeight: number,
+): boolean {
+  if (preference === 'auto') return true;
+  if (mode === 'native') return false;
+  const heights = mode === 'single' ? [decodedHeight] : availableHeights;
+  const min = preference === '720' ? 680 : preference === '1080' ? 1000 : 2000;
+  const max = preference === '720' ? 760 : preference === '1080' ? 1150 : 2304;
+  return heights.some(height => Number.isFinite(height) && height >= min && height <= max);
+}

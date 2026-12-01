@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import Artplayer from 'artplayer';
 import Hls, { type HlsConfig } from 'hls.js';
 import type { PlaybackSample } from '@/lib/playback-telemetry';
-import { getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
+import { canSelectCinemaQuality, getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
 import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
 import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
@@ -314,6 +314,8 @@ export function PlayerShell({
   const [cinemaStartup,setCinemaStartup] = useState<{kind:CinemaStartupKind;route:CinemaStartupRoute;sequence:number}|null>(null);
   const startupSequenceRef = useRef(0);
   const startCinemaAnimation = (kind:CinemaStartupKind,route:CinemaStartupRoute='enhanced') => {
+    // A visible AV sheet must not animate or cover the playing video.
+    if (cinemaMode && cinemaPanel === 'quality') return;
     const sequence=++startupSequenceRef.current;
     setCinemaStartup({kind,route,sequence});
   };
@@ -642,16 +644,8 @@ export function PlayerShell({
       const declaredDolby = declarations.length > 0;
       const hdrVariants = cinemaHdrVariantsRef.current?.url === url
         ? cinemaHdrVariantsRef.current.variants : [];
-      const nativeHdr = isHls && isSafariNativeHdrCandidate(hdrVariants, {
-        userAgent: navigator.userAgent,
-        nativeHlsSupport: video.canPlayType('application/vnd.apple.mpegurl') ||
-          video.canPlayType('application/x-mpegURL'),
-        canPlayVideoCodec: (codec) => video.canPlayType(`video/mp4; codecs="${codec}"`),
-        qualityPreference: readQualityPreference(cinemaMode),
-        playbackStarted: false,
-        alreadyAttemptedNative: false,
-      });
-      if (!declaredDolby && !nativeHdr) {
+      // PQ/HLG is generic HDR evidence, never a Dolby Vision declaration.
+      if (!declaredDolby) {
         // Native Safari owns true HDR pixels. Never tone-map a *known* PQ/HLG
         // source into an 8-bit canvas simply because its codec was rejected.
         if (hdrVariants.some(item => item.transfer === 'pq' || item.transfer === 'hlg') ||
@@ -663,8 +657,8 @@ export function PlayerShell({
         setDolbyCardStatus('当前片源未验证支持 Dolby Vision，保留原画；不会用 SDR 增强冒充杜比视界。');
         return;
       }
-      if (declaredDolby && (!isHls || !nativeSafari || !nativeHlsSupported ||
-          !declarations.some(item => ['maybe', 'probably'].includes(video.canPlayType(`video/mp4; codecs="${item.raw}"`))))) {
+      if (!isHls || !nativeSafari || !nativeHlsSupported ||
+          !declarations.some(item => ['maybe', 'probably'].includes(video.canPlayType(`video/mp4; codecs="${item.raw}"`)))) {
         setDolbyCardStatus('片源声明 Dolby Vision，但 Safari 未确认原生解码路径；保持原始画质。');
         return;
       }
@@ -2691,7 +2685,7 @@ export function PlayerShell({
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" style={{ WebkitTouchCallout: 'none' }} />
-      {cinemaMode && cinemaStartup && <CinemaStartupOverlay key={cinemaStartup.sequence}
+      {cinemaMode && cinemaStartup && !cinemaPanel && <CinemaStartupOverlay key={cinemaStartup.sequence}
         kind={cinemaStartup.kind} route={cinemaStartup.route} />}
       {(!cinemaMode || cinemaPanel === 'diagnostics') && <div className={cinemaMode ? 'cinema-v4-diagnostics-sheet' : 'contents'}>{cinemaMode && <button type="button" className="cinema-v4-panel-close cinema-v4-diagnostics-close" onClick={onCloseCinemaPanel} aria-label="关闭视频诊断">×</button>}<PlaybackErrorBoundary key={url} label="Dolby Vision" optional><DolbyVisionDiagnosticsPanel cinemaExpanded={cinemaMode} key={`${url}:${dolbyVisionAssetId ?? 'unbound'}:${dolbyVisionSourceKind}:${dolbyVisionSourceIdentity ?? ''}`} report={dolbyVisionFormatReport} playerContainerRef={containerRef} assetId={dolbyVisionAssetId} sourceKind={dolbyVisionSourceKind} sourceIdentity={dolbyVisionSourceIdentity} /></PlaybackErrorBoundary></div>}
       {cinemaMode && (cinemaPanel === 'audio' || cinemaPanel === 'subtitles') && (
@@ -2776,7 +2770,7 @@ export function PlayerShell({
             {cinemaMode && <div className="cinema-av-vision" role="group" aria-label="画质增强">
           <p className="cinema-v4-dolby-section">杜比视界</p>
           <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
-            aria-pressed={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
+            aria-pressed={false} data-dolby-native-path-requested={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
             <strong>Dolby Vision</strong><span>杜比视界 · {dolbyVisionFormatReport?.declarations?.length ? '源站已声明 · 输出未验证' : '当前片源未验证支持'}</span>
           </button>
             </div>}
@@ -2790,17 +2784,13 @@ export function PlayerShell({
                 ['auto', '自动'],
                 ['1080', '1080P'],
                 ['4k', '4K优先'],
-              ] as const)).filter(([value]) => !cinemaMode || value === 'auto' ||
-                (qualityControlMode !== 'native' &&
-                  (qualityControlMode === 'hls' ? availableQualityHeights : [actualQualityHeight]).some(height =>
-                    value === '720' ? height >= 680 && height <= 760 :
-                    value === '1080' ? height >= 1000 && height <= 1150 :
-                    height >= 2000 && height <= 2304
-                  ))).map(([value, label]) => (
+              ] as const)).map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
-                  aria-pressed={qualityPreference === value}
+                  aria-pressed={qualityPreference === value && (!cinemaMode || canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight))}
+                  disabled={cinemaMode && !canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight)}
+                  title={cinemaMode && !canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight) ? '当前片源或设备未证实此固定档位' : undefined}
                   className={`rounded-lg px-2 py-2 text-xs transition ${cinemaMode && value === '4k' ? 'col-span-3 ' : ''}${qualityPreference === value ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
                   onClick={() => {
                     try {
@@ -2845,7 +2835,7 @@ export function PlayerShell({
             {cinemaMode && <div className="cinema-av-enhancements" role="group" aria-label="影院音效">
           <p className="cinema-v4-dolby-section">音效</p>
           <div className="cinema-v4-dolby-audio-grid">
-            <button type="button" className="cinema-v4-dolby-card" aria-pressed={currentDolbyChoice.audio || (cinemaSoundActive.url===url && cinemaSoundActive.audio)}
+            <button type="button" className="cinema-v4-dolby-card" aria-pressed={false} data-dolby-audio-requested={currentDolbyChoice.audio}
               onClick={() => requestDolbyCard('audio')}>
               <strong>Dolby Atmos</strong><span>杜比全景声 · {knownDolbyAudioCodecs.length ? 'Dolby 音轨声明 · Atmos 未证实' : '当前片源未验证支持'}</span>
             </button>

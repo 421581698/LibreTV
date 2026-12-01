@@ -1037,3 +1037,18 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v10-more-menu > button[role="menuitem"]:is(:hover,:focus-visible,:active) {
   background: rgba(255,255,255,.12) !important;
 }
+
+/* PR99 phase 3: frozen slots remain aligned while unverified tiers cannot be selected. */
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel .cinema-av-options > .grid > button:disabled {
+  opacity: .46;
+  cursor: not-allowed;
+  color: rgba(234,237,243,.72);
+  background: rgba(232,235,242,.04);
+  border-color: rgba(227,231,238,.10);
+  box-shadow: none;
+}
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel,
+.ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-v4-quality-panel * {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
