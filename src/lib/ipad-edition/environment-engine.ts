@@ -87,18 +87,30 @@ export function attachEnvironmentEngine(
     root.style.colorScheme = profile.colorScheme;
     root.dataset.environmentMotion = profile.motionEnabled ? 'enabled' : 'reduced';
   };
-  media.forEach((query) => query.addEventListener('change', update));
+  // Earlier iPad WebKit versions expose only addListener/removeListener on
+  // MediaQueryList. Keep the same update/cleanup lifecycle for both APIs.
+  const detachQueries = media.map((query) => {
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', update);
+      return () => query.removeEventListener('change', update);
+    }
+    query.addListener(update);
+    return () => query.removeListener(update);
+  });
+  const previousColorScheme = root.style.colorScheme;
   const themeObserver = new MutationObserver(update);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-friday-theme'] });
   update();
   return () => {
-    media.forEach((query) => query.removeEventListener('change', update));
+    detachQueries.forEach((detach) => detach());
     themeObserver.disconnect();
     delete root.dataset.environment;
     delete root.dataset.environmentContrast;
     delete root.dataset.environmentMotion;
     ['--ipad-env-glass-opacity', '--ipad-env-blur', '--ipad-env-scrim', '--ipad-env-edge-opacity']
       .forEach((property) => root.style.removeProperty(property));
-    root.style.removeProperty('color-scheme');
+    // The engine owns only its temporary override, not a host's inline theme.
+    if (previousColorScheme) root.style.colorScheme = previousColorScheme;
+    else root.style.removeProperty('color-scheme');
   };
 }
