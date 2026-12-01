@@ -111,7 +111,6 @@ export class VideoPrefetcher {
   private generation = 0;
   private abort = new AbortController();
   private throttled = false;
-  private waiters: Array<() => void> = [];
   private stats: PrefetchStats = { state: 'idle', cached: 0, total: 0, bytes: 0 };
   private onProgress?: (stats: PrefetchStats) => void;
   private lastEmit = 0;
@@ -173,10 +172,7 @@ export class VideoPrefetcher {
   /** 播放卡顿（video:waiting）时临时让出带宽；playing / 暂停黄金窗口时解除 */
   setThrottled(value: boolean): void {
     this.throttled = value;
-    if (!value) {
-      const waiters = this.waiters.splice(0);
-      for (const w of waiters) w();
-    }
+
   }
 
   getStats(): PrefetchStats {
@@ -224,7 +220,7 @@ export class VideoPrefetcher {
 
     let parsed: ParsedPlaylist;
     try {
-      parsed = await parseM3u8Playlist(options.m3u8Url);
+      parsed = await parseM3u8Playlist(options.m3u8Url, 0, undefined, { signal: runAbort.signal });
     } catch (err) {
       if (generation !== this.generation) return;
       this.setState({
