@@ -16,6 +16,7 @@
 - `player-quality.ts`：抽出纯函数 `canSelectCinemaQuality`，校验 4K/1080P/720P/智能真实证据，测试弱网下“手动画质不变”
 - Dolby Vision 卡拒绝仅有 PQ/HLG、无 DV codec declaration 的片源；Dolby 图标不把已请求的原生通路误画成已证实设备输出
 - Atmos 卡片不把普通 AC-3/E-AC-3 的音轨选择误画成已证实 Atmos 对象渲染；HRTF 空间音频与原声切换沿用原有处理和回退
+- HLS Dolby 音轨切换前记录当前音轨索引；选择“原声”时优先恢复该同源音轨，失败保持原状并提示；Safari 原生音轨不可由网页指定时不冒充恢复成功
 - 打开紧凑 AV 面板时抑制全视频启动动画；面板 Blur 保持关闭，停止新增动效。播放器仍使用原来的单实例视频元素
 - `cinema-v4.css`：保留原布局、禁用态采用不误导的银灰、不加入新玻璃引擎或绿色
 
