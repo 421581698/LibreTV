@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessCinemaHdr, inspectCinemaHdrVariants, isSafariNativeHdrCandidate, shouldUseCinemaP3Output } from './cinema-hdr';
+import { assessCinemaHdr, hasDeclaredCinema4kHdrVariant, inspectCinemaHdrVariants, isSafariNativeHdrCandidate, shouldUseCinemaP3Output } from './cinema-hdr';
 
 const safari = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17 Safari/604.1';
 const defaults = {
@@ -68,6 +68,23 @@ describe('Cinema HDR V5 capability contract', () => {
     expect(isSafariNativeHdrCandidate(pq, {...defaults, alreadyAttemptedNative: true})).toBe(false);
     expect(isSafariNativeHdrCandidate(pq, {...defaults, userAgent: 'AppleWebKit/605 Safari/604 CriOS/1'})).toBe(false);
     expect(isSafariNativeHdrCandidate(inspectCinemaHdrVariants([{attrs:{CODECS:'hvc1.2','VIDEO-RANGE':'SDR'}}]), defaults)).toBe(false);
+  });
+  it('only calls a 4K level HDR when that same rendition declares PQ or HLG', () => {
+    const sdr4k = { height: 2160, attrs: { CODECS: 'avc1.640032', 'VIDEO-RANGE': 'SDR' } };
+    const pq1080 = { height: 1080, attrs: { CODECS: 'hvc1.2.4.L153.B0', 'VIDEO-RANGE': 'PQ' } };
+    const pq4k = { height: 2160, attrs: { CODECS: 'hvc1.2.4.L153.B0', 'VIDEO-RANGE': 'PQ' } };
+    const hlg4k = { height: 2160, attrs: { CODECS: 'hvc1.2.4.L153.B0', 'VIDEO-RANGE': 'HLG' } };
+    const unknown4k = { height: 2160, videoCodec: 'hvc1.2.4.L153.B0' };
+    const not4k = [sdr4k, pq1080];
+    expect(hasDeclaredCinema4kHdrVariant(not4k, inspectCinemaHdrVariants(not4k))).toBe(false);
+    for (const declared of [pq4k, hlg4k]) {
+      const levels = [sdr4k, declared];
+      expect(hasDeclaredCinema4kHdrVariant(levels, inspectCinemaHdrVariants(levels))).toBe(true);
+    }
+    const unknown = [unknown4k];
+    expect(hasDeclaredCinema4kHdrVariant(unknown, inspectCinemaHdrVariants(unknown))).toBe(false);
+    expect(hasDeclaredCinema4kHdrVariant([{ height: 2160 }], [])).toBe(false);
+    expect(hasDeclaredCinema4kHdrVariant([{ height: 0 }, pq1080], inspectCinemaHdrVariants([{ height: 0 }, pq1080]))).toBe(false);
   });
   it('treats missing browser hints and GPU attempts conservatively', () => {
     const v = inspectCinemaHdrVariants([{attrs:{CODECS:'avc1.4d401f','VIDEO-RANGE':'SDR'}}]);
