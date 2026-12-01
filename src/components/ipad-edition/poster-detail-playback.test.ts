@@ -144,7 +144,11 @@ describe('Cinema V4 and ordinary watch UI isolation', () => {
     expect(player).toContain('cinemaMode && onRequestSwitchSource');
     expect(player).toContain("onRequestSwitchSource('playback-error')");
     expect(player).toContain('更换播放源');
-    expect(watch).toContain('onRequestSwitchSource={() => {');
+    expect(watch).toContain('onRequestSwitchSource={handleCinemaFailure}');
+    expect(watch).toContain("if (reason === 'playback-error') { showManualSources(); return; }");
+    expect(watch).toContain("setSidebarTab('sources')");
+    expect(watch).toContain('setShowPlayerPanel(true)');
+    expect(watch).toContain('planCinemaColdFailover({');
     expect(watch).toContain('setSwitchOpen(true)');
   });
 
