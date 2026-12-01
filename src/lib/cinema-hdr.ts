@@ -29,6 +29,7 @@ export interface CinemaHdrReport {
   notes: string[];
 }
 export interface CinemaHdrLevel {
+  height?: number | null;
   videoCodec?: string | null;
   attrs?: unknown;
 }
