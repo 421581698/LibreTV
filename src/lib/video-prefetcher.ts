@@ -4,6 +4,7 @@ import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler
 import { isSafeStartupFetchUrl } from '@/core/playback/startup-channel-manager';
 import {
   buildSegmentCacheKey,
+  hasCachedSegment,
   loadCacheSettings,
   putCachedSegmentResilient,
   enforceQuota,
@@ -65,6 +66,7 @@ const LOOK_BEHIND_SECONDS_DEFAULT = 30;
 const FALLBACK_MAX_SEGMENTS = 200;
 const PROGRESS_EMIT_INTERVAL_MS = 250;
 const EVICT_INTERVAL_MS = 15_000;
+const PARTIAL_RECHECK_INTERVAL_MS = 10_000;
 
 /** 纯函数：按累计时长定位时间点对应的分片下标（第一个「累计结束 ≥ t」的分片） */
 export function indexAtTime(durations: number[], time: number): number {
@@ -114,6 +116,7 @@ export class VideoPrefetcher {
   private stats: PrefetchStats = { state: 'idle', cached: 0, total: 0, bytes: 0 };
   private onProgress?: (stats: PrefetchStats) => void;
   private lastEmit = 0;
+  private lastCompletedAt = 0;
 
   /** 幂等入口：窗口已覆盖请求时不重建，否则中止当前运行并重开 */
   ensure(options: PrefetchOptions): void {
@@ -144,6 +147,13 @@ export class VideoPrefetcher {
       this.descriptor.episodeKey === descriptor.episodeKey &&
       this.descriptor.horizonSeconds === descriptor.horizonSeconds;
     if (sameRun) {
+      // A completed prefetch window should not refetch the same manifest and
+      // media fragments on every repeated ensure(). Partial runs may retry
+      // after a bounded cooldown; seeking outside the window always restarts.
+      if (this.stats.state === 'done' &&
+          options.currentTime >= this.windowFromTime && options.currentTime < this.windowToTime &&
+          (this.stats.cached === this.stats.total ||
+           Date.now() - this.lastCompletedAt < PARTIAL_RECHECK_INTERVAL_MS)) return;
       if (
         this.stats.state === 'parsing' &&
         Math.abs(options.currentTime - this.currentTime) < ANCHOR_EPSILON_SECONDS
@@ -286,6 +296,15 @@ export class VideoPrefetcher {
         if (!task) return;
         const key = buildSegmentCacheKey(task.url);
         if (isIpad && (!isSafeStartupFetchUrl(task.url) || !policy?.prefetchSegments)) continue;
+        // The cache is shared by prefetch and playback. Never issue another
+        // speculative network request for a byte-identical exact-URL hit.
+        if (await hasCachedSegment(key)) {
+          if (generation !== this.generation || runAbort.signal.aborted) return;
+          cached++;
+          this.setState({ state: 'running', cached, total: taskQueue.length, bytes });
+          continue;
+        }
+        if (generation !== this.generation || runAbort.signal.aborted) return;
         const ticket = isIpad ? getCinemaStreamingScheduler().acquire('prefetch') : null;
         // A playing video always wins. Missing spare capacity means skip,
         // never wait in front of the primary HLS segment.
@@ -378,6 +397,7 @@ export class VideoPrefetcher {
 
     await Promise.all(Array.from({ length: concurrency }, worker));
     if (generation !== this.generation) return;
+    this.lastCompletedAt = Date.now();
     this.setState({
       state: 'done',
       cached,

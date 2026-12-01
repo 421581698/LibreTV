@@ -153,7 +153,7 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     release();
   });
 
-  it('done 状态的重复 ensure 按设计重建；换集必重建', async () => {
+  it('done 状态短时间内不重复下载同一窗口；换集仍重建', async () => {
     const { m3u8Fetches, release } = makePrefetcher();
     const pf = new VideoPrefetcher();
 
@@ -161,15 +161,16 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
     expect(m3u8Fetches).toHaveBeenCalledTimes(1);
 
-    // done 后的 ensure 会重查覆盖并重建（分片已缓存的拉取在 loader 侧命中）
+    // Repeated ensure within the same finished window does not refetch
+    // the playlist or segments on every video timeupdate.
     ensureAt(pf, 0);
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
-    expect(m3u8Fetches).toHaveBeenCalledTimes(2);
+    expect(m3u8Fetches).toHaveBeenCalledTimes(1);
 
     // 换集：descriptor 不同 → 必须重建
     pf.ensure({ m3u8Url: M3U8_URL, currentTime: 0, episodeKey: 's:v:1', horizonSeconds: 300 });
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
-    expect(m3u8Fetches).toHaveBeenCalledTimes(3);
+    expect(m3u8Fetches).toHaveBeenCalledTimes(2);
     release();
   });
 });

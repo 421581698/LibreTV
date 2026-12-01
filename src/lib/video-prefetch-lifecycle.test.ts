@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VideoPrefetcher } from './video-prefetcher';
 import { parseM3u8Playlist } from './m3u8-parse';
-import { loadCacheSettings, putCachedSegmentResilient } from './video-cache';
+import { hasCachedSegment, loadCacheSettings, putCachedSegmentResilient } from './video-cache';
 
 vi.mock('./m3u8-parse', () => ({ parseM3u8Playlist: vi.fn() }));
 vi.mock('./video-cache', () => ({
   loadCacheSettings: vi.fn(),
+  hasCachedSegment: vi.fn(async () => false),
   putCachedSegmentResilient: vi.fn(),
   buildSegmentCacheKey: (url: string) => url,
   enforceQuota: vi.fn(async () => 0),
@@ -22,6 +23,56 @@ const options = (episodeKey: string) => ({
 
 describe('prefetch lifecycle and stale write races', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+  it('does not re-download a fragment already present in the exact-URL cache', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/ipad-edition/watch' } });
+    vi.stubGlobal('navigator', { connection: { effectiveType: '4g' } });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.mocked(hasCachedSegment).mockResolvedValue(true);
+    vi.mocked(loadCacheSettings).mockReturnValue({ enabled: true, horizonSeconds: 300,
+      maxBytesPerEpisode: 1000, maxTotalBytes: 10000 });
+    vi.mocked(parseM3u8Playlist).mockResolvedValue({
+      byterange: false, segments: [{ url: 'https://video.example/known.ts', duration: 120 }],
+    } as Awaited<ReturnType<typeof parseM3u8Playlist>>);
+    const pf = new VideoPrefetcher();
+    pf.ensure({ ...options('already-cached'), currentTime: 0 });
+    await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
+    expect(pf.getStats().cached).toBe(1);
+    expect(hasCachedSegment).toHaveBeenCalledWith('https://video.example/known.ts');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(putCachedSegmentResilient).not.toHaveBeenCalled();
+    pf.stop();
+  });
+
+  it('cancels a pending playlist request when source selection changes', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/watch' } });
+    vi.stubGlobal('navigator', {});
+    vi.mocked(hasCachedSegment).mockResolvedValue(false);
+    vi.mocked(loadCacheSettings).mockReturnValue({ enabled: true, horizonSeconds: 300,
+      maxBytesPerEpisode: 1000, maxTotalBytes: 10000 });
+    let staleSignal: AbortSignal | undefined;
+    vi.mocked(parseM3u8Playlist).mockImplementation(async (url, _depth, _height, opts) => {
+      if (url.includes('old')) {
+        staleSignal = opts?.signal;
+        return new Promise((_resolve, reject) => {
+          opts?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+        });
+      }
+      return { byterange: false, segments: [{ url: 'https://video.example/fresh.ts', duration: 10 }] }
+        as Awaited<ReturnType<typeof parseM3u8Playlist>>;
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })));
+    vi.mocked(putCachedSegmentResilient).mockResolvedValue('ok');
+    const pf = new VideoPrefetcher();
+    pf.ensure(options('old'));
+    expect(staleSignal?.aborted).toBe(false);
+    pf.ensure(options('new'));
+    expect(staleSignal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
+    expect(pf.getStats().cached).toBe(1);
+    pf.stop();
+  });
 
   it('does not let an old cache write publish status over the replacement run', async () => {
     vi.stubGlobal('window', { location: { pathname: '/watch' } });
