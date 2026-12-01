@@ -217,6 +217,8 @@ export class VideoPrefetcher {
   stop(): void {
     this.generation += 1;
     this.abort.abort();
+    // A former playback stall must not leave a later episode's worker suspended.
+    this.throttled = false;
     this.descriptor = undefined;
     this.setState({ state: 'idle', cached: 0, total: 0, bytes: 0 });
   }
@@ -447,6 +449,10 @@ export class VideoPrefetcher {
     };
 
     await Promise.all(Array.from({ length: concurrency }, worker));
+    if (generation !== this.generation) return;
+    // Small/fast windows can finish before the 15s periodic eviction fires.
+    // Enforce both per-episode and global LRU limits even for those short runs.
+    await enforceQuota(settings);
     if (generation !== this.generation) return;
     this.lastCompletedAt = Date.now();
     this.setState({

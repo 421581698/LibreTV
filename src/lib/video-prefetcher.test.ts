@@ -154,6 +154,17 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     release();
   });
 
+  it('stopping a stalled prefetcher releases the throttle for a later episode', async () => {
+    const { segUrls, release } = makePrefetcher();
+    const pf = new VideoPrefetcher();
+    pf.setThrottled(true);
+    pf.stop();
+    ensureAt(pf, 0);
+    await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
+    expect(segUrls.length).toBeGreaterThan(0);
+    release();
+  });
+
   it('done 状态短时间内不重复下载同一窗口；换集仍重建', async () => {
     const { m3u8Fetches, release } = makePrefetcher();
     const pf = new VideoPrefetcher();

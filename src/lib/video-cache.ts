@@ -117,7 +117,8 @@ export async function hasCachedSegment(key: string): Promise<boolean> {
   try {
     const cache = await store.open(VIDEO_CACHE_NAME);
     const hit = await cache.match(key);
-    return !!hit;
+    // A CacheStorage hit without committed LRU metadata is an orphan, not reusable media.
+    return Boolean(hit && await db.segmentMeta.get(key));
   } catch {
     return false;
   }
@@ -136,9 +137,12 @@ export async function readCachedSegment(key: string): Promise<CachedFragment | n
     const cache = await store.open(VIDEO_CACHE_NAME);
     const hit = await cache.match(key);
     if (!hit) return null;
-    const data = await hit.arrayBuffer();
     const meta = await db.segmentMeta.get(key);
-    return { data, costMs: meta?.costMs ?? 150 };
+    if (!meta || !Number.isFinite(meta.bytes) || meta.bytes <= 0) return null;
+    const data = await hit.arrayBuffer();
+    // Reject truncated or mismatched bytes instead of feeding them to the decoder.
+    if (data.byteLength !== meta.bytes) return null;
+    return { data, costMs: Number.isFinite(meta.costMs) && meta.costMs > 0 ? meta.costMs : 150 };
   } catch {
     return null;
   }

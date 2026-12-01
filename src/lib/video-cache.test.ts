@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
-import { DEFAULT_CACHE_SETTINGS, normalizeCacheSettings, putCachedSegmentResilient } from './video-cache';
+import { DEFAULT_CACHE_SETTINGS, hasCachedSegment, normalizeCacheSettings, putCachedSegmentResilient, readCachedSegment } from './video-cache';
 
 vi.mock('./db', () => ({
-  db: { segmentMeta: { put: vi.fn() } },
+  db: { segmentMeta: { put: vi.fn(), get: vi.fn() } },
 }));
 
 describe('video segment cache consistency', () => {
@@ -23,6 +23,7 @@ describe('video segment cache consistency', () => {
     };
     vi.stubGlobal('caches', { open: vi.fn(async () => cache) });
     vi.mocked(db.segmentMeta.put).mockReset();
+    vi.mocked(db.segmentMeta.get).mockReset().mockResolvedValue({ bytes: 3, costMs: 12 } as never);
   });
 
   it('removes newly cached bytes if writing the IndexedDB metadata fails', async () => {
@@ -43,6 +44,26 @@ describe('video segment cache consistency', () => {
     expect(await put([7, 8])).toBe('ok');
     expect([...new Uint8Array(entries.get(key)!)]).toEqual([7, 8]);
     expect(db.segmentMeta.put).toHaveBeenCalledOnce();
+  });
+
+  it('reuses byte-identical cached fragments only with committed metadata', async () => {
+    entries.set(key, new Uint8Array([1, 2, 3]).buffer);
+    expect(await hasCachedSegment(key)).toBe(true);
+    const hit = await readCachedSegment(key);
+    expect(hit?.costMs).toBe(12);
+    expect([...new Uint8Array(hit!.data)]).toEqual([1, 2, 3]);
+  });
+
+  it('rejects orphan bytes when the LRU metadata has vanished', async () => {
+    entries.set(key, new Uint8Array([1, 2, 3]).buffer);
+    vi.mocked(db.segmentMeta.get).mockResolvedValue(undefined);
+    expect(await hasCachedSegment(key)).toBe(false);
+    expect(await readCachedSegment(key)).toBeNull();
+  });
+
+  it('rejects truncated cache entries instead of decoding mismatched bytes', async () => {
+    entries.set(key, new Uint8Array([1, 2]).buffer);
+    expect(await readCachedSegment(key)).toBeNull();
   });
 
   it('falls back to finite defaults for malformed persisted quota settings', () => {
