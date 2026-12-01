@@ -101,6 +101,47 @@ export function computeWindow(
   return { fromIdx, toIdx };
 }
 
+
+/** Closest-next media first, then later segments, then already-passed segments.
+ * A look-behind window is for seeking recovery, not a reason to delay playback.
+ * Never cross the bounded computeWindow range or enqueue the same URI twice.
+ */
+export function buildPlaybackFirstPrefetchQueue(
+  segments: readonly { url: string; duration: number }[],
+  currentTime: number,
+  fromIdx: number,
+  toIdx: number
+): Array<{ url: string; index: number }> {
+  if (segments.length === 0) return [];
+  const from = Math.max(0, Math.min(segments.length, fromIdx));
+  const to = Math.max(from, Math.min(segments.length, toIdx));
+  if (to === from) return [];
+  let anchor = from;
+  let elapsed = 0;
+  const target = Math.max(0, currentTime);
+  const knownDuration = segments.some(segment => segment.duration > 0);
+  if (knownDuration) {
+    anchor = to - 1;
+    for (let i = 0; i < to; i++) {
+      elapsed += Math.max(0, segments[i].duration);
+      if (elapsed > target) { anchor = Math.max(from, i); break; }
+    }
+  }
+  const seen = new Set<string>();
+  const queue: Array<{ url: string; index: number }> = [];
+  const add = (i: number) => {
+    const item = segments[i];
+    if (!item?.url) return;
+    const key = buildSegmentCacheKey(item.url);
+    if (seen.has(key)) return;
+    seen.add(key);
+    queue.push({ url: item.url, index: i + 1 });
+  };
+  for (let i = anchor; i < to; i++) add(i);
+  for (let i = anchor - 1; i >= from; i--) add(i);
+  return queue;
+}
+
 export function shouldPrefetch(): boolean {
   const conn = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (!conn) return true;
@@ -113,6 +154,7 @@ export class VideoPrefetcher {
   private generation = 0;
   private abort = new AbortController();
   private throttled = false;
+  private readonly resumeWaiters = new Set<() => void>();
   private stats: PrefetchStats = { state: 'idle', cached: 0, total: 0, bytes: 0 };
   private onProgress?: (stats: PrefetchStats) => void;
   private lastEmit = 0;
@@ -182,7 +224,9 @@ export class VideoPrefetcher {
   /** 播放卡顿（video:waiting）时临时让出带宽；playing / 暂停黄金窗口时解除 */
   setThrottled(value: boolean): void {
     this.throttled = value;
-
+    // A real playback recovery releases speculative work on the same turn.
+    // No repeating 500 ms timer per worker and no lingering polling after seek.
+    if (!value) for (const wake of [...this.resumeWaiters]) wake();
   }
 
   getStats(): PrefetchStats {
@@ -208,15 +252,13 @@ export class VideoPrefetcher {
     if (!this.throttled || generation !== this.generation || signal.aborted) return Promise.resolve();
     return new Promise((resolve) => {
       const finish = () => {
-        clearInterval(timer);
         signal.removeEventListener('abort', finish);
+        this.resumeWaiters.delete(finish);
         resolve();
       };
-      const timer = setInterval(() => {
-        if (!this.throttled || generation !== this.generation) finish();
-      }, 500);
+      this.resumeWaiters.add(finish);
       signal.addEventListener('abort', finish, { once: true });
-      if (signal.aborted) finish();
+      if (!this.throttled || generation !== this.generation || signal.aborted) finish();
     });
   }
 
@@ -259,22 +301,9 @@ export class VideoPrefetcher {
     this.windowToTime = durations.slice(0, toIdx).reduce((s, d) => s + d, 0);
     this.currentTime = options.currentTime;
 
-    // 队列：先前向，再回看（已在窗口内的跳过）
-    const queue: Array<{ url: string; index: number }> = [];
-    for (let i = fromIdx; i < toIdx; i++) queue.push({ url: parsed.segments[i].url, index: i + 1 });
-    for (let i = Math.max(0, fromIdx - 1); i >= 0; i--) {
-      const behindStart = durations.slice(0, i).reduce((s, d) => s + d, 0);
-      if (options.currentTime - behindStart > (options.lookBehindSeconds ?? 30)) break;
-      queue.push({ url: parsed.segments[i].url, index: i + 1 });
-    }
-    // 去重（回看与前向窗口重叠的片段）
-    const seen = new Set<string>();
-    const taskQueue = queue.filter((t) => {
-      const key = buildSegmentCacheKey(t.url);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const taskQueue = buildPlaybackFirstPrefetchQueue(
+      parsed.segments, options.currentTime, fromIdx, toIdx
+    );
 
     this.setState({ state: 'running', cached: 0, total: taskQueue.length, bytes: 0 });
     let cursor = 0;

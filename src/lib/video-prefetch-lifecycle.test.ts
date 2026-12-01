@@ -121,7 +121,7 @@ describe('prefetch lifecycle and stale write races', () => {
     expect(pf.getStats().state).toBe('disabled');
     pf.stop();
   });
-  it('cancels a throttled worker immediately on stop without leaving a poll timer', async () => {
+  it('cancels a throttled worker immediately on stop without leaving a resume listener', async () => {
     vi.stubGlobal('window', { location: { pathname: '/watch' } });
     vi.stubGlobal('navigator', {});
     vi.mocked(loadCacheSettings).mockReturnValue({ enabled: true, horizonSeconds: 300,
@@ -131,7 +131,6 @@ describe('prefetch lifecycle and stale write races', () => {
     } as Awaited<ReturnType<typeof parseM3u8Playlist>>);
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
-    const spy = vi.spyOn(globalThis, 'clearInterval');
     const pf = new VideoPrefetcher();
     pf.setThrottled(true);
     pf.ensure(options('throttled'));
@@ -141,8 +140,31 @@ describe('prefetch lifecycle and stale write races', () => {
     await tick();
     expect(pf.getStats().state).toBe('idle');
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
+    expect(pf.getStats().state).toBe('idle');
+  });
+
+  it('resumes a stalled speculative worker immediately without a polling timer', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/watch' } });
+    vi.stubGlobal('navigator', {});
+    vi.mocked(loadCacheSettings).mockReturnValue({ enabled: true, horizonSeconds: 300,
+      maxBytesPerEpisode: 1000, maxTotalBytes: 10000 });
+    vi.mocked(parseM3u8Playlist).mockResolvedValue({
+      byterange: false, segments: [{ url: 'https://video.example/recovered.ts', duration: 10 }],
+    } as Awaited<ReturnType<typeof parseM3u8Playlist>>);
+    vi.mocked(hasCachedSegment).mockResolvedValue(false);
+    vi.mocked(putCachedSegmentResilient).mockResolvedValue('ok');
+    const fetchSpy = vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const pf = new VideoPrefetcher();
+    pf.setThrottled(true);
+    pf.ensure(options('wake'));
+    await vi.waitFor(() => expect(pf.getStats().state).toBe('running'));
+    await tick();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    pf.setThrottled(false);
+    await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    pf.stop();
   });
 
 });

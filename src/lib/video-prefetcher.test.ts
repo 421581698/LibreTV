@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeWindow, indexAtTime, VideoPrefetcher } from './video-prefetcher';
+import { buildPlaybackFirstPrefetchQueue, computeWindow, indexAtTime, VideoPrefetcher } from './video-prefetcher';
 import { buildSegmentCacheKey, clearVideoCache } from './video-cache';
 import { parseM3u8Playlist } from './m3u8-parse';
 import { rewriteM3u8 } from './m3u8';
@@ -198,5 +198,30 @@ describe('缓存 key 归一（代理形态根相对地址）', () => {
     const loaderUrl = new URL(proxied.split('\n')[2], `${APP}${MANIFEST}`).href;
 
     expect(parsed.segments[0].url).toBe(loaderUrl);
+  });
+});
+
+describe('P4 prioritized speculative segment scheduling', () => {
+  const segments = Array.from({ length: 8 }, (_, i) => ({
+    url: 'https://video.example/seg' + i + '.ts', duration: 5,
+  }));
+  const indices = (items: ReturnType<typeof buildPlaybackFirstPrefetchQueue>) => items.map(item => item.index);
+  it('warms the actual playback head before look-behind and future segments are cached', () => {
+    expect(indices(buildPlaybackFirstPrefetchQueue(segments, 22, 1, 7))).toEqual([5,6,7,4,3,2]);
+    expect(indices(buildPlaybackFirstPrefetchQueue(segments, 10, 0, 8))[0]).toBe(3);
+  });
+  it('does not leak outside the approved prefetch window at EOF or missing durations', () => {
+    expect(indices(buildPlaybackFirstPrefetchQueue(segments, 999, 5, 8))).toEqual([8,7,6]);
+    const unknown = segments.map(item => ({ ...item, duration: 0 }));
+    expect(indices(buildPlaybackFirstPrefetchQueue(unknown, 12, 2, 5))).toEqual([3,4,5]);
+    expect(buildPlaybackFirstPrefetchQueue(segments, 0, 4, 4)).toEqual([]);
+  });
+  it('avoids duplicated network work when the same exact URI appears in a playlist', () => {
+    const repeated = [
+      { url: 'https://video.example/one.ts', duration: 5 },
+      { url: 'https://video.example/two.ts', duration: 5 },
+      { url: 'https://video.example/one.ts', duration: 5 },
+    ];
+    expect(indices(buildPlaybackFirstPrefetchQueue(repeated, 11, 0, 3))).toEqual([3,2]);
   });
 });

@@ -258,12 +258,18 @@ async function enforceQuotaUnsafe(settings?: CacheSettings): Promise<number> {
 
 /** 命中/读取时刷新 lastAccess；30s 内同 key 只写一次，避免高频写放大 */
 const touchTimers = new Map<string, number>();
+const MAX_TOUCH_DEBOUNCE_KEYS = 2048; // O(1) bounded long-session metadata bookkeeping
 export async function touchMeta(key: string): Promise<void> {
   await withCacheMutationLock(async () => {
     const now = Date.now();
     const last = touchTimers.get(key) ?? 0;
     if (now - last < META_FLUSH_DEBOUNCE_MS) return;
+    touchTimers.delete(key);
     touchTimers.set(key, now);
+    if (touchTimers.size > MAX_TOUCH_DEBOUNCE_KEYS) {
+      const oldest = touchTimers.keys().next().value;
+      if (oldest !== undefined) touchTimers.delete(oldest);
+    }
     try {
       const meta = await db.segmentMeta.get(key);
       if (meta) await db.segmentMeta.update(key, { lastAccess: now });
