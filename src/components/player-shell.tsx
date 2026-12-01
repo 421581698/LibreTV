@@ -2820,7 +2820,7 @@ export function PlayerShell({
                   aria-pressed={qualityPreference === value && (!cinemaMode || canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight))}
                   disabled={cinemaMode && !canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight)}
                   title={cinemaMode && !canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight) ? '当前片源或设备未证实此固定档位' : undefined}
-                  className={`rounded-lg px-2 py-2 text-xs transition ${cinemaMode && value === '4k' ? 'col-span-3 ' : ''}${qualityPreference === value ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                  className={`rounded-lg px-2 py-2 text-xs transition ${cinemaMode && value === '4k' ? 'col-span-3 ' : ''}${qualityPreference === value && (!cinemaMode || canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight)) ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
                   onClick={() => {
                     try {
                       if (cinemaMode) {
