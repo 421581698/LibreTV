@@ -25,6 +25,17 @@ describe('V4 bounded startup bytes', () => {
     expect(storeStartupSegment('https://v.example/huge.ts', new ArrayBuffer(STARTUP_SEGMENT_BUDGET + 1), 10)).toBe(false);
   });
 
+  it('holds only one expiry timer per exact segment during repeated replacements', () => {
+    const url = 'https://v.example/replaced.ts';
+    for (let i = 0; i < 100; i++) {
+      expect(storeStartupSegment(url, new Uint8Array([i]).buffer, 5)).toBe(true);
+    }
+    expect(startupSegmentBytes()).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    clearStartupSegments();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('expires unused bytes after 30 seconds and clears them when leaving', () => {
     const url = 'https://v.example/s.ts';
     storeStartupSegment(url, new Uint8Array([1]).buffer, 5);

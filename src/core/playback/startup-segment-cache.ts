@@ -6,13 +6,19 @@ const pending = new Map<string, Promise<unknown>>();
 let generation = 0;
 interface Entry { data: ArrayBuffer; costMs: number; expires: number }
 const entries = new Map<string, Entry>();
+const expirations = new Map<string, ReturnType<typeof setTimeout>>();
 let bytes = 0;
 function remove(url: string) {
+  const timer = expirations.get(url);
+  if (timer !== undefined) clearTimeout(timer);
+  expirations.delete(url);
   const previous = entries.get(url);
   if (previous) bytes -= previous.data.byteLength;
   entries.delete(url);
 }
 export function clearStartupSegments(): void {
+  for (const timer of expirations.values()) clearTimeout(timer);
+  expirations.clear();
   entries.clear();
   bytes = 0;
   pending.clear();
@@ -30,10 +36,11 @@ export function storeStartupSegment(url: string, data: ArrayBuffer, costMs: numb
   }
   entries.set(url, { data, costMs: Math.max(1, costMs), expires: Date.now() + TTL_MS });
   bytes += data.byteLength;
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     const entry = entries.get(url);
     if (entry && entry.expires <= Date.now()) remove(url);
   }, TTL_MS);
+  expirations.set(url, timer);
   return true;
 }
 /** One-time transfer prevents reusing stale startup data on a retry. */
