@@ -43,6 +43,8 @@ describe('exact-decoded iPad alternative',()=>{
     releaseIpadDecodedStandbyOnRouteLeave();
     expect(ipadDecodedStandbyReady(url,123)).toBe(true);
     releaseIpadDecodedStandbyOnRouteLeave();
+    expect(ipadDecodedStandbyReady(url,123)).toBe(true);
+    vi.advanceTimersByTime(45_000);
     expect(ipadDecodedStandbyReady(url,123)).toBe(false);
   });
   it('does not claim a warm frame if the browser provides no actual frame callback',()=>{
