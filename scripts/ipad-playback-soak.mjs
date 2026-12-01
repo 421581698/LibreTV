@@ -39,7 +39,7 @@ try {
     const name = new URL(req.url ?? '/', 'http://127.0.0.1').pathname.slice(1);
     if (!contents.has(name)) {
       res.writeHead(200,{'Content-Type':'text/html'});
-      res.end('<!doctype html><video id="v" muted playsinline loop></video>');
+      res.end('<!doctype html><video id="v" muted playsinline></video>');
       return;
     }
     counts.set(name,(counts.get(name)??0)+1);
@@ -141,6 +141,10 @@ try {
         :{kind:'unavailable',initialBytes:null,finalBytes:null,peakBytes:null,deltaBytes:null}};
   });
   if(state.frames<30)throw new Error('Insufficient real decoded frames');
+  // With the loop attribute removed, 'ended' must fire and our explicit
+  // media restart must prove HLS VOD can survive a real end-to-start handoff.
+  // A 30-second smoke is too close to the 24s fixture to require a restart.
+  if(minutes>=1 && state.loops<1)throw new Error('VOD did not restart after reaching its end');
   if(!fail503||(counts.get('seg002.ts')??0)<2)throw new Error('HTTP 503 not recovered');
   if(minutes>=30 && state.memory.deltaBytes!==null &&
      state.memory.deltaBytes>128*1024*1024)throw new Error('JS heap grew >128 MiB');
