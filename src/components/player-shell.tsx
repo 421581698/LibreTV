@@ -36,7 +36,7 @@ import { ExperimentalAudioSession } from '@/lib/dolby/experimental-audio-session
 import { ExperimentalHlsAudioController } from '@/lib/dolby/experimental-hls-audio-controller';
 import { captureNativeAudioFallback, fallbackResumeTime, type NativeAudioFallbackSnapshot } from '@/lib/dolby/native-audio-fallback';
 import { createHlsLoader } from '@/lib/hls-loader';
-import { inspectCinemaHdrVariants, isSafariNativeHdrCandidate, shouldUseCinemaP3Output, type CinemaHdrVariant } from '@/lib/cinema-hdr';
+import { hasDeclaredCinema4kHdrVariant, inspectCinemaHdrVariants, isSafariNativeHdrCandidate, shouldUseCinemaP3Output, type CinemaHdrVariant } from '@/lib/cinema-hdr';
 import type { CinemaGpuSession } from '@/lib/cinema-hdr-gpu';
 import { startCinemaSdrEnhancedGpu } from '@/lib/cinema-hdr-webgpu';
 import { observeNativeVideoPlayback } from '@/lib/dolby-vision/native-playback-observation';
@@ -438,6 +438,10 @@ export function PlayerShell({
     ...(hlsRef.current?.audioTracks.map((track) =>
       'audioCodec' in track && typeof track.audioCodec === 'string' ? track.audioCodec : '') ?? []),
   ].filter(isDolbyAudioCodec);
+  // Keep 4K selectable for SDR, but never label it HDR based on resolution alone.
+  const hasDeclared4kHdrRendition = qualityControlMode === 'hls' &&
+    cinemaHdrVariantsRef.current?.url === url &&
+    hasDeclaredCinema4kHdrVariant(hlsRef.current?.levels ?? [], cinemaHdrVariantsRef.current.variants);
 
   const stopCinemaSound = () => {
     cinemaSoundRequestRef.current += 1;
@@ -2824,7 +2828,7 @@ export function PlayerShell({
                     }
                   }}
                 >
-                  {label}
+                  {cinemaMode && value === '4k' && !hasDeclared4kHdrRendition ? '4K' : label}
                 </button>
               ))}
             </div>
