@@ -131,10 +131,10 @@ try {
   for(const [kind,card,title] of [['spatial',2,'CINEMA SPATIAL']]){
     await cards.nth(card).evaluate(button=>button.click());
     if(await overlay.count()) throw Error('Compact AV panel started full-video animation');
-    const result=await page.locator('.netflix-player-frame video').evaluate(video=>({
-      kind, videoMuted:video.muted,videoWidth:video.videoWidth,
+    const result=await page.locator('.netflix-player-frame video').evaluate((video,expectedKind)=>({
+      kind:expectedKind, videoMuted:video.muted,videoWidth:video.videoWidth,
       panelOpen:!!document.querySelector('.cinema-v4-quality-panel')
-    }));
+    }),kind);
     if(!result.videoMuted || !result.panelOpen || !result.videoWidth)
       throw Error('Spatial processing failed under static AV panel: '+JSON.stringify(result));
     const active=await cards.nth(card).getAttribute('aria-pressed');
