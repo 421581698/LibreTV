@@ -47,7 +47,7 @@ describe('CacheStorage + IndexedDB mutation ordering', () => {
     metaMock.toArray.mockReset().mockImplementation(async () => [...metas.values()] as never);
     metaMock.clear.mockReset().mockImplementation(async () => { metas.clear(); });
     metaMock.delete.mockReset().mockImplementation(async (id) => { metas.delete(id); });
-    metaMock.bulkDelete.mockReset().mockImplementation(async (ids) => { ids.forEach(id => metas.delete(id)); });
+    metaMock.bulkDelete.mockReset().mockImplementation(async (ids: string[]) => { ids.forEach((id: string) => metas.delete(id)); });
     metaMock.where.mockReset().mockImplementation(() => ({
       equals: (episode: string) => ({
         toArray: async () => [...metas.values()].filter(m => m.episodeKey === episode),
