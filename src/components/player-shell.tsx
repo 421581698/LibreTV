@@ -9,6 +9,7 @@ import type { PlaybackSample } from '@/lib/playback-telemetry';
 import { canSelectCinemaQuality, getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
 import { getMediaPlaybackKind } from '@/lib/media-playback';
 import { takeIpadWarmMedia } from '@/core/playback/instant-session';
+import { takeIpadDecodedStandby } from '@/core/playback/decoded-standby';
 import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
 import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
 import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
@@ -1845,7 +1846,7 @@ export function PlayerShell({
     // retain the normal constructor and recovery/quality control paths.
     const warmedVideo = cinemaMode &&
       (getMediaPlaybackKind(initialUrl, mediaType) !== 'hls' || !Hls.isSupported())
-      ? takeIpadWarmMedia(initialUrl) : null;
+      ? (takeIpadDecodedStandby(initialUrl) ?? takeIpadWarmMedia(initialUrl)) : null;
     const art = new Artplayer({
       container: containerRef.current,
       ...(warmedVideo ? { proxy: () => warmedVideo } : {}),

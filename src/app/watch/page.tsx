@@ -11,7 +11,7 @@ import { NativeCinemaFallback } from '@/components/native-cinema-fallback';
 import { PlaybackErrorBoundary } from '@/components/playback-error-boundary';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import AIFloatingBall from '@/components/AIFloatingBall';
 import { api } from '@/lib/client-api';
@@ -38,7 +38,8 @@ import { qualityKey } from '@/lib/quality';
 import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from '@/lib/player-fullscreen';
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
 import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
-import { findVerifiedIpadResource, ipadResourceKey } from '@/core/resource/coordinator';
+import { findVerifiedIpadResource, ipadResourceKey, type VerifiedIpadResource } from '@/core/resource/coordinator';
+import { primeIpadDecodedStandby, ipadDecodedStandbyReady, cancelIpadDecodedStandby } from '@/core/playback/decoded-standby';
 import { planCinemaColdFailover } from '@/core/cinema/route/failover';
 import { readCinemaRouteQualityPreference } from '@/core/cinema/route/preference';
 import { adaptCinemaPlayerTransport } from '@/core/cinema/player-adapter';
@@ -95,6 +96,7 @@ function formatWatchTime(seconds: number) {
 function WatchContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname();
   const isIpadEditionPlayback = usePlaybackEdition() === 'cinema-v4';
   // Watching the whole Zustand store rerenders the player whenever unrelated
@@ -998,6 +1000,69 @@ function WatchContent() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verified, sourceKey, vodId, currentIndex, videoTitle, currentUrl, detailQuery.data?.videoInfo?.cover, detailQuery.data?.videoInfo?.typeName, detailQuery.data?.videoInfo?.year, detailQuery.data?.videoInfo?.area, catalogueIdHint, isIpadEditionPlayback, identityAssessment?.status]);
+  // Pre-validate a single user-selected alternate AFTER sustained playback is observed.
+  // Discovery is bounded and abortable; only a real segment-confirmed alternate can
+  // enter the native, muted decoder. This never competes with initial startup.
+  const decodedAlternateRef = useRef<VerifiedIpadResource | null>(null);
+  const standbySearchAbortRef = useRef<AbortController | null>(null);
+  const standbyDiscoveryStartedRef = useRef('');
+  const standbyPrimeTimeRef = useRef(0);
+  useEffect(() => () => {
+    standbySearchAbortRef.current?.abort();
+    decodedAlternateRef.current = null;
+    standbyDiscoveryStartedRef.current = '';
+    standbyPrimeTimeRef.current = 0;
+    cancelIpadDecodedStandby();
+  }, [sourceKey, vodId, currentIndex, currentUrl]);
+  const prepareCinemaAlternate = useCallback(() => {
+    if (!isIpadEditionPlayback || !verified || identityAssessment?.status !== 'verified' ||
+        !catalogueReturnId || cinemaMediaPending ||
+        !Number.isSafeInteger(currentIndex) || currentIndex < 0 ||
+        typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    const fingerprint = JSON.stringify([sourceKey, vodId, currentIndex, currentUrl]);
+    if (standbyDiscoveryStartedRef.current === fingerprint) return;
+    standbyDiscoveryStartedRef.current = fingerprint;
+    const state = useAppStore.getState();
+    const sources = state.selectedKeys.map(key => resolveSource(state, key))
+      .filter((item): item is NonNullable<typeof item> =>
+        Boolean(item && item.key !== sourceKey && validateSourceUrl(item.url))).slice(0, 2);
+    if (!sources.length) return;
+    const controller = new AbortController();
+    standbySearchAbortRef.current?.abort();
+    standbySearchAbortRef.current = controller;
+    const startPosition = watchClockRef.current.position;
+    void (async () => {
+      try {
+        const result = await findVerifiedIpadResource({
+          expected: expectedIpadIdentity, sources,
+          yellowFilter: state.yellowFilter, signal: controller.signal,
+          excluded: new Set([ipadResourceKey(sourceKey, vodId)]),
+          requiredEpisodeCount: currentIndex + 1,
+          requiredEpisodeLabel: detailQuery.data?.episodeItems?.[currentIndex]?.title,
+          maxDetails: 4,
+        });
+        if (controller.signal.aborted || !result || result.segmentVerified !== true ||
+            !state.selectedKeys.includes(result.source.key) ||
+            result.episodeIndex !== currentIndex) return;
+        const plan = planCinemaColdFailover({
+          candidate: result, sourceKey, vodId, currentIndex,
+          catalogueId: catalogueReturnId, title: videoTitle,
+          identityVerified: true, destinationAuthorized: true,
+          preference: readCinemaRouteQualityPreference(),
+          quality: state.qualityMap[qualityKey(result.source.key, String(result.item.vodId))],
+          currentEpisodeLabel: detailQuery.data?.episodeItems?.[currentIndex]?.title,
+          position: startPosition, query: new URLSearchParams(searchParams.toString()),
+        });
+        if (!plan) return;
+        decodedAlternateRef.current = result;
+        primeIpadDecodedStandby(result.detail!.episodes[currentIndex], Math.max(0, watchClockRef.current.position));
+      } finally {
+        if (standbySearchAbortRef.current === controller) standbySearchAbortRef.current = null;
+      }
+    })().catch(() => { /* Provider probing must not interrupt playback. */ });
+  }, [isIpadEditionPlayback, verified, identityAssessment?.status, catalogueReturnId,
+      cinemaMediaPending, sourceKey, vodId, currentIndex, currentUrl, expectedIpadIdentity,
+      detailQuery.data?.episodeItems, searchParams, videoTitle]);
   // Failure-only cross-provider recovery. A decoded standby is not implied:
   // this path runs bounded search + real segment verification after failure.
   const failoverAbortRef = useRef<AbortController | null>(null);
@@ -1042,6 +1107,27 @@ function WatchContent() {
     const position = typeof currentPosition === 'number' && Number.isFinite(currentPosition)
       ? currentPosition : watchClockRef.current.position;
     const episodeLabel = detailQuery.data?.episodeItems?.[currentIndex]?.title;
+    // Warm-path gate: prevalidated exact identity, fragment evidence and actual
+    // decoded frame near this playhead. No network search on the failure path.
+    const warm = decodedAlternateRef.current;
+    if (warm && warm.detail && warm.segmentVerified === true &&
+        ipadDecodedStandbyReady(warm.detail.episodes[currentIndex], position)) {
+      const readyPlan = planCinemaColdFailover({
+        candidate: warm, sourceKey, vodId, currentIndex,
+        catalogueId: catalogueReturnId, title: videoTitle,
+        identityVerified: true, destinationAuthorized: state.selectedKeys.includes(warm.source.key),
+        preference: readCinemaRouteQualityPreference(),
+        quality: state.qualityMap[qualityKey(warm.source.key, String(warm.item.vodId))],
+        currentEpisodeLabel: episodeLabel, position, query,
+      });
+      if (readyPlan) {
+        // Avoid a redundant CMS network lookup during the predecoded handoff.
+        queryClient.setQueryData(['detail', warm.source.key, String(warm.item.vodId),
+          warm.item.sourceUrl || warm.source.url], warm.detail);
+        router.replace(readyPlan.href, {scroll:false});
+        return;
+      }
+    }
     void (async () => {
       try {
         const candidate = await findVerifiedIpadResource({
@@ -1076,7 +1162,7 @@ function WatchContent() {
     })();
   }, [isIpadEditionPlayback, sourceKey, vodId, currentIndex, currentUrl,
     verified, identityAssessment?.status, catalogueReturnId, cinemaMediaPending,
-    searchParams, detailQuery.data?.episodeItems, expectedIpadIdentity, videoTitle, router, toast]);
+    searchParams, detailQuery.data?.episodeItems, expectedIpadIdentity, videoTitle, router, toast, queryClient]);
   // 播放中与暂停时的进度落盘逻辑一致，共用同一回调
   const handleProgress = useCallback(
     (position: number, duration: number, eventEpisodeKey?: string) => {
@@ -1415,6 +1501,7 @@ function WatchContent() {
                     panel={cinemaPanel} onClosePanel={() => setCinemaPanel(null)} />
                 ) : undefined}>
                 <PlayerShell
+                  key={isIpadEditionPlayback ? cinemaMediaGate.media.sourceKey : undefined}
                   url={cinemaMediaGate.media.url}
                   title={videoTitle}
                   cinemaMode={isIpadEditionPlayback}
@@ -1444,6 +1531,12 @@ function WatchContent() {
                   getRestorePosition={getRestorePosition}
                   onTimeUpdate={(position, duration, eventEpisodeKey) => {
                     if (!isCurrentPlaybackEvent(eventEpisodeKey)) return;
+                    const prepared = decodedAlternateRef.current;
+                    if (prepared?.detail && isIpadEditionPlayback &&
+                        performance.now() - standbyPrimeTimeRef.current > 8_000) {
+                      standbyPrimeTimeRef.current = performance.now();
+                      primeIpadDecodedStandby(prepared.detail.episodes[currentIndex], position);
+                    }
                     // Render the timeline from every native media timeupdate (typically
                     // several times per second) so the scrubber never visibly jumps.
                     setWatchClock({ position, duration });
@@ -1461,6 +1554,7 @@ function WatchContent() {
                       isCinema: isIpadEditionPlayback, cmsLookupPending: cinemaMediaPending,
                       holdingPrevious: cinemaMediaGate.holdingPrevious, currentEpisodeKey,
                     })) return;
+                    if (isIpadEditionPlayback) prepareCinemaAlternate();
                     let host = '';
                     try { host = new URL(currentUrl).hostname.toLowerCase(); } catch { return; }
                     void fetch('/api/resource-collector/playback-sample', {
