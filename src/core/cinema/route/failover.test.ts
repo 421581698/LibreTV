@@ -41,7 +41,7 @@ describe('Cinema failure-only provider handoff', () => {
   it('rejects ambiguous series labels and prevents provider ping-pong', () => {
     const series = {...candidate,episodeCount:2,episodeIndex:1,
       detail:{episodes:['https://backup.example/1.m3u8','https://backup.example/2.m3u8'],
-        episodeItems:[{title:'第一集'},{title:'第二集'}]} } as VerifiedIpadResource;
+        episodeItems:[{title:'第一集',url:'https://backup.example/1.m3u8'},{title:'第二集',url:'https://backup.example/2.m3u8'}]} } as VerifiedIpadResource;
     expect(planCinemaColdFailover({...input(),candidate:series,currentIndex:1})).toBeNull();
     expect(planCinemaColdFailover({...input(),candidate:series,currentIndex:1,currentEpisodeLabel:'第二集'})).not.toBeNull();
     expect(planCinemaColdFailover({...input(),query:new URLSearchParams('failoverTried=%5B%22backup%3A22%22%5D')})).toBeNull();

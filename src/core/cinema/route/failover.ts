@@ -1,6 +1,7 @@
 import type { VerifiedIpadResource } from '@/core/resource/coordinator';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { isSafeStartupFetchUrl } from '@/core/playback/startup-channel-manager';
+import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { canPreserveCinemaRouteQuality } from './preference';
 import { maySwitchCinemaRoute } from './guard';
 import type { QualityEntry } from '@/lib/types';
@@ -41,10 +42,7 @@ export function planCinemaColdFailover(input: CinemaColdFailoverInput): CinemaCo
       input.currentIndex < 0 || tried.length >= 2 || tried.includes(targetKey) ||
       !c.detail || c.episodeCount <= input.currentIndex || c.episodeIndex !== input.currentIndex)
     return null;
-  const targetEpisode = c.detail.episodes?.[input.currentIndex] ?? '';
-  const targetUrl = typeof targetEpisode === 'string' ? targetEpisode :
-    (targetEpisode && typeof targetEpisode === 'object' && 'url' in targetEpisode
-      ? String(targetEpisode.url) : '');
+  const targetUrl = resolveIpadEpisodeUrl(c.detail.episodes, input.currentIndex);
   const sourceUrl = c.item.sourceUrl || c.source.url;
   if (!validateSourceUrl(sourceUrl) || !isSafeStartupFetchUrl(targetUrl)) return null;
   // A numbered series can have reordered episodes on another CMS provider.
