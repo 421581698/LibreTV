@@ -122,6 +122,13 @@ async function startWebGpu(
       : device.createRenderPipeline(description);
     const validation = await device.popErrorScope?.();
     if (validation) throw new Error(validation.message);
+    // Pipeline compilation and validation can outlive the active player.
+    // No presenter owner exists yet, so clean up before allocating buffers.
+    if (!video.isConnected || !host.isConnected) {
+      context.unconfigure?.();
+      device.destroy();
+      return null;
+    }
   } catch {
     context.unconfigure?.();
     device.destroy();

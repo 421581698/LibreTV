@@ -121,6 +121,9 @@ export function startCinemaSdrGpu(
     if (program) gl.deleteProgram(program);
     if (vertex) gl.deleteShader(vertex);
     if (fragment) gl.deleteShader(fragment);
+    // Explicitly release the rendering context after all owned objects are
+    // deleted. This path is best-effort: browsers may not expose the extension.
+    try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* driver shutdown */ }
   };
   try {
     vertex = shader(gl, gl.VERTEX_SHADER, VERTEX);
