@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RecoveryDecision } from './playback-recovery';
 import {
   PHASE1_AUTO_RECOVERY_POLICY,
+  IPAD_FAILURE_RECOVERY_POLICY,
   STALL_DEGRADED_THRESHOLD_MS,
   STALL_SWITCH_THRESHOLD_MS,
   applyStallDecision,
@@ -156,5 +157,17 @@ describe('applyStallDecision — the exact path the player timeout handler runs'
     expect(typeof applyStallDecision).toBe('function');
     expect(typeof resolveRecoveryAction).toBe('function');
     expect(typeof resolveStallAction).toBe('function');
+  });
+});
+
+
+describe('iPad failure-only recovery policy', () => {
+  it('permits bounded network/media recovery and failover but never a quality downgrade', () => {
+    expect(IPAD_FAILURE_RECOVERY_POLICY.autoQualityDowngrade).toBe(false);
+    expect(Object.isFrozen(IPAD_FAILURE_RECOVERY_POLICY)).toBe(true);
+    expect(resolveRecoveryAction({ action: 'retry', delayMs: 100, attempt: 1, reason: 'network' }, IPAD_FAILURE_RECOVERY_POLICY).action).toBe('retry');
+    expect(resolveRecoveryAction({ action: 'recover-media', swapAudio: false, attempt: 1, reason: 'decode' }, IPAD_FAILURE_RECOVERY_POLICY).action).toBe('recover-media');
+    expect(resolveStallAction(12_000, IPAD_FAILURE_RECOVERY_POLICY).action).toBe('switch-source');
+    expect(getAutoRecoveryMode(IPAD_FAILURE_RECOVERY_POLICY)).toBe('enabled');
   });
 });

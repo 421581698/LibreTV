@@ -38,6 +38,9 @@ import { qualityKey } from '@/lib/quality';
 import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from '@/lib/player-fullscreen';
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
 import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
+import { findVerifiedIpadResource, ipadResourceKey } from '@/core/resource/coordinator';
+import { planCinemaColdFailover } from '@/core/cinema/route/failover';
+import { readCinemaRouteQualityPreference } from '@/core/cinema/route/preference';
 import { adaptCinemaPlayerTransport } from '@/core/cinema/player-adapter';
 import { bindCinemaMediaBridge } from '@/core/cinema/media-bridge';
 import { shouldHandleWatchEpisodeShortcut } from '@/lib/watch-episode-shortcuts';
@@ -995,6 +998,85 @@ function WatchContent() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verified, sourceKey, vodId, currentIndex, videoTitle, currentUrl, detailQuery.data?.videoInfo?.cover, detailQuery.data?.videoInfo?.typeName, detailQuery.data?.videoInfo?.year, detailQuery.data?.videoInfo?.area, catalogueIdHint, isIpadEditionPlayback, identityAssessment?.status]);
+  // Failure-only cross-provider recovery. A decoded standby is not implied:
+  // this path runs bounded search + real segment verification after failure.
+  const failoverAbortRef = useRef<AbortController | null>(null);
+  const failoverAttemptRef = useRef('');
+  useEffect(() => () => { failoverAbortRef.current?.abort(); },
+    [sourceKey, vodId, currentIndex, currentUrl]);
+  const handleCinemaFailure = useCallback((reason: string) => {
+    if (!isIpadEditionPlayback) { setSwitchOpen(true); return; }
+    const showManualSources = () => {
+      setCinemaPanel(null);
+      setSidebarTab('sources');
+      setShowPlayerPanel(true);
+    };
+    if (reason === 'playback-error') { showManualSources(); return; }
+    const fromKey = JSON.stringify([sourceKey, vodId, currentIndex, currentUrl]);
+    if (failoverAttemptRef.current === fromKey) return;
+    failoverAttemptRef.current = fromKey;
+    if (!verified || identityAssessment?.status !== 'verified' || !catalogueReturnId ||
+        !Number.isSafeInteger(currentIndex) || currentIndex < 0 || cinemaMediaPending) {
+      showManualSources();
+      return;
+    }
+    const state = useAppStore.getState();
+    const candidates = state.selectedKeys.map(key => resolveSource(state, key))
+      .filter((item): item is NonNullable<typeof item> =>
+        Boolean(item && item.key !== sourceKey && validateSourceUrl(item.url)));
+    const sources = [...new Map(candidates.map(item => [item.key, item] as const)).values()];
+    if (!sources.length) { showManualSources(); return; }
+    const controller = new AbortController();
+    failoverAbortRef.current?.abort();
+    failoverAbortRef.current = controller;
+    const tried = new Set<string>([ipadResourceKey(sourceKey, vodId)]);
+    const query = new URLSearchParams(searchParams.toString());
+    try {
+      const previous: unknown = JSON.parse(query.get('failoverTried') || '[]');
+      if (Array.isArray(previous)) for (const key of previous.slice(0, 2)) {
+        if (typeof key === 'string' && key.length < 300) tried.add(key);
+      }
+    } catch { /* Ignore malformed URL hints, never relax the identity gate. */ }
+    if (tried.size > 2) { showManualSources(); return; }
+    const currentPosition = playerFrameRef.current?.querySelector('video')?.currentTime;
+    const position = typeof currentPosition === 'number' && Number.isFinite(currentPosition)
+      ? currentPosition : watchClockRef.current.position;
+    const episodeLabel = detailQuery.data?.episodeItems?.[currentIndex]?.title;
+    void (async () => {
+      try {
+        const candidate = await findVerifiedIpadResource({
+          expected: expectedIpadIdentity, sources, yellowFilter: state.yellowFilter,
+          signal: controller.signal, excluded: tried,
+          requiredEpisodeCount: currentIndex + 1, requiredEpisodeLabel: episodeLabel,
+          maxDetails: 8,
+        });
+        if (controller.signal.aborted) return;
+        const plan = candidate && planCinemaColdFailover({
+          candidate, sourceKey, vodId, currentIndex, catalogueId: catalogueReturnId,
+          title: videoTitle, identityVerified: true,
+          destinationAuthorized: state.selectedKeys.includes(candidate.source.key),
+          preference: readCinemaRouteQualityPreference(),
+          quality: state.qualityMap[qualityKey(candidate.source.key, String(candidate.item.vodId))],
+          currentEpisodeLabel: episodeLabel, position, query,
+        });
+        if (!plan) {
+          showManualSources();
+          toast('未找到同片、同集且已验证的可播放备用线路；已打开手动线路选择。', 'info');
+          return;
+        }
+        // Release the old provider only through the existing route lifecycle.
+        // Playback must still prove a new decoded frame after navigation.
+        router.replace(plan.href, { scroll: false });
+        toast('原线路异常，已切换经验证的备用线路并尝试恢复进度。', 'info');
+      } catch {
+        if (!controller.signal.aborted) showManualSources();
+      } finally {
+        if (failoverAbortRef.current === controller) failoverAbortRef.current = null;
+      }
+    })();
+  }, [isIpadEditionPlayback, sourceKey, vodId, currentIndex, currentUrl,
+    verified, identityAssessment?.status, catalogueReturnId, cinemaMediaPending,
+    searchParams, detailQuery.data?.episodeItems, expectedIpadIdentity, videoTitle, router, toast]);
   // 播放中与暂停时的进度落盘逻辑一致，共用同一回调
   const handleProgress = useCallback(
     (position: number, duration: number, eventEpisodeKey?: string) => {
@@ -1356,14 +1438,7 @@ function WatchContent() {
                   dolbyVisionSourceIdentity={cinemaMediaGate.media.dolbyVisionSourceIdentity}
                   onPlaybackSample={(sample) => useAppStore.getState().recordPlaybackSample(sample)}
                   onRequestFullscreen={requestWatchFullscreen}
-                  onRequestSwitchSource={() => {
-                    if (isIpadEditionPlayback) {
-                      // A network stall can suggest manual action, never switch.
-                      toast('当前线路播放异常；如需换线，请手动打开“线路”并选择。', 'info');
-                      return;
-                    }
-                    setSwitchOpen(true);
-                  }}
+                  onRequestSwitchSource={handleCinemaFailure}
                   nextUrl={currentIndex + 1 < episodes.length && (!isIpadEditionPlayback || isDistinctIpadEpisode(episodes, currentIndex + 1, currentIndex, currentUrl, directUrl)) ? episodes[currentIndex + 1] : undefined}
                   nextEpisodeKey={currentIndex + 1 < episodes.length && (!isIpadEditionPlayback || isDistinctIpadEpisode(episodes, currentIndex + 1, currentIndex, currentUrl, directUrl)) ? `${sourceKey}:${vodId}:${currentIndex + 1}` : undefined}
                   getRestorePosition={getRestorePosition}

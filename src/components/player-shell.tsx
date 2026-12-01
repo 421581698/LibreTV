@@ -20,6 +20,7 @@ import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
 import { PlaybackRecovery, describeHlsError } from '@/lib/playback-recovery';
 import {
   PHASE1_AUTO_RECOVERY_POLICY,
+  IPAD_FAILURE_RECOVERY_POLICY,
   applyStallDecision,
   getAutoRecoveryMode,
   resolveRecoveryAction,
@@ -868,7 +869,7 @@ export function PlayerShell({
       fatalErrors: metrics.fatalErrors,
       recoveries: metrics.recoveries,
       playedSeconds: metrics.playedSeconds,
-      autoRecoveryMode: getAutoRecoveryMode(PHASE1_AUTO_RECOVERY_POLICY),
+      autoRecoveryMode: getAutoRecoveryMode(cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY),
       stalledObserved: metrics.stalledObserved,
       degradedObserved: metrics.degradedObserved,
       suppressedRecoveries: metrics.suppressedRecoveries,
@@ -1694,7 +1695,7 @@ export function PlayerShell({
       playbackMetricsRef.current.fatalErrors += 1;
       // 第一阶段：所有自动恢复动作必须经过只读策略过滤。observe-only 分支只记录上报，
       // 不重试、不 recoverMediaError（detach/attach 重启）、不自动切源、不降画质。
-      const effective = resolveRecoveryAction(decision, PHASE1_AUTO_RECOVERY_POLICY);
+      const effective = resolveRecoveryAction(decision, cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY);
       if (effective.action === 'observe-only') {
         playbackMetricsRef.current.suppressedRecoveries += 1;
         if (effective.wouldHave === 'switch-source' || effective.wouldHave === 'recover-media') {
@@ -2153,7 +2154,7 @@ export function PlayerShell({
       if (
         !playbackStartedRef.current &&
         !videoErrorRetryUsedRef.current &&
-        PHASE1_AUTO_RECOVERY_POLICY.autoRetry
+        (cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY).autoRetry
       ) {
         videoErrorRetryUsedRef.current = true;
         playbackMetricsRef.current.recoveries += 1;
@@ -2291,7 +2292,7 @@ export function PlayerShell({
         stallRecoveryTimerRef.current = setTimeout(() => {
           stallRecoveryTimerRef.current = null;
           if (art.video && !art.video.paused && !art.video.ended && playbackMetricsRef.current.waiting) {
-            const action = resolveStallAction(12_000, PHASE1_AUTO_RECOVERY_POLICY);
+            const action = resolveStallAction(12_000, cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY);
             // 与单测共享同一执行函数：第一阶段 onSwitchSource 绝不会被调用。
             applyStallDecision(action, {
               onSwitchSource: (reason) => {

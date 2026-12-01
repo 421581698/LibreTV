@@ -18,6 +18,10 @@ export interface CinemaRouteSwitchRequest {
   readonly titleVerified?: boolean;
   /** Verified consent/entitlement for the destination source, not a CMS claim. */
   readonly destinationAuthorized?: boolean;
+  /** Explicit failure-only fallback when no decoded standby exists; never a 1s handoff claim. */
+  readonly coldRecoveryApproved?: boolean;
+  /** A real bounded media-segment probe succeeded for the target episode. */
+  readonly segmentVerified?: boolean;
 }
 /**
  * Pure authorization gate: never initiates network I/O or player replacement.
@@ -30,7 +34,8 @@ export function maySwitchCinemaRoute(request: CinemaRouteSwitchRequest): boolean
   if (request.cause === 'user') return true;
   if (request.cause !== 'stall' && request.cause !== 'error') return false;
   return request.automaticRecoveryEnabled === true &&
-    request.standbyReady === true &&
     request.titleVerified === true &&
-    request.destinationAuthorized === true;
+    request.destinationAuthorized === true &&
+    (request.standbyReady === true ||
+      (request.coldRecoveryApproved === true && request.segmentVerified === true));
 }

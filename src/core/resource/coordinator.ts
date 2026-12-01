@@ -14,6 +14,8 @@ export interface VerifiedIpadResource {
   episodeIndex: number;
   /** Reuse identity-verified detail in the player cache; never fetch it twice. */
   detail?: VideoDetail;
+  /** True only when the live probe fetched a real target media segment. Not decoded output. */
+  segmentVerified?: boolean;
 }
 
 export interface IpadResourceDiagnostic {
@@ -158,7 +160,8 @@ export async function findVerifiedIpadResource(options: IpadResourceSearch): Pro
         }
         diagnose({ sourceKey: entry.source.key, vodId: String(entry.item.vodId),
           verdict: assessment.identity, reasons: assessment.reasons });
-        const verified = { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex, detail };
+        const verified = { ...entry, episodeCount: detail.episodes.length, episodeIndex: matchedIndex, detail,
+          segmentVerified: probe?.ok === true && probe.level === 'segment' };
         // A confirmed segment outranks a reachable-only or inconclusive source.
         // Keep at most two provisional checks so recovery remains bounded.
         if (options.fastStart || (probe?.ok && probe.level === 'segment')) return verified;
@@ -310,7 +313,8 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
         verdict: evidence.identity, reasons: evidence.reasons };
       recordIpadResourceVerdict(diagnostic, ipadIdentityKey(expected));
       options.onDiagnostic?.(diagnostic);
-      complete({ item, source, episodeCount: detail.episodes.length, episodeIndex, detail });
+      complete({ item, source, episodeCount: detail.episodes.length, episodeIndex, detail,
+        segmentVerified: probe?.ok === true && probe.level === 'segment' });
     } catch {
       if (!workerSignal.aborted) options.onDiagnostic?.({ sourceKey: source.key,
         vodId: String(item.vodId), verdict: 'unavailable', reasons: ['detail-failed'] });

@@ -74,6 +74,20 @@ describe('Cinema Route Engine V3.0.3',()=>{
   expect(maySwitchCinemaRoute({...verified,qualityCompatible:false})).toBe(false);
   expect(maySwitchCinemaRoute({...verified,to:'provider-a'})).toBe(false);
  });
+ it('permits bounded cold fallback only after a confirmed media segment, never as warm standby',()=>{
+  const request={cause:'error' as const,from:'a',to:'b',sourceVerified:true,
+    episodeVerified:true,qualityCompatible:true,automaticRecoveryEnabled:true,
+    titleVerified:true,destinationAuthorized:true,coldRecoveryApproved:true,segmentVerified:true};
+  expect(maySwitchCinemaRoute(request)).toBe(true);
+  expect(maySwitchCinemaRoute({...request,segmentVerified:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,coldRecoveryApproved:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,automaticRecoveryEnabled:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,titleVerified:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,destinationAuthorized:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,episodeVerified:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,qualityCompatible:false})).toBe(false);
+  expect(maySwitchCinemaRoute({...request,cause:'startup'})).toBe(false);
+ });
  it('expires and bounds in-memory cache',()=>{
   const cache=new CinemaRouteEvidenceCache<number>(20,1);
   cache.set('a',1,0);expect(cache.get('a',10)).toBe(1);

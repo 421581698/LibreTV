@@ -38,6 +38,16 @@ export const PHASE1_AUTO_RECOVERY_POLICY: Readonly<AutoRecoveryPolicy> = Object.
   autoQualityDowngrade: false,
 });
 
+/** iPad-only failure recovery; the page must still validate exact resource, episode,
+ * user-selected provider and manual picture quality before ANY route replacement.
+ * No quality downgrade and no automatic speculative start-up route selection. */
+export const IPAD_FAILURE_RECOVERY_POLICY: Readonly<AutoRecoveryPolicy> = Object.freeze({
+  autoSwitchSource: true,
+  autoRetry: true,
+  autoRecoverMedia: true,
+  autoQualityDowngrade: false,
+});
+
 /** Telemetry label derived from the policy, never hardcoded out of sync. */
 export function getAutoRecoveryMode(
   policy: Readonly<AutoRecoveryPolicy> = PHASE1_AUTO_RECOVERY_POLICY,
