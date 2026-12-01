@@ -259,15 +259,15 @@ export function IpadEditionHome() {
       <IpadEditionContinueWatching />
 
       <div ref={secondaryRoot} data-ipad-rail-priority="deferred" />
-      {renderRail('ipad-popular-series', '热门剧集', (series.data?.items ?? []).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), series.isLoading, series.isError, series.refetch)}
+      {renderRail('ipad-popular-series', '热门剧集', (series.data?.items ?? []).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), (!secondaryVisible || series.isLoading), series.isError, series.refetch)}
       <div ref={releasesRoot} data-ipad-rail-priority="releases" />
-      {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, latestUS.isLoading || latestCN.isLoading || spiderManUS.isLoading || spiderManCN.isLoading || odysseyUS.isLoading || odysseyCN.isLoading, latestUS.isError && latestCN.isError && spiderManUS.isError && spiderManCN.isError && odysseyUS.isError && odysseyCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch(), spiderManUS.refetch(), spiderManCN.refetch(), odysseyUS.refetch(), odysseyCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
+      {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, !releasesVisible || latestUS.isLoading || latestCN.isLoading || spiderManUS.isLoading || spiderManCN.isLoading || odysseyUS.isLoading || odysseyCN.isLoading, latestUS.isError && latestCN.isError && spiderManUS.isError && spiderManCN.isError && odysseyUS.isError && odysseyCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch(), spiderManUS.refetch(), spiderManCN.refetch(), odysseyUS.refetch(), odysseyCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
 
       <section className="ipad-edition__rail-section" id="ipad-anime-calendar" aria-labelledby="ipad-anime-title">
         <div className="ipad-edition__section-heading">
           <h2 id="ipad-anime-title">今日新番</h2>
         </div>
-        {calendar.isLoading ? (
+        {!secondaryVisible || calendar.isLoading ? (
           <div className="ipad-edition__rail-message" role="status">正在读取每日放送…</div>
         ) : calendar.isError ? (
           <div className="ipad-edition__rail-message" role="status">新番日历暂时不可用。<button type="button" onClick={() => void calendar.refetch()}>重新加载</button></div>
