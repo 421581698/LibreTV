@@ -26,5 +26,5 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !inEditionScope(url.pathname)) return;
   event.respondWith(fetch(request).catch(async () =>
-    (await caches.match(FALLBACK_URL)) || Response.error()));
+    (await caches.match(FALLBACK_URL, { cacheName: CACHE_NAME })) || Response.error()));
 });
