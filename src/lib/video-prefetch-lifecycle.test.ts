@@ -59,8 +59,7 @@ describe('prefetch lifecycle and stale write races', () => {
           opts?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
         });
       }
-      return ({ byterange: false, segments: [{ url: 'https://video.example/fresh.ts', duration: 10 }] }
-        as Awaited<ReturnType<typeof parseM3u8Playlist>>);
+      return { byterange: false, segments: [{ url: 'https://video.example/fresh.ts', duration: 10 }] } as Awaited<ReturnType<typeof parseM3u8Playlist>>;
     });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 })));
     vi.mocked(putCachedSegmentResilient).mockResolvedValue('ok');
