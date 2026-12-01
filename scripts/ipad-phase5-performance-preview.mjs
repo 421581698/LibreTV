@@ -11,7 +11,7 @@ const require = createRequire(
   (process.env.RUNNER_TEMP || process.cwd()) + '/ipad-audit/package.json'
 );
 const { chromium } = require('playwright');
-const base = (process.env.IPAD_P5_PREVIEW_URL || 'https://libretv-ipad-edition-preview.bggdbh.workers.dev').replace(/\\/$/, '');
+const base = (process.env.IPAD_P5_PREVIEW_URL || 'https://libretv-ipad-edition-preview.bggdbh.workers.dev').replace(/\/$/, '');
 const output = 'artifacts/ipad-visual-audit/phase5-performance.json';
 const now = () => Date.now();
 let browser;
@@ -107,7 +107,7 @@ try {
   if (report.animation.sampledFrames < 3) throw new Error('No visible RAF progress');
   const startRoute = now();
   await page.locator('.ipad-nav__topbar a[href="/ipad-edition/search"]').click({ timeout: 12000 });
-  await page.waitForURL(/\\/ipad-edition\\/search(?:\\?|$)/, { timeout: 20000 });
+  await page.waitForURL(/\/ipad-edition\/search(?:\?|$)/, { timeout: 20000 });
   report.navigation.homeToSearchMs = now() - startRoute;
   const back = now();
   await page.locator('.ipad-nav__topbar a[href="/ipad-edition"]').click({ timeout: 12000 });
