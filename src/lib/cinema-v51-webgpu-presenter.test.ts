@@ -55,6 +55,34 @@ describe('WebGPU extended output submission receipt, not physical HDR proof',()=
   expect(device.destroy).toHaveBeenCalledOnce();
   expect(context.configure).not.toHaveBeenCalled();
  });
+ it('releases the GPU after repeated async pipeline setup when canvas detaches',async()=>{
+  vi.stubGlobal('window',{matchMedia:()=>({matches:true})});
+  for(let cycle=0;cycle<30;cycle++){
+    let finishPipeline!: (pipeline:{getBindGroupLayout:(i:number)=>unknown})=>void;
+    const pipelinePromise=new Promise<{getBindGroupLayout:(i:number)=>unknown}>(resolve=>{
+      finishPipeline=resolve;
+    });
+    const context={
+      configure:vi.fn(),unconfigure:vi.fn(),
+      getConfiguration:()=>({format:'rgba16float',colorSpace:'display-p3',toneMapping:{mode:'extended'}}),
+    };
+    const device={
+      createShaderModule:vi.fn(()=>({})),
+      createRenderPipelineAsync:vi.fn(()=>pipelinePromise),
+      destroy:vi.fn(),
+    };
+    const canvas={isConnected:true,style:{display:''},getContext:()=>context};
+    const gpu={requestAdapter:async()=>({requestDevice:async()=>device})};
+    const session=createCinemaExtendedWebGpuPresenter(
+      canvas as unknown as HTMLCanvasElement,vi.fn(),gpu as never);
+    await vi.waitFor(()=>expect(device.createRenderPipelineAsync).toHaveBeenCalledOnce());
+    canvas.isConnected=false;
+    finishPipeline({getBindGroupLayout:()=>({})});
+    expect(await session).toBeNull();
+    expect(context.unconfigure).toHaveBeenCalledOnce();
+    expect(device.destroy).toHaveBeenCalledOnce();
+  }
+ });
  it('rejects a non-extended canvas rather than claiming HDR output',()=>{
   expect(cinemaSupportsExtendedConfiguration({format:'rgba16float',colorSpace:'display-p3',toneMapping:{mode:'standard'}})).toBe(false);
   expect(cinemaSupportsExtendedConfiguration({format:'bgra8unorm',colorSpace:'display-p3',toneMapping:{mode:'extended'}})).toBe(false);

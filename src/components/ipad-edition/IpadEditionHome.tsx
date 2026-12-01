@@ -129,10 +129,13 @@ export function IpadEditionHome() {
     [latestUS.data, latestCN.data, spiderManUS.data, spiderManCN.data, odysseyUS.data, odysseyCN.data],
   );
 
-  const heroItems = movieItems.slice(0, HERO_SIZE);
+  const heroItems = useMemo(() => movieItems.slice(0, HERO_SIZE), [movieItems]);
   const hero = heroItems.length ? heroItems[activeHero % heroItems.length] : undefined;
   const today = ((new Date().getDay() + 6) % 7) + 1;
-  const todayItems = calendar.data?.days.find((day) => day.weekday === today)?.items ?? [];
+  const todayItems = useMemo(
+    () => calendar.data?.days.find((day) => day.weekday === today)?.items ?? [],
+    [calendar.data, today],
+  );
 
   const renderRail = (
     id: string,

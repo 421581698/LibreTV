@@ -56,6 +56,27 @@ describe('iPad Edition scoped offline service worker', () => {
     expect(w.match).toHaveBeenCalledWith('/ipad-edition-offline.html');
   });
 
+  it('uses the network response unchanged while online', async () => {
+    const fallback = new Response('Offline fallback', { status: 200 });
+    const networkResponse = new Response('Online document', { status: 200 });
+    const handlers = new Map<string, (event: unknown) => void>();
+    const caches = { match: vi.fn(async () => fallback) };
+    const fetch = vi.fn(async () => networkResponse);
+    vm.runInNewContext(script, {
+      self: {
+        location: { origin: 'https://example.test' },
+        addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
+      }, caches, fetch, URL, Response,
+    });
+    let response: Promise<Response> | undefined;
+    handlers.get('fetch')?.({
+      request: { url: 'https://example.test/ipad-edition/detail?id=123', mode: 'navigate', method: 'GET' },
+      respondWith: (promise: Promise<Response>) => { response = promise; },
+    });
+    expect(await response).toBe(networkResponse);
+    expect(caches.match).not.toHaveBeenCalled();
+  });
+
   it('never intercepts streams, APIs, other routes, or cross-origin navigation', () => {
     const w = runWorker();
     const respondWith = vi.fn();
