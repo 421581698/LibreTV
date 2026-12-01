@@ -97,6 +97,8 @@ function WatchContent() {
   // Watching the whole Zustand store rerenders the player whenever unrelated
   // source health, navigation or image preferences change.
   const store = useAppStore(useShallow((state) => ({
+    customAPIs: state.customAPIs,
+    envSources: state.envSources,
     skipMarks: state.skipMarks,
     autoplayNext: state.autoplayNext,
     adFilter: state.adFilter,
