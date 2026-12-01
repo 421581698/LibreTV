@@ -207,17 +207,16 @@ export class VideoPrefetcher {
   private waitForResume(generation: number, signal: AbortSignal): Promise<void> {
     if (!this.throttled || generation !== this.generation || signal.aborted) return Promise.resolve();
     return new Promise((resolve) => {
-      let timer: ReturnType<typeof setInterval> | undefined;
       const finish = () => {
-        if (timer !== undefined) clearInterval(timer);
+        clearInterval(timer);
         signal.removeEventListener('abort', finish);
         resolve();
       };
-      signal.addEventListener('abort', finish, { once: true });
-      if (signal.aborted) { finish(); return; }
-      timer = setInterval(() => {
+      const timer = setInterval(() => {
         if (!this.throttled || generation !== this.generation) finish();
       }, 500);
+      signal.addEventListener('abort', finish, { once: true });
+      if (signal.aborted) finish();
     });
   }
 
