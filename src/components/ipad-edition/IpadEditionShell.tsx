@@ -78,6 +78,25 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
   const wideLayoutRef = useRef(false);
 
   useEffect(() => {
+    // Limit this worker to the iPad Edition. It caches only a generic offline
+    // navigation fallback, never video/API/auth responses or the app shell.
+    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator) ||
+        !window.isSecureContext) return;
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    void navigator.serviceWorker.register('/ipad-edition-sw.js', { scope: '/ipad-edition' })
+      .then((registration) => {
+        if (cancelled) return;
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') void registration.update().catch(() => undefined);
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        cleanup = () => document.removeEventListener('visibilitychange', onVisible);
+      }).catch(() => undefined);
+    return () => { cancelled = true; cleanup?.(); };
+  }, []);
+
+  useEffect(() => {
     const root = environmentRootRef.current;
     if (!root) return;
     const updateLayout = () => {

@@ -58,8 +58,8 @@ export function createOpticalLayer(canvas: HTMLCanvasElement, options: CreateOpt
   }
 
   function draw(ts: number) {
-    frame = requestAnimationFrame(draw);
     if (!ctx || !running) return;
+    frame = requestAnimationFrame(draw);
 
     // Throttle to the target fps by elapsed time (stable, no recursive ticks).
     const interval = profile.fps > 0 ? 1000 / profile.fps : 1000;
@@ -121,6 +121,8 @@ export function createOpticalLayer(canvas: HTMLCanvasElement, options: CreateOpt
       running = false;
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
+      observer?.disconnect();
+      observer = undefined;
     },
     setVisible(next: boolean) {
       visible = next;
@@ -136,7 +138,6 @@ export function createOpticalLayer(canvas: HTMLCanvasElement, options: CreateOpt
     },
     destroy() {
       this.stop();
-      observer?.disconnect();
       ctx = null;
     },
     get running() { return running; },

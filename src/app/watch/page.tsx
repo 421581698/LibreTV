@@ -12,6 +12,7 @@ import { PlaybackErrorBoundary } from '@/components/playback-error-boundary';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { useShallow } from 'zustand/react/shallow';
 import AIFloatingBall from '@/components/AIFloatingBall';
 import { api } from '@/lib/client-api';
 // 播放器（artplayer + hls.js）按需加载：拆出独立 chunk，不占首屏 First Load JS
@@ -93,7 +94,17 @@ function WatchContent() {
   const router = useRouter();
   const pathname = usePathname();
   const isIpadEditionPlayback = usePlaybackEdition() === 'cinema-v4';
-  const store = useAppStore();
+  // Watching the whole Zustand store rerenders the player whenever unrelated
+  // source health, navigation or image preferences change.
+  const store = useAppStore(useShallow((state) => ({
+    skipMarks: state.skipMarks,
+    autoplayNext: state.autoplayNext,
+    adFilter: state.adFilter,
+    autoSkipSegments: state.autoSkipSegments,
+    qualityMap: state.qualityMap,
+    setQuality: state.setQuality,
+    updateSettings: state.updateSettings,
+  })));
   const { verified } = useAuth();
   const { toast } = useToast();
   const sourceKey = searchParams.get('source') || '';
