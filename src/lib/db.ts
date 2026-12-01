@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { favoriteIdFor } from './favorite-id';
 import { historyIdFor, progressIdFor } from './history-id';
+import { boundedPlaybackPosition } from './playback-progress';
 import { verifiedCatalogueId } from '@/core/state/catalogue-id';
 import type { SourceConfig } from './types';
 // 仅类型引入：store.ts 运行时会引用本模块，反向只取类型不会形成运行时循环
@@ -153,6 +154,13 @@ export async function upsertHistory(entry: Omit<HistoryEntry, 'id'>): Promise<vo
   await db.transaction('rw', db.history, async () => {
     const existing = await db.history.get(id);
     const sameEpisode = existing?.episodeIndex === entry.episodeIndex;
+    const duration = Number.isFinite(entry.duration) && entry.duration > 0
+      ? entry.duration
+      : sameEpisode && existing && Number.isFinite(existing.duration) && existing.duration > 0
+        ? existing.duration : 0;
+    const candidatePosition = entry.playbackPosition > 10
+      ? entry.playbackPosition
+      : sameEpisode ? existing?.playbackPosition ?? 0 : 0;
     const merged: HistoryEntry = {
       ...existing,
       ...entry,
@@ -164,10 +172,8 @@ export async function upsertHistory(entry: Omit<HistoryEntry, 'id'>): Promise<vo
       area: entry.area || existing?.area,
       // A title-level history row stores only one episode position. Preserve it
       // when reopening the same episode, but never carry it into a different one.
-      playbackPosition: entry.playbackPosition > 10
-        ? entry.playbackPosition
-        : sameEpisode ? existing?.playbackPosition ?? 0 : 0,
-      duration: entry.duration || (sameEpisode ? existing?.duration : 0) || 0,
+      playbackPosition: boundedPlaybackPosition(candidatePosition, duration),
+      duration,
       timestamp: Date.now(),
     };
     await db.history.put(merged);
@@ -188,6 +194,8 @@ export async function updateHistoryProgress(
   duration: number,
   expectedEpisodeIndex?: number
 ): Promise<void> {
+  if (!Number.isFinite(position) || position < 0 || !Number.isFinite(duration) || duration <= 0) return;
+  const boundedPosition = boundedPlaybackPosition(position, duration);
   const id = historyIdFor(sourceKey, vodId);
   // Keep the episode check and write in one read/write transaction. Otherwise an
   // outgoing episode's delayed progress update can race with upsertHistory for
@@ -196,9 +204,9 @@ export async function updateHistoryProgress(
     const existing = await db.history.get(id);
     if (!existing) return;
     if (expectedEpisodeIndex !== undefined && existing.episodeIndex !== expectedEpisodeIndex) return;
-    if (Math.abs(existing.playbackPosition - position) < 2 && Math.abs(existing.duration - duration) < 2) return;
+    if (Math.abs(existing.playbackPosition - boundedPosition) < 2 && Math.abs(existing.duration - duration) < 2) return;
     await db.history.update(id, {
-      playbackPosition: position,
+      playbackPosition: boundedPosition,
       duration,
       timestamp: Date.now(),
     });
@@ -227,7 +235,7 @@ export async function saveProgress(sourceKey: string, vodId: string, episodeInde
       position < 1 || duration <= 0) return;
   await db.progress.put({
     key: progressKeyOf(sourceKey, vodId, episodeIndex),
-    position,
+    position: boundedPlaybackPosition(position, duration),
     duration,
     updatedAt: Date.now(),
   });
@@ -240,12 +248,16 @@ export async function clearProgress(sourceKey: string, vodId: string, episodeInd
 export async function addSearchHistory(text: string): Promise<void> {
   const t = text.trim().slice(0, 50);
   if (!t) return;
-  await db.searchHistory.put({ text: t, timestamp: Date.now() });
-  const count = await db.searchHistory.count();
-  if (count > MAX_SEARCH_HISTORY) {
-    const oldest = await db.searchHistory.orderBy('timestamp').limit(count - MAX_SEARCH_HISTORY).toArray();
-    await db.searchHistory.bulkDelete(oldest.map((o) => o.text));
-  }
+  // The insert and oldest-entry eviction must commit together. Otherwise
+  // failed quota writes or concurrent searches can leave a partial state.
+  await db.transaction('rw', db.searchHistory, async () => {
+    await db.searchHistory.put({ text: t, timestamp: Date.now() });
+    const count = await db.searchHistory.count();
+    if (count > MAX_SEARCH_HISTORY) {
+      const oldest = await db.searchHistory.orderBy('timestamp').limit(count - MAX_SEARCH_HISTORY).toArray();
+      await db.searchHistory.bulkDelete(oldest.map((o) => o.text));
+    }
+  });
 }
 
 export async function removeSearchHistory(text: string): Promise<void> {
@@ -278,6 +290,15 @@ export async function saveLiveProbeResults(entries: Record<string, LiveProbeEntr
 
 export async function clearLiveProbeResultsDb(): Promise<void> {
   await db.liveProbe.clear();
+}
+
+/** Atomically replace expired probe rows without losing the previous cache on failure. */
+export async function replaceLiveProbeResults(entries: Record<string, LiveProbeEntry>): Promise<void> {
+  const rows = Object.entries(entries).map(([url, entry]) => ({ ...entry, url }));
+  await db.transaction('rw', db.liveProbe, async () => {
+    await db.liveProbe.clear();
+    if (rows.length > 0) await db.liveProbe.bulkPut(rows);
+  });
 }
 
 // —— 配置导入导出（兼容旧版 LibreTV-Settings JSON 结构的导出格式） ——
@@ -359,7 +380,9 @@ export async function importConfig(content: string): Promise<void> {
         episodeIndex: Math.floor(finiteNonNegative(item.episodeIndex, 0)),
         totalEpisodes: Math.floor(finiteNonNegative(item.totalEpisodes,
           Array.isArray(item.episodes) ? item.episodes.length : 0)),
-        playbackPosition: finiteNonNegative(item.playbackPosition, 0),
+        playbackPosition: boundedPlaybackPosition(
+          finiteNonNegative(item.playbackPosition, 0), finiteNonNegative(item.duration, 0)
+        ),
         duration: finiteNonNegative(item.duration, 0),
         timestamp: finiteNonNegative(item.timestamp, Date.now()),
       };
@@ -380,10 +403,10 @@ export async function importConfig(content: string): Promise<void> {
   const progress: ProgressEntry[] = parseEntries('viewingProgress')
     .filter((item) => typeof item.key === 'string' && item.key.length > 0 &&
       typeof item.position === 'number' && Number.isFinite(item.position) && item.position >= 0 &&
-      typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration >= 0)
+      typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0)
     .map((item) => ({
       key: item.key as string,
-      position: item.position as number,
+      position: boundedPlaybackPosition(item.position as number, item.duration as number),
       duration: item.duration as number,
       updatedAt: finiteNonNegative(item.updatedAt, Date.now()),
     }));

@@ -21,6 +21,18 @@ vi.mock('dexie', () => {
         return 1;
       },
       count: async () => rows.size,
+      bulkDelete: async (keys: string[]) => { for (const key of keys) rows.delete(String(key)); },
+      orderBy: (field: string) => ({
+        limit: (count: number) => ({
+          toArray: async () => [...rows.values()]
+            .sort((a, b) => Number(a[field]) - Number(b[field])).slice(0, count),
+        }),
+      }),
+      snapshot: () => new Map([...rows].map(([key, value]) => [key, { ...value }])),
+      restore: (snapshot: Map<string, Record<string, unknown>>) => {
+        rows.clear();
+        for (const [key, value] of snapshot) rows.set(key, { ...value });
+      },
     };
   }
   class MockDexie {
@@ -37,7 +49,16 @@ vi.mock('dexie', () => {
     }
     async transaction(...args: unknown[]) {
       const action = args[args.length - 1] as () => Promise<unknown>;
-      return action();
+      const tables = args.slice(1, -1) as Array<{
+        snapshot: () => Map<string, Record<string, unknown>>;
+        restore: (snapshot: Map<string, Record<string, unknown>>) => void;
+      }>;
+      const snapshots = tables.map((table) => table.snapshot());
+      try { return await action(); }
+      catch (error) {
+        tables.forEach((table, i) => table.restore(snapshots[i]));
+        throw error;
+      }
     }
   }
   return { default: MockDexie };
@@ -149,5 +170,92 @@ describe('catalogue favorite title reconciliation', () => {
     expect(await syncCatalogueFavoriteTitle('tmdb:movie','1726','钢铁侠')).toBe(false);
     expect(await syncCatalogueFavoriteTitle('cms','1726','another movie')).toBe(false);
     expect(await db.favorites.get(record.id)).toEqual({...record,title:'钢铁侠'});
+  });
+});
+
+describe('bounded runtime and imported playback progress', () => {
+  it('clamps per-episode and title-level runtime positions to the real duration', async () => {
+    const { saveProgress, updateHistoryProgress, upsertHistory, progressKeyOf } = await import('./db');
+    await saveProgress('s', 'v', 2, 999, 100);
+    expect((await db.progress.get(progressKeyOf('s', 'v', 2)))?.position).toBe(100);
+    await upsertHistory({
+      sourceKey: 's', vodId: 'v', title: 'Movie', episodeIndex: 2, totalEpisodes: 3,
+      playbackPosition: 999, duration: 100, timestamp: 1,
+    });
+    expect((await db.history.toArray())[0].playbackPosition).toBe(100);
+    await updateHistoryProgress('s', 'v', 999, 80, 2);
+    expect((await db.history.toArray())[0]).toMatchObject({ playbackPosition: 80, duration: 80 });
+    await updateHistoryProgress('s', 'v', 999, 0, 2);
+    expect((await db.history.toArray())[0]).toMatchObject({ playbackPosition: 80, duration: 80 });
+  });
+
+  it('clamps malformed imported positions and rejects unusable progress durations', async () => {
+    const { progressKeyOf } = await import('./db');
+    await importConfig(JSON.stringify({ name: 'LibreTV-Settings', data: {
+      viewingHistory: JSON.stringify([{ sourceKey: 's', vodId: 'v', title: 'Movie',
+        episodeIndex: 1, playbackPosition: 900, duration: 120 }]),
+      viewingProgress: JSON.stringify([
+        { key: progressKeyOf('s', 'v', 1), position: 900, duration: 120 },
+        { key: progressKeyOf('s', 'v', 2), position: 50, duration: 0 },
+      ]),
+    } }));
+    expect((await db.history.toArray())[0].playbackPosition).toBe(120);
+    expect(await db.progress.toArray()).toMatchObject([
+      { key: progressKeyOf('s', 'v', 1), position: 120, duration: 120 },
+    ]);
+  });
+
+  it('commits insertion and history trimming in a single search-history transaction', async () => {
+    const { addSearchHistory } = await import('./db');
+    const transaction = vi.spyOn(db, 'transaction');
+    try {
+      await addSearchHistory('Movie');
+      expect(transaction).toHaveBeenCalledWith('rw', db.searchHistory, expect.any(Function));
+      expect(await db.searchHistory.toArray()).toMatchObject([{ text: 'Movie' }]);
+    } finally {
+      transaction.mockRestore();
+    }
+  });
+
+  it('replaces probe rows inside one IndexedDB transaction', async () => {
+    const { replaceLiveProbeResults } = await import('./db');
+    const transaction = vi.spyOn(db, 'transaction');
+    try {
+      await db.liveProbe.put({ url: 'old', timestamp: 1 } as never);
+      await replaceLiveProbeResults({ new: { url: 'new', timestamp: 2 } as never });
+      expect(transaction).toHaveBeenCalledWith('rw', db.liveProbe, expect.any(Function));
+      expect(await db.liveProbe.toArray()).toMatchObject([{ url: 'new', timestamp: 2 }]);
+    } finally {
+      transaction.mockRestore();
+      await db.liveProbe.clear();
+    }
+  });
+});
+
+
+describe('transactional failure injection', () => {
+  it('rolls back a search-history insertion when oldest-row eviction fails', async () => {
+    const { addSearchHistory, MAX_SEARCH_HISTORY } = await import('./db');
+    for (let i = 0; i < MAX_SEARCH_HISTORY; i++) await addSearchHistory(`film-${i}`);
+    const before = await db.searchHistory.toArray();
+    const deletion = vi.spyOn(db.searchHistory, 'bulkDelete').mockRejectedValueOnce(new Error('disk full'));
+    try {
+      await expect(addSearchHistory('new-film')).rejects.toThrow('disk full');
+      expect(await db.searchHistory.toArray()).toEqual(before);
+    } finally { deletion.mockRestore(); }
+  });
+
+  it('rolls back a probe-cache replacement when its bulk write fails', async () => {
+    const { replaceLiveProbeResults } = await import('./db');
+    await db.liveProbe.put({ url: 'previous', timestamp: 100 } as never);
+    const write = vi.spyOn(db.liveProbe, 'bulkPut').mockRejectedValueOnce(new Error('disk full'));
+    try {
+      await expect(replaceLiveProbeResults({ next: { url: 'next', timestamp: 200 } as never }))
+        .rejects.toThrow('disk full');
+      expect(await db.liveProbe.toArray()).toMatchObject([{ url: 'previous', timestamp: 100 }]);
+    } finally {
+      write.mockRestore();
+      await db.liveProbe.clear();
+    }
   });
 });

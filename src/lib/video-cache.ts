@@ -90,6 +90,20 @@ function cacheStore(): CacheStorage | undefined {
   return typeof caches !== 'undefined' ? caches : undefined;
 }
 
+// Serialize mutations within this browser tab. CacheStorage and IndexedDB
+// cannot share a transaction; without this queue a late write can resurrect
+// bytes just after clear/delete, or LRU can delete a half-committed entry.
+// Other tabs are outside this lock; cross-tab atomicity is not implied.
+let cacheMutationTail: Promise<void> = Promise.resolve();
+async function withCacheMutationLock<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = cacheMutationTail;
+  let unlock!: () => void;
+  cacheMutationTail = new Promise<void>((resolve) => { unlock = resolve; });
+  await previous;
+  try { return await operation(); }
+  finally { unlock(); }
+}
+
 /** 请求持久化存储（避免浏览器在磁盘压力下清掉缓存；失败静默，不影响功能） */
 export async function ensurePersistentStorage(): Promise<void> {
   try {
@@ -138,6 +152,7 @@ export async function putCachedSegmentResilient(
   buffer: ArrayBuffer,
   opts: { episodeKey: string; index: number; costMs: number; settings: CacheSettings }
 ): Promise<CachePutResult> {
+  return withCacheMutationLock(async () => {
   const store = cacheStore();
   if (!store) return 'failed';
   const bytes = buffer.byteLength;
@@ -176,8 +191,9 @@ export async function putCachedSegmentResilient(
 
   const first = await put();
   if (first !== 'quota') return first;
-  await enforceQuota(opts.settings);
+  await enforceQuotaUnsafe(opts.settings);
   return put();
+  });
 }
 
 /**
@@ -187,6 +203,11 @@ export async function putCachedSegmentResilient(
  * 返回删除的分片数。Cache 条目与元数据并行删除，孤儿元数据顺带清理。
  */
 export async function enforceQuota(settings?: CacheSettings): Promise<number> {
+  return withCacheMutationLock(() => enforceQuotaUnsafe(settings));
+}
+
+// Caller already owns the mutation lock when evicting after a quota failure.
+async function enforceQuotaUnsafe(settings?: CacheSettings): Promise<number> {
   const conf = settings ?? loadCacheSettings();
   const store = cacheStore();
   if (!store) return 0;
@@ -238,14 +259,16 @@ export async function enforceQuota(settings?: CacheSettings): Promise<number> {
 /** 命中/读取时刷新 lastAccess；30s 内同 key 只写一次，避免高频写放大 */
 const touchTimers = new Map<string, number>();
 export async function touchMeta(key: string): Promise<void> {
-  const now = Date.now();
-  const last = touchTimers.get(key) ?? 0;
-  if (now - last < META_FLUSH_DEBOUNCE_MS) return;
-  touchTimers.set(key, now);
-  try {
-    const meta = await db.segmentMeta.get(key);
-    if (meta) await db.segmentMeta.update(key, { lastAccess: now });
-  } catch { /* 忽略 */ }
+  await withCacheMutationLock(async () => {
+    const now = Date.now();
+    const last = touchTimers.get(key) ?? 0;
+    if (now - last < META_FLUSH_DEBOUNCE_MS) return;
+    touchTimers.set(key, now);
+    try {
+      const meta = await db.segmentMeta.get(key);
+      if (meta) await db.segmentMeta.update(key, { lastAccess: now });
+    } catch { /* 忽略 */ }
+  });
 }
 
 export interface CacheSummary {
@@ -268,21 +291,27 @@ export async function getCacheSummary(): Promise<CacheSummary> {
 }
 
 export async function clearVideoCache(): Promise<void> {
-  const store = cacheStore();
-  try {
-    if (store) await store.delete(VIDEO_CACHE_NAME);
-    await db.segmentMeta.clear();
-  } catch { /* 忽略 */ }
+  await withCacheMutationLock(async () => {
+    const store = cacheStore();
+    try {
+      if (store) await store.delete(VIDEO_CACHE_NAME);
+      await db.segmentMeta.clear();
+      touchTimers.clear();
+    } catch { /* 忽略 */ }
+  });
 }
 
 export async function deleteEpisodeCache(episodeKey: string): Promise<void> {
-  const store = cacheStore();
-  try {
-    const metas = await db.segmentMeta.where('episodeKey').equals(episodeKey).toArray();
-    if (store) {
-      const cache = await store.open(VIDEO_CACHE_NAME);
-      await Promise.all(metas.map((m) => cache.delete(m.key)));
-    }
-    await db.segmentMeta.bulkDelete(metas.map((m) => m.key));
-  } catch { /* 忽略 */ }
+  await withCacheMutationLock(async () => {
+    const store = cacheStore();
+    try {
+      const metas = await db.segmentMeta.where('episodeKey').equals(episodeKey).toArray();
+      if (store) {
+        const cache = await store.open(VIDEO_CACHE_NAME);
+        await Promise.all(metas.map((m) => cache.delete(m.key)));
+      }
+      await db.segmentMeta.bulkDelete(metas.map((m) => m.key));
+      for (const meta of metas) touchTimers.delete(meta.key);
+    } catch { /* 忽略 */ }
+  });
 }
