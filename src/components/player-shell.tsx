@@ -326,6 +326,8 @@ export function PlayerShell({
   },[cinemaStartup]);
   const [hlsDolbyAudioCodecs, setHlsDolbyAudioCodecs] = useState<{ url: string; codecs: string[] } | null>(null);
   const pendingAudioTrackRef = useRef<{ hls: Hls; requested: number; previous: number } | null>(null);
+  // HLS audio selected before a Dolby-path request, scoped by this media URL.
+  const preDolbyAudioTrackRef = useRef<{ url: string; index: number } | null>(null);
   /** Prevent an unsupported native path from looping with hls.js fallback. */
   const nativeDolbyHlsAttemptedRef = useRef<string | null>(null);
   const nativeDolbyHlsErrorCleanupRef = useRef<(() => void) | null>(null);
@@ -444,6 +446,28 @@ export function PlayerShell({
   const hasDeclared4kHdrRendition = qualityControlMode === 'hls' &&
     cinemaHdrVariantsRef.current?.url === url &&
     hasDeclaredCinema4kHdrVariant(hlsRef.current?.levels ?? [], cinemaHdrVariantsRef.current.variants);
+
+  const restorePreDolbyHlsTrack = (): boolean => {
+    if (!currentDolbyChoice.audio) return true;
+    const hls = hlsRef.current;
+    if (!hls) {
+      setDolbyCardStatus('Safari 原生音轨由系统管理，网页无法保证恢复此前的音轨；未虚报切换成功。');
+      return false;
+    }
+    const previous = preDolbyAudioTrackRef.current;
+    const original = previous?.url === url
+      ? previous.index : audioTrackOptions.find(track => track.isDefault)?.id;
+    if (original === undefined || !selectHlsAudioTrack(hls, original)) {
+      setDolbyCardStatus('没有可验证且可切换的原始音轨，保持当前播放音轨。');
+      return false;
+    }
+    const selected = selectedAudioTrack;
+    if (original !== selected)
+      pendingAudioTrackRef.current = { hls, requested: original, previous: selected };
+    setSelectedAudioTrack(original);
+    preDolbyAudioTrackRef.current = null;
+    return true;
+  };
 
   const stopCinemaSound = () => {
     cinemaSoundRequestRef.current += 1;
@@ -624,6 +648,7 @@ export function PlayerShell({
       return;
     }
     if (currentDolbyChoice[card]) {
+      if (card === 'audio' && !restorePreDolbyHlsTrack()) return;
       if (card === 'vision') {
         cinemaHdrGpuRequestRef.current += 1;
         cinemaHdrNativeConfirmationRef.current?.();
@@ -678,10 +703,13 @@ export function PlayerShell({
       const audioIndex = hls.audioTracks.findIndex((track) =>
         'audioCodec' in track && typeof track.audioCodec === 'string' && isDolbyAudioCodec(track.audioCodec));
       if (audioIndex >= 0) {
+        const beforeAudioIndex = hls.audioTrack;
         if (!selectHlsAudioTrack(hls, audioIndex)) {
           setDolbyCardStatus('杜比音轨切换被播放器拒绝，仍使用原始音轨。');
           return;
         }
+        if (beforeAudioIndex >= 0 && beforeAudioIndex !== audioIndex)
+          preDolbyAudioTrackRef.current = { url, index: beforeAudioIndex };
         setSelectedAudioTrack(audioIndex);
         setDolbyCardChoice((value) => ({ ...value, url, audio: true }));
         setDolbyCardStatus('已选择 Dolby 编码音轨；Dolby Atmos 对象音频和扬声器输出尚未验证。');
@@ -1075,6 +1103,7 @@ export function PlayerShell({
     setSelectedAudioTrack(-1);
     setAudioTrackPanelOpen(false);
     pendingAudioTrackRef.current = null;
+    preDolbyAudioTrackRef.current = null;
     experimentalHlsControllerRef.current?.onSourceChange();
     experimentalAudioSessionRef.current?.onSourceChange();
     // Direct MP4/WebM customType callbacks can bypass setupHls; advance the
@@ -2847,9 +2876,12 @@ export function PlayerShell({
             <button type="button" className="cinema-v4-dolby-card"
               aria-pressed={!currentDolbyChoice.audio && (cinemaSoundActive.url !== url || (!cinemaSoundActive.audio && !cinemaSoundActive.spatial))}
               onClick={() => {
+                // Restore a known original HLS rendition; native Safari has no
+                // web API that certifies an equivalent original-track switch.
+                if (!restorePreDolbyHlsTrack()) return;
                 stopCinemaSound();
                 setDolbyCardChoice(choice => choice.url === url ? { ...choice, audio: false } : choice);
-                setDolbyCardStatus('已停止自主音效处理，保留浏览器当前原生音轨；实际设备输出仍需确认。');
+                setDolbyCardStatus('已恢复可验证的原始 HLS 音轨或保持浏览器原生音轨；未开启 DSP。');
               }}>
               <strong>原声</strong><span>浏览器原生音轨 · 不做 DSP 处理</span>
             </button>
