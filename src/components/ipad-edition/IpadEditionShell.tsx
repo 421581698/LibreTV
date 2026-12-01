@@ -115,7 +115,10 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
     const detachEnvironment = attachEnvironmentEngine(root);
     const renderPolicy = selectRenderPolicy(detectLightweightRenderCapabilities());
     root.dataset.renderBackend = renderPolicy.backend;
-    root.dataset.renderDisplacement = renderPolicy.allowDisplacement ? 'enabled' : 'disabled';
+    // The shell no longer probes WebGL. Its CSS policy must not claim the
+    // independent Friday glass engine lacks displacement support; doing so
+    // globally hides its optical slot even on capable iPads.
+    delete root.dataset.renderDisplacement;
     root.dataset.renderMotion = renderPolicy.allowContinuousAnimation ? 'enabled' : 'reduced';
     return () => {
       observer?.disconnect();
