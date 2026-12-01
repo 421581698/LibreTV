@@ -48,7 +48,9 @@ export function armIpadDecodedStandbyHandoff(url: string): boolean {
 }
 /** A committed same-episode warm handoff survives only the outgoing route teardown. */
 export function releaseIpadDecodedStandbyOnRouteLeave(): void {
-  if (routeHandoff) { routeHandoff = false; return; }
+  // CMS detail and asset checks can cause multiple route-effect teardowns.
+  // Retain the committed decoder until exact destination use or 45s expiry.
+  if (routeHandoff) return;
   dispose();
 }
 export function ipadDecodedStandbyReady(url: string, position: number): boolean {
