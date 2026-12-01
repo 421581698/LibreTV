@@ -107,6 +107,16 @@ export function inspectCinemaHdrVariants(
       colorGamut, hdr10Plus: 'unverified', dynamicMetadataOutput: 'unverified' };
   });
 }
+/** A 4K rendition is HDR only when that exact HLS level declares PQ or HLG. */
+export function hasDeclaredCinema4kHdrVariant(
+  levels: readonly (CinemaHdrLevel & { height?: number | null })[],
+  variants: readonly CinemaHdrVariant[],
+): boolean {
+  return levels.some((level, index) =>
+    typeof level.height === 'number' && level.height >= 2000 && level.height <= 2304 &&
+    (variants[index]?.transfer === 'pq' || variants[index]?.transfer === 'hlg')
+  );
+}
 function queryHint(matchMedia: CinemaHdrProbe['matchMedia'], query: string): boolean | null {
   if (!matchMedia) return null;
   try { return Boolean(matchMedia(query).matches); } catch { return null; }
