@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {rankCinemaRoutes} from './ranking';
 import {registerCinemaRoutes} from './registry';
 import {maySwitchCinemaRoute} from './guard';
@@ -79,6 +79,16 @@ describe('Cinema Route Engine V3.0.3',()=>{
   cache.set('a',1,0);expect(cache.get('a',10)).toBe(1);
   cache.set('b',2,10);expect(cache.get('a',10)).toBeUndefined();
   expect(cache.get('b',31)).toBeUndefined();
+ });
+ it('never fetches an already cancelled media probe',async()=>{
+  const controller=new AbortController();
+  controller.abort();
+  const fetchSpy=vi.spyOn(globalThis,'fetch').mockRejectedValue(new Error('unexpected fetch'));
+  try{
+   const result=await probeCinemaMedia({url:'https://video.example/a.m3u8',userInitiated:true,playbackActive:false,signal:controller.signal});
+   expect(result.status).toBe('failed');
+   expect(fetchSpy).not.toHaveBeenCalled();
+  }finally{fetchSpy.mockRestore();}
  });
  it('never probes in background, while playing or to local addresses',async()=>{
   const input={url:'https://video.example/a.m3u8',userInitiated:true,playbackActive:true};
