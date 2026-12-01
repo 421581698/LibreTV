@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { buildImageCandidates } from '@/lib/utils';
 import { preferOriginalCinemaImage } from '@/lib/ipad-edition/cinema-artwork-policy';
 import type { PosterAsset } from '@/lib/poster';
@@ -37,6 +37,30 @@ interface SmartImageProps {
   expectedOrientation?: 'portrait' | 'landscape';
 }
 
+// One HDR media-query observer for the app, not one per poster.
+let hdrQuery: MediaQueryList | undefined;
+const hdrListeners = new Set<() => void>();
+function notifyHdr(): void { for (const callback of hdrListeners) callback(); }
+function subscribeHdr(listener: () => void): () => void {
+  hdrListeners.add(listener);
+  if (hdrListeners.size === 1 && typeof window !== 'undefined') {
+    hdrQuery = window.matchMedia('(dynamic-range: high)');
+    hdrQuery.addEventListener?.('change', notifyHdr);
+  }
+  return () => {
+    hdrListeners.delete(listener);
+    if (hdrListeners.size === 0) {
+      hdrQuery?.removeEventListener?.('change', notifyHdr);
+      hdrQuery = undefined;
+    }
+  };
+}
+function hdrSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (hdrQuery ?? window.matchMedia('(dynamic-range: high)')).matches;
+}
+function hdrServerSnapshot(): boolean { return false; }
+
 /**
  * 统一海报解码入口：
  * - 原图若内嵌 Ultra HDR / gain map，交给浏览器原生解码，避免 CSS filter 破坏 HDR 高光；
@@ -62,12 +86,17 @@ export function SmartImage({
   expectedOrientation,
 }: SmartImageProps) {
   const sourceUrl = asset?.originalUrl ?? url;
-  const primaryCandidates = preferOriginalCinemaImage(buildImageCandidates(sourceUrl, mode, customProxy), sourceUrl, mode, preferNativeImage);
-  const fallbackCandidates = [...new Set(preferOriginalCinemaImage(buildImageCandidates(fallbackUrl, mode, customProxy), fallbackUrl, mode, preferNativeImage))]
-    .filter((candidate) => !primaryCandidates.includes(candidate));
-  const candidates = [...primaryCandidates, ...fallbackCandidates];
-  const hdrCandidates = preferOriginalCinemaImage(buildImageCandidates(hdrUrl, mode, customProxy), hdrUrl, mode, preferNativeImage);
-  const [supportsHdr, setSupportsHdr] = useState(false);
+  const candidates = useMemo(() => {
+    const primary = preferOriginalCinemaImage(buildImageCandidates(sourceUrl, mode, customProxy), sourceUrl, mode, preferNativeImage);
+    const fallback = [...new Set(preferOriginalCinemaImage(buildImageCandidates(fallbackUrl, mode, customProxy), fallbackUrl, mode, preferNativeImage))]
+      .filter(candidate => !primary.includes(candidate));
+    return [...primary, ...fallback];
+  }, [sourceUrl, fallbackUrl, mode, customProxy, preferNativeImage]);
+  const hdrCandidates = useMemo(
+    () => preferOriginalCinemaImage(buildImageCandidates(hdrUrl, mode, customProxy), hdrUrl, mode, preferNativeImage),
+    [hdrUrl, mode, customProxy, preferNativeImage],
+  );
+  const supportsHdr = useSyncExternalStore(subscribeHdr, hdrSnapshot, hdrServerSnapshot);
   const [hdrFailed, setHdrFailed] = useState(false);
   const [idx, setIdx] = useState(0);
   const [fallback, setFallback] = useState(false);
@@ -79,14 +108,6 @@ export function SmartImage({
   const src = showingPlaceholder
     ? (showDefaultFallback ? DEFAULT_POSTER_SRC : undefined)
     : activeCandidates[idx];
-
-  useEffect(() => {
-    const query = window.matchMedia('(dynamic-range: high)');
-    const update = () => setSupportsHdr(query.matches);
-    update();
-    query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
-  }, []);
 
   // 地址、代理或显示能力变化时重新尝试首选候选
   useEffect(() => {
@@ -104,6 +125,7 @@ export function SmartImage({
       alt={alt}
       className={className}
       loading={loading}
+      fetchPriority={loading === 'eager' ? 'high' : 'auto'}
       decoding="async"
       data-cinema-image-tier={showingPlaceholder ? 'placeholder' : useHdrSource ? 'explicit-hdr-candidate' : 'source-unverified'}
       referrerPolicy="no-referrer"

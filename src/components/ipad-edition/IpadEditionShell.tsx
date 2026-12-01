@@ -7,7 +7,7 @@ import { FridayGlassSelection } from '@/components/friday/FridayGlassSelection';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
 import { attachEnvironmentEngine } from '@/lib/ipad-edition/environment-engine';
 import { resolveIpadNavigationLayout } from '@/lib/ipad-edition/container';
-import { detectRenderCapabilities, selectRenderPolicy } from '@/lib/ipad-edition/render-engine';
+import { detectLightweightRenderCapabilities, selectRenderPolicy } from '@/lib/ipad-edition/render-engine';
 import { IpadLayoutDiagnostics } from '@/components/ipad-edition/IpadLayoutDiagnostics';
 
 const primaryNavigation = [
@@ -113,7 +113,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
     observer?.observe(root);
     window.addEventListener('resize', updateLayout, { passive: true });
     const detachEnvironment = attachEnvironmentEngine(root);
-    const renderPolicy = selectRenderPolicy(detectRenderCapabilities());
+    const renderPolicy = selectRenderPolicy(detectLightweightRenderCapabilities());
     root.dataset.renderBackend = renderPolicy.backend;
     root.dataset.renderDisplacement = renderPolicy.allowDisplacement ? 'enabled' : 'disabled';
     root.dataset.renderMotion = renderPolicy.allowContinuousAnimation ? 'enabled' : 'reduced';

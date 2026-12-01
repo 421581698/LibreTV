@@ -53,10 +53,16 @@ export function FridayNativeOptics({
     observer?.observe(canvas);
     const onVisibility = () => handle.setVisible(!document.hidden);
     document.addEventListener('visibilitychange', onVisibility);
+    const onPageHide = () => handle.stop();
+    const onPageShow = () => onVisibility();
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     onVisibility();
     return () => {
       observer?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       handle.destroy();
     };
   }, [enabled, preferences.intensity, variant]);

@@ -66,3 +66,20 @@ export function detectRenderCapabilities(preferences: {
     lowPower,
   };
 }
+
+/**
+ * Navigation chrome only consumes CSS tokens, so first paint must not allocate
+ * temporary GPU contexts just to report capability. Friday's own optical
+ * surfaces retain their independent, demand-driven checks.
+ */
+export function detectLightweightRenderCapabilities(): RenderCapabilities {
+  const reducedMotion = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedTransparency = typeof window === 'undefined' || window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
+  const connection = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    : undefined;
+  return {
+    css: true, svg: false, canvas2d: false, webgl: false,
+    reducedMotion, reducedTransparency, lowPower: connection?.saveData === true,
+  };
+}

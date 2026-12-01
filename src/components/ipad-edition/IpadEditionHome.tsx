@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { IpadEditionHero } from '@/components/ipad-edition/IpadEditionHero';
 import { PosterRenderer } from '@/components/ipad-edition/PosterRenderer';
@@ -14,6 +14,7 @@ import { useIpadEditionPosterNavigation } from '@/components/ipad-edition/useIpa
 const RAIL_SIZE = 10;
 const HERO_SIZE = 5;
 const LATEST_RELEASE_RAIL_SIZE = 30;
+const SECONDARY_RAIL_ROOT_MARGIN = '700px 0px';
 
 async function fetchRegionalMovieSearch(query: string, region: 'US' | 'CN', signal?: AbortSignal): Promise<{ items: DoubanItem[] }> {
   const params = new URLSearchParams({ query, region });
@@ -47,6 +48,26 @@ function mergeLatestRegionalReleases(usItems: DoubanItem[], cnItems: DoubanItem[
 
 export function IpadEditionHome() {
   const [activeHero, setActiveHero] = useState(0);
+  // The first featured query is critical. Defer below-fold requests until the
+  // lower rails approach the viewport, keeping their DOM skeletons in place.
+  const [secondaryVisible, setSecondaryVisible] = useState(false);
+  const secondaryRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = secondaryRoot.current;
+    if (!target) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setSecondaryVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setSecondaryVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: SECONDARY_RAIL_ROOT_MARGIN });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
   const imageProxyMode = useAppStore((s) => s.imageProxyMode);
   const customImageProxy = useAppStore((s) => s.customImageProxy);
   const { openPoster, pendingTitle, error } = useIpadEditionPosterNavigation();
@@ -61,18 +82,21 @@ export function IpadEditionHome() {
     queryKey: ['ipad-edition-series', 'GLOBAL'],
     queryFn: ({ signal }) => api.tmdbDiscover('tv', '热门', 1, signal, 'GLOBAL'),
     staleTime: 5 * 60_000,
+    enabled: secondaryVisible,
   });
 
   const latestCN = useQuery({
     queryKey: ['ipad-edition-latest-releases', 'CN'],
     queryFn: ({ signal }) => api.tmdbDiscover('movie', '最新', 1, signal, 'CN'),
     staleTime: 15 * 60_000,
+    enabled: secondaryVisible,
   });
 
   const latestUS = useQuery({
     queryKey: ['ipad-edition-latest-releases', 'US'],
     queryFn: ({ signal }) => api.tmdbDiscover('movie', '最新', 1, signal, 'US'),
     staleTime: 15 * 60_000,
+    enabled: secondaryVisible,
   });
 
   // Exact-title lookups keep notable recent releases from being omitted when
@@ -81,27 +105,32 @@ export function IpadEditionHome() {
     queryKey: ['ipad-edition-release-title', 'spider-man-brand-new-day', 'US'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('Spider-Man: Brand New Day', 'US', signal),
     staleTime: 60 * 60_000,
+    enabled: secondaryVisible,
   });
   const spiderManCN = useQuery({
     queryKey: ['ipad-edition-release-title', 'spider-man-brand-new-day', 'CN'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('Spider-Man: Brand New Day', 'CN', signal),
     staleTime: 60 * 60_000,
+    enabled: secondaryVisible,
   });
   const odysseyUS = useQuery({
     queryKey: ['ipad-edition-release-title', 'the-odyssey', 'US'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('The Odyssey', 'US', signal),
     staleTime: 60 * 60_000,
+    enabled: secondaryVisible,
   });
   const odysseyCN = useQuery({
     queryKey: ['ipad-edition-release-title', 'the-odyssey', 'CN'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('The Odyssey', 'CN', signal),
     staleTime: 60 * 60_000,
+    enabled: secondaryVisible,
   });
 
   const calendar = useQuery({
     queryKey: ['ipad-edition-bangumi-calendar'],
     queryFn: ({ signal }) => api.bangumiCalendar(signal),
     staleTime: 30 * 60_000,
+    enabled: secondaryVisible,
   });
 
   const movieItems = useMemo(() => {
@@ -217,6 +246,7 @@ export function IpadEditionHome() {
 
       <IpadEditionContinueWatching />
 
+      <div ref={secondaryRoot} data-ipad-rail-priority="deferred" />
       {renderRail('ipad-popular-series', '热门剧集', (series.data?.items ?? []).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), series.isLoading, series.isError, series.refetch)}
       {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, latestUS.isLoading || latestCN.isLoading || spiderManUS.isLoading || spiderManCN.isLoading || odysseyUS.isLoading || odysseyCN.isLoading, latestUS.isError && latestCN.isError && spiderManUS.isError && spiderManCN.isError && odysseyUS.isError && odysseyCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch(), spiderManUS.refetch(), spiderManCN.refetch(), odysseyUS.refetch(), odysseyCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
 
