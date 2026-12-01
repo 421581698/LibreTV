@@ -106,7 +106,7 @@ try {
     return {width:video.videoWidth,height:video.videoHeight,seconds:video.duration,bytes:blob.size,readyState:video.readyState};
   });
   if(clip.width<200||clip.seconds<9)throw Error('Browser fixture failed to decode: '+JSON.stringify(clip));
-  // The approved single AV panel owns all three effect controls.
+  // The approved compact AV panel cannot trigger full-video overlay animations.
   const openAV=page.getByRole('button',{name:'画质',exact:true});
   await openAV.evaluate(button=>button.click());
   const panel=page.locator('.cinema-v4-quality-panel');
@@ -130,30 +130,18 @@ try {
   }
   for(const [kind,card,title] of [['spatial',2,'CINEMA SPATIAL']]){
     await cards.nth(card).evaluate(button=>button.click());
-    await overlay.waitFor({state:'visible',timeout:10000});
-    const result=await overlay.evaluate(node=>{
-      const host=node.closest('.relative.w-full.h-full');
-      const video=host?.querySelector('video');
-      const rect=node.getBoundingClientRect();
-      return {kind:node.dataset.cinemaStartup,route:node.dataset.cinemaStartupRoute,
-        text:node.textContent||'',pointerEvents:getComputedStyle(node).pointerEvents,
-        visible:rect.width>0&&rect.height>0,
-        canvasVisible:[...(host?.querySelectorAll('canvas[data-cinema-hdr-gpu]')||[])].some(el=>getComputedStyle(el).display!=='none'&&el.width>0&&el.height>0),
-        videoMuted:video?.muted,videoWidth:video?.videoWidth,
-      };
-    });
-    if(result.kind!==kind||result.route!=='enhanced'||!result.text.includes(title)||
-       result.pointerEvents!=='none'||!result.visible)
-      throw Error('Startup DOM does not confirm live processing: '+JSON.stringify(result));
-    if(kind==='vision'&&!result.canvasVisible)
-      throw Error('Vision startup without visible GPU video output');
-    if(kind!=='vision'&&!result.videoMuted)
-      throw Error('Audio startup without real PCM takeover/muted original audio');
+    if(await overlay.count()) throw Error('Compact AV panel started full-video animation');
+    const result=await page.locator('.netflix-player-frame video').evaluate(video=>({
+      kind, videoMuted:video.muted,videoWidth:video.videoWidth,
+      panelOpen:!!document.querySelector('.cinema-v4-quality-panel')
+    }));
+    if(!result.videoMuted || !result.panelOpen || !result.videoWidth)
+      throw Error('Spatial processing failed under static AV panel: '+JSON.stringify(result));
     const active=await cards.nth(card).getAttribute('aria-pressed');
     if(active!=='true')throw Error('Cinema card not active after real processing: '+kind);
     await page.screenshot({path:'artifacts/ipad-visual-audit/cinema-effects/'+kind+'-active.png'});
     observations.push(result);
-    await overlay.waitFor({state:'detached',timeout:6000});
+    if(await overlay.count()) throw Error('Unexpected active overlay in compact AV panel');
   }
   await page.evaluate(()=>document.querySelector('.netflix-player-frame video')?.dispatchEvent(new Event('seeking')));
   await page.waitForTimeout(200);

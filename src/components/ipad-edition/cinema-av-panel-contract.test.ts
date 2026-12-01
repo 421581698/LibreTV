@@ -73,3 +73,22 @@ describe('PR #99 locked compact audiovisual panel', () => {
   });
 
 });
+
+describe('PR #99 third-stage frozen audiovisual safeguards', () => {
+  it('keeps all four visual tier slots while disabling unsupported renditions', () => {
+    expect(player).toContain('canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight)');
+    expect(player).toContain('disabled={cinemaMode && !canSelectCinemaQuality');
+    expect(player).not.toContain(')).filter(([value]) => !cinemaMode');
+    expect(css).toContain('.cinema-av-options > .grid > button:disabled');
+  });
+  it('never claims Dolby Atmos or Dolby Vision output merely from a codec declaration', () => {
+    expect(player).toContain('aria-pressed={false} data-dolby-audio-requested={currentDolbyChoice.audio}');
+    expect(player).toContain('aria-pressed={false} data-dolby-native-path-requested={currentDolbyChoice.vision}');
+    expect(player).toContain('if (!declaredDolby) {');
+  });
+  it('never renders full-video startup animations above the open compact AV panel', () => {
+    expect(player).toContain('cinemaStartup && !cinemaPanel && <CinemaStartupOverlay');
+    expect(player).toContain("if (cinemaMode && cinemaPanel === 'quality') return;");
+    expect(css).toContain('backdrop-filter: none');
+  });
+});

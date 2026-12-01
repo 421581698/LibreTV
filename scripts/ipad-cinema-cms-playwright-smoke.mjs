@@ -201,12 +201,28 @@ try {
         videoRect: { x: videoRect.x, y: videoRect.y, width: videoRect.width, height: videoRect.height },
         separateCardCount: panel.querySelectorAll('.cinema-av-options').length,
         episodeGridCount: document.querySelectorAll('.cinema-episode-grid').length,
+        fixedTiers: [...panel.querySelectorAll('.cinema-av-options > .grid > button')].map(button => ({
+          label: button.textContent?.trim() || '', disabled: button.disabled,
+          selected: button.getAttribute('aria-pressed') === 'true'
+        })),
+        sounds: [...panel.querySelectorAll('.cinema-v4-dolby-audio-grid > button')].map(button => button.textContent?.trim() || ''),
+        blurDisabled: getComputedStyle(panel).backdropFilter === 'none',
+        overlayCount: document.querySelectorAll('[data-testid="cinema-startup-animation"]').length,
+        addedGpuCanvasCount: panel.querySelectorAll('canvas').length,
       };
     });
     if (!geometry || !geometry.noHorizontalOverflow || geometry.separateCardCount !== 1)
       throw new Error('Cinema frameless AV layout failed at ' + viewport.name + ': ' + JSON.stringify(geometry));
-    if (viewport.name === 'landscape' && Math.abs(geometry.panelRatio - .4) > .06)
-      throw new Error('Landscape AV panel is not 40 percent: ' + JSON.stringify(geometry));
+    if (geometry.fixedTiers.length !== 4 ||
+        !geometry.fixedTiers[0].label.startsWith('4K') ||
+        !geometry.fixedTiers[1].label.includes('1080P') ||
+        !geometry.fixedTiers[2].label.includes('720P') ||
+        !geometry.fixedTiers[3].label.includes('智能') ||
+        geometry.sounds.length !== 3 || !geometry.blurDisabled ||
+        geometry.overlayCount !== 0 || geometry.addedGpuCanvasCount !== 0)
+      throw new Error('Locked AV controls, capability and idle FX contract failed at ' + viewport.name + ': ' + JSON.stringify(geometry));
+    if (viewport.name === 'landscape' && Math.abs(geometry.panelRatio - .35) > .04)
+      throw new Error('Landscape AV panel deviates from frozen ~35 percent: ' + JSON.stringify(geometry));
     for (const prop of ['x', 'y', 'width', 'height']) {
       if (Math.abs(geometry.videoRect[prop] - originalVideo[prop]) > 2)
         throw new Error('AV layer resized underlying video at ' + viewport.name + ': ' + prop);

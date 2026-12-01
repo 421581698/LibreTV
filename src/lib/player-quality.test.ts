@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getAdvertised4kStatus, resolveQualitySelection } from './player-quality';
+import { canSelectCinemaQuality, getAdvertised4kStatus, resolveQualitySelection } from './player-quality';
 
 describe('resolveQualitySelection', () => {
   it('reports advertised 4K only from complete HLS rendition metadata', () => {
@@ -100,5 +100,24 @@ describe('resolveQualitySelection', () => {
     expect(result.shouldPause).toBe(true);
     expect(result.selectedIndex).toBeUndefined();
     expect(result.notice).toContain('无法保持所选');
+  });
+});
+
+describe('locked iPad audiovisual quality availability', () => {
+  it('keeps Auto playable but limits fixed HLS tiers to independently declared heights', () => {
+    expect(canSelectCinemaQuality('auto','native',[],0)).toBe(true);
+    expect(canSelectCinemaQuality('4k','hls',[1080,720],1080)).toBe(false);
+    expect(canSelectCinemaQuality('1080','hls',[2160,720],720)).toBe(false);
+    expect(canSelectCinemaQuality('720','hls',[720,1080],1080)).toBe(true);
+    expect(canSelectCinemaQuality('4k','hls',[2160],0)).toBe(true);
+  });
+  it('does not claim that Safari native HLS can pin a manual rendition', () => {
+    expect(canSelectCinemaQuality('1080','native',[1080],1080)).toBe(false);
+    expect(canSelectCinemaQuality('4k','native',[2160],2160)).toBe(false);
+  });
+  it('accepts single file only when actual decoded height proves the target', () => {
+    expect(canSelectCinemaQuality('1080','single',[],1080)).toBe(true);
+    expect(canSelectCinemaQuality('1080','single',[],720)).toBe(false);
+    expect(canSelectCinemaQuality('4k','single',[],0)).toBe(false);
   });
 });
