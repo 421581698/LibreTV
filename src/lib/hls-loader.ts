@@ -3,6 +3,7 @@ import { stripAdGroups } from './m3u8';
 import { buildSegmentCacheKey, readCachedSegment, touchMeta } from './video-cache';
 import { takeStartupSegment, awaitStartupSegment } from '@/core/playback/startup-segment-cache';
 import { getCinemaStreamingScheduler, type CinemaStreamTicket } from '@/core/playback/streaming-scheduler';
+import { recordCinemaCacheProbe } from '@/core/playback/cache-telemetry';
 
 /**
  * hls.js loader 工厂：在同一个 loader 里组合「广告过滤」与「片段缓存命中」。
@@ -100,9 +101,10 @@ export function createHlsLoader(
 
         // —— 片段：cache-first ——
         const key = buildSegmentCacheKey(context.url);
-        const deliver = (hit: { data: ArrayBuffer; costMs: number }) => {
+        const deliver = (hit: { data: ArrayBuffer; costMs: number }, kind: 'startup' | 'persistent') => {
           if (!current()) return;
           onProbe?.(true);
+          if (ipad) recordCinemaCacheProbe(kind);
           const now = performance.now();
           Object.assign(this.stats, {
             loading: { start: now - hit.costMs, first: now - hit.costMs + 1, end: now },
@@ -114,11 +116,11 @@ export function createHlsLoader(
         // Only the explicit iPad watch route may consume prebuffered startup
         // fragments. Other routes retain their existing persistent cache path.
         const startup = ipad ? takeStartupSegment(key) : null;
-        if (startup) { deliver(startup); return; }
+        if (startup) { deliver(startup, 'startup'); return; }
         const pending = ipad ? awaitStartupSegment(key, 60) : Promise.resolve(null);
         pending.then(async (warm) => {
           if (!current()) return;
-          if (warm) { deliver(warm); return; }
+          if (warm) { deliver(warm, 'startup'); return; }
           // A slow IndexedDB read must not block the real video segment fetch.
           const lookup = readCachedSegment(key).catch(() => null);
           let timer: ReturnType<typeof setTimeout> | undefined;
@@ -131,10 +133,11 @@ export function createHlsLoader(
           if (!current()) return;
           if (hit) {
             void touchMeta(key);
-            deliver(hit);
+            deliver(hit, 'persistent');
             return;
           }
           onProbe?.(false);
+          if (ipad) recordCinemaCacheProbe('miss');
            
           const onSuccess = callbacks.onSuccess;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

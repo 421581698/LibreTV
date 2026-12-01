@@ -25,6 +25,7 @@ export function clearStartupSegments(): void {
   generation += 1;
 }
 export function startupSegmentBytes(): number { return bytes; }
+export function startupSegmentCount(): number { return entries.size; }
 export function storeStartupSegment(url: string, data: ArrayBuffer, costMs: number): boolean {
   if (!url || !data.byteLength || data.byteLength > STARTUP_SEGMENT_BUDGET) return false;
   remove(url);
