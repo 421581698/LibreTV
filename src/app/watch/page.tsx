@@ -39,8 +39,8 @@ import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from 
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
 import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
 import { findVerifiedIpadResource, ipadResourceKey, type VerifiedIpadResource } from '@/core/resource/coordinator';
-import { primeIpadDecodedStandby, ipadDecodedStandbyReady, cancelIpadDecodedStandby } from '@/core/playback/decoded-standby';
-import { beginCinemaHandoff, cancelCinemaHandoff } from '@/core/playback/handoff-evidence';
+import { primeIpadDecodedStandby, ipadDecodedStandbyReady, armIpadDecodedStandbyHandoff, releaseIpadDecodedStandbyOnRouteLeave } from '@/core/playback/decoded-standby';
+import { beginCinemaHandoff } from '@/core/playback/handoff-evidence';
 import { cinemaRequiredHeight } from '@/core/cinema/route/preference';
 import { planCinemaColdFailover } from '@/core/cinema/route/failover';
 import { readCinemaRouteQualityPreference } from '@/core/cinema/route/preference';
@@ -1014,8 +1014,7 @@ function WatchContent() {
     decodedAlternateRef.current = null;
     standbyDiscoveryStartedRef.current = '';
     standbyPrimeTimeRef.current = 0;
-    cancelIpadDecodedStandby();
-    cancelCinemaHandoff();
+    releaseIpadDecodedStandbyOnRouteLeave();
   }, [sourceKey, vodId, currentIndex, currentUrl]);
   const prepareCinemaAlternate = useCallback(() => {
     if (!isIpadEditionPlayback || !verified || identityAssessment?.status !== 'verified' ||
@@ -1123,7 +1122,7 @@ function WatchContent() {
         quality: state.qualityMap[qualityKey(warm.source.key, String(warm.item.vodId))],
         currentEpisodeLabel: episodeLabel, position, query,
       });
-      if (readyPlan) {
+      if (readyPlan && warm.detail && armIpadDecodedStandbyHandoff(warm.detail.episodes[currentIndex])) {
         // Avoid a redundant CMS network lookup during the predecoded handoff.
         queryClient.setQueryData(['detail', warm.source.key, String(warm.item.vodId),
           warm.item.sourceUrl || warm.source.url], warm.detail);

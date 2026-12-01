@@ -21,6 +21,7 @@ interface DecodedStandby {
   deadline: ReturnType<typeof setTimeout> | null;
 }
 let standby: DecodedStandby | null = null;
+let routeHandoff = false;
 const LIFETIME_MS = 45_000;
 const PRIME_DEADLINE_MS = 4_000;
 const POSITION_TOLERANCE_SECONDS = 5;
@@ -29,6 +30,7 @@ const FRAME_FRESHNESS_MS = 12_000;
 function dispose(): void {
   const old = standby;
   standby = null;
+  routeHandoff = false;
   if (!old) return;
   clearTimeout(old.expiry);
   if (old.deadline) clearTimeout(old.deadline);
@@ -39,6 +41,16 @@ function dispose(): void {
   old.video.remove();
 }
 export function cancelIpadDecodedStandby(): void { dispose(); }
+export function armIpadDecodedStandbyHandoff(url: string): boolean {
+  if (!standby || standby.url !== url || !ipadDecodedStandbyReady(url, standby.targetPosition)) return false;
+  routeHandoff = true;
+  return true;
+}
+/** A committed same-episode warm handoff survives only the outgoing route teardown. */
+export function releaseIpadDecodedStandbyOnRouteLeave(): void {
+  if (routeHandoff) { routeHandoff = false; return; }
+  dispose();
+}
 export function ipadDecodedStandbyReady(url: string, position: number): boolean {
   const current = standby;
   return Boolean(current && current.url === url && !current.video.error &&
@@ -132,6 +144,7 @@ export function takeIpadDecodedStandby(url: string): HTMLVideoElement | null {
   const current = standby;
   if (!current || !ipadDecodedStandbyReady(url, current.targetPosition)) return null;
   standby = null;
+  routeHandoff = false;
   clearTimeout(current.expiry);
   if (current.deadline) clearTimeout(current.deadline);
   current.generation++;

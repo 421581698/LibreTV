@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { cancelIpadDecodedStandby, ipadDecodedStandbyReady, primeIpadDecodedStandby, takeIpadDecodedStandby } from './decoded-standby';
+import { armIpadDecodedStandbyHandoff, cancelIpadDecodedStandby, ipadDecodedStandbyReady, primeIpadDecodedStandby, releaseIpadDecodedStandbyOnRouteLeave, takeIpadDecodedStandby } from './decoded-standby';
 
 const url = 'https://video.example/movie.mp4';
 function fakeVideo() {
@@ -36,6 +36,14 @@ describe('exact-decoded iPad alternative',()=>{
     expect(v.dataset.libretvWarmUrl).toBe(url);
     expect(v.muted).toBe(false);
     expect(takeIpadDecodedStandby(url)).toBeNull();
+  });
+  it('keeps a committed decoded element across only one outgoing route cleanup',()=>{
+    primeIpadDecodedStandby(url,123);
+    expect(armIpadDecodedStandbyHandoff(url)).toBe(true);
+    releaseIpadDecodedStandbyOnRouteLeave();
+    expect(ipadDecodedStandbyReady(url,123)).toBe(true);
+    releaseIpadDecodedStandbyOnRouteLeave();
+    expect(ipadDecodedStandbyReady(url,123)).toBe(false);
   });
   it('does not claim a warm frame if the browser provides no actual frame callback',()=>{
     const v=fakeVideo();

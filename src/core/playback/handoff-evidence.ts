@@ -33,6 +33,7 @@ export function beginCinemaHandoff(transport: CinemaHandoffTransport, now = perf
   return true;
 }
 export function peekCinemaHandoff(episodeKey: string): CinemaHandoffTransport | null {
+  if (pending && performance.now() - pending.startedAt > 15_000) pending = null;
   return pending?.transport.episodeKey === episodeKey ? pending.transport : null;
 }
 export function confirmCinemaHandoff(episodeKey: string, actual: {
