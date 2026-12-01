@@ -449,6 +449,12 @@ jobs:
               await page.keyboard.press('Escape');
             }
             await page.locator('.ipad-nav__sidebar.is-open').waitFor({ state: 'hidden', timeout: 5000 });
+            // P5: deferred rails do not request data at first paint.
+            // Bring every shelf into view before requiring all artwork to load.
+            for (const railId of ['#ipad-popular-series', '#ipad-new-releases', '#ipad-anime-calendar']) {
+              await page.locator(railId).scrollIntoViewIfNeeded();
+              await page.waitForTimeout(200);
+            }
             await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
             await page.waitForTimeout(180);
             // Wait for real homepage content before inspecting all poster-bearing cards.
