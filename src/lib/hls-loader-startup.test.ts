@@ -74,6 +74,43 @@ describe('V4 hls.js startup segment handoff', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+  it('serves a verified persistent cache hit without a second network fetch or inflated ABR throughput', async () => {
+    vi.mocked(takeStartupSegment).mockReturnValue(null);
+    vi.mocked(awaitStartupSegment).mockResolvedValue(null);
+    vi.mocked(readCachedSegment).mockResolvedValue({
+      data: new Uint8Array([21, 22, 23, 24]).buffer, costMs: 155,
+    });
+    const Loader = createHlsLoader(FakeHls as never);
+    const instance = new Loader({});
+    const onSuccess = vi.fn();
+    instance.load({ type: 'fragment', url: 'https://video.example/cached.ts' }, {}, { onSuccess });
+    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(networkLoad).not.toHaveBeenCalled();
+    expect(instance.stats.loading.end - instance.stats.loading.start).toBe(155);
+    expect(onSuccess.mock.calls[0][0].data.byteLength).toBe(4);
+    instance.destroy();
+  });
+
+  it('does not wait forever on a slow persistent cache and cannot replay late duplicate bytes', async () => {
+    vi.mocked(takeStartupSegment).mockReturnValue(null);
+    vi.mocked(awaitStartupSegment).mockResolvedValue(null);
+    let resolveCache!: (value: { data: ArrayBuffer; costMs: number }) => void;
+    vi.mocked(readCachedSegment).mockImplementation(() => new Promise(resolve => {
+      resolveCache = resolve;
+    }));
+    const Loader = createHlsLoader(FakeHls as never);
+    const instance = new Loader({});
+    const onSuccess = vi.fn();
+    instance.load({ type: 'fragment', url: 'https://video.example/slow-cache.ts' }, {}, { onSuccess });
+    await vi.waitFor(() => expect(networkLoad).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    resolveCache({ data: new Uint8Array([1]).buffer, costMs: 500 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(networkLoad).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+    instance.destroy();
+  });
+
   it('passes zero-offset BYTERANGE straight to hls.js network transport', () => {
     const Loader = createHlsLoader(FakeHls as never);
     const instance = new Loader({});
