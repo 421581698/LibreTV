@@ -51,22 +51,34 @@ export function IpadEditionHome() {
   // The first featured query is critical. Defer below-fold requests until the
   // lower rails approach the viewport, keeping their DOM skeletons in place.
   const [secondaryVisible, setSecondaryVisible] = useState(false);
+  const [releasesVisible, setReleasesVisible] = useState(false);
   const secondaryRoot = useRef<HTMLDivElement>(null);
+  const releasesRoot = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const target = secondaryRoot.current;
-    if (!target) return;
+    // Independently gate near-term series content and the later release
+    // discovery fan-out. A missing IntersectionObserver must never hide data.
     if (typeof IntersectionObserver === 'undefined') {
       setSecondaryVisible(true);
+      setReleasesVisible(true);
       return;
     }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setSecondaryVisible(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: SECONDARY_RAIL_ROOT_MARGIN });
-    observer.observe(target);
-    return () => observer.disconnect();
+    const targets: Array<{ root: HTMLDivElement | null; enable: (value: boolean) => void }> = [
+      { root: secondaryRoot.current, enable: setSecondaryVisible },
+      { root: releasesRoot.current, enable: setReleasesVisible },
+    ];
+    const observers: IntersectionObserver[] = [];
+    for (const { root, enable } of targets) {
+      if (!root) { enable(true); continue; }
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          enable(true);
+          observer.disconnect();
+        }
+      }, { rootMargin: SECONDARY_RAIL_ROOT_MARGIN });
+      observer.observe(root);
+      observers.push(observer);
+    }
+    return () => observers.forEach(observer => observer.disconnect());
   }, []);
   const imageProxyMode = useAppStore((s) => s.imageProxyMode);
   const customImageProxy = useAppStore((s) => s.customImageProxy);
@@ -89,14 +101,14 @@ export function IpadEditionHome() {
     queryKey: ['ipad-edition-latest-releases', 'CN'],
     queryFn: ({ signal }) => api.tmdbDiscover('movie', '最新', 1, signal, 'CN'),
     staleTime: 15 * 60_000,
-    enabled: secondaryVisible,
+    enabled: releasesVisible,
   });
 
   const latestUS = useQuery({
     queryKey: ['ipad-edition-latest-releases', 'US'],
     queryFn: ({ signal }) => api.tmdbDiscover('movie', '最新', 1, signal, 'US'),
     staleTime: 15 * 60_000,
-    enabled: secondaryVisible,
+    enabled: releasesVisible,
   });
 
   // Exact-title lookups keep notable recent releases from being omitted when
@@ -105,25 +117,25 @@ export function IpadEditionHome() {
     queryKey: ['ipad-edition-release-title', 'spider-man-brand-new-day', 'US'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('Spider-Man: Brand New Day', 'US', signal),
     staleTime: 60 * 60_000,
-    enabled: secondaryVisible,
+    enabled: releasesVisible,
   });
   const spiderManCN = useQuery({
     queryKey: ['ipad-edition-release-title', 'spider-man-brand-new-day', 'CN'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('Spider-Man: Brand New Day', 'CN', signal),
     staleTime: 60 * 60_000,
-    enabled: secondaryVisible,
+    enabled: releasesVisible,
   });
   const odysseyUS = useQuery({
     queryKey: ['ipad-edition-release-title', 'the-odyssey', 'US'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('The Odyssey', 'US', signal),
     staleTime: 60 * 60_000,
-    enabled: secondaryVisible,
+    enabled: releasesVisible,
   });
   const odysseyCN = useQuery({
     queryKey: ['ipad-edition-release-title', 'the-odyssey', 'CN'],
     queryFn: ({ signal }) => fetchRegionalMovieSearch('The Odyssey', 'CN', signal),
     staleTime: 60 * 60_000,
-    enabled: secondaryVisible,
+    enabled: releasesVisible,
   });
 
   const calendar = useQuery({
@@ -248,6 +260,7 @@ export function IpadEditionHome() {
 
       <div ref={secondaryRoot} data-ipad-rail-priority="deferred" />
       {renderRail('ipad-popular-series', '热门剧集', (series.data?.items ?? []).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), series.isLoading, series.isError, series.refetch)}
+      <div ref={releasesRoot} data-ipad-rail-priority="releases" />
       {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, latestUS.isLoading || latestCN.isLoading || spiderManUS.isLoading || spiderManCN.isLoading || odysseyUS.isLoading || odysseyCN.isLoading, latestUS.isError && latestCN.isError && spiderManUS.isError && spiderManCN.isError && odysseyUS.isError && odysseyCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch(), spiderManUS.refetch(), spiderManCN.refetch(), odysseyUS.refetch(), odysseyCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
 
       <section className="ipad-edition__rail-section" id="ipad-anime-calendar" aria-labelledby="ipad-anime-title">
