@@ -86,6 +86,11 @@ describe('PR #99 third-stage frozen audiovisual safeguards', () => {
     expect(player).toContain('aria-pressed={false} data-dolby-native-path-requested={currentDolbyChoice.vision}');
     expect(player).toContain('if (!declaredDolby) {');
   });
+  it('restores the previous verified HLS audio track rather than merely stopping DSP', () => {
+    expect(player).toContain('preDolbyAudioTrackRef.current = { url, index: beforeAudioIndex }');
+    expect(player).toContain('if (!restorePreDolbyHlsTrack()) return;');
+    expect(player).toContain('Safari 原生音轨由系统管理');
+  });
   it('never renders full-video startup animations above the open compact AV panel', () => {
     expect(player).toContain('cinemaStartup && !cinemaPanel && <CinemaStartupOverlay');
     expect(player).toContain("if (cinemaMode && cinemaPanel === 'quality') return;");
