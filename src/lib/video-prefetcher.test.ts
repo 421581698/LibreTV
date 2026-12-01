@@ -126,8 +126,9 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     expect(m3u8Fetches).toHaveBeenCalledTimes(2);
 
     await vi.waitFor(() => expect(pf.getStats().state).toBe('running'));
-    // 新窗口自 600 - 30（回看）= 570s 起，即第 114 片
-    expect(segUrls[0]).toBe(segUrl(114));
+    // 新窗口仍覆盖 570s 的回看范围，但下载必须先服务 600s 的播放头。
+    // 200 片每片 5s；t=600 属于第 121 片，之后才回看第 114 片。
+    expect(segUrls[0]).toBe(segUrl(121));
 
     pf.stop();
     release();
