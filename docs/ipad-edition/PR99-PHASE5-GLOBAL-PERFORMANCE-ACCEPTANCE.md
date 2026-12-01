@@ -28,3 +28,7 @@
 ## P5.9 可复现实测方案
 
 CI Preview 新增 `scripts/ipad-phase5-performance-preview.mjs`：启动真实 Chrome，导航 iPad 首页、滚动到最新上映、点搜索并返回，在相同 Preview 上收集 hero 可见时间、FCP/LCP（若支持）、long tasks、RAF 估算帧率、图片重复请求数、首屏前后公共数据请求次数与 JS heap 估计；JSON 存入现有 `ipad-edition-visual-audit` 工件。报告有缺失值则记 `metricsMissing`，不捏造硬件 GPU 或内存结果，也不上传带凭据的 URL。没有控制外部网络的前后 A/B 数据，故本结果仅证明新版页面表现而非提升百分比。
+
+## P5.6–P5.8 追加防护
+
+iPad 导航关闭无用 GPU 上下文探测，但不得因此把 Friday 的独立光学层误判成“不支持”，所以 Shell 不写全局 `data-render-displacement="disabled"`；保留已冻结材质和视觉层。Friday 压力观察在浏览器支持 longtask 时包括 WebKit 玻璃，不强行假设 Safari 支持这项 API；能力不足走既有能力降级。NativeOptics 的 pagehide 状态与 IntersectionObserver 共同判定，不允许隐藏页面被后来 observer 回调错误重启动画；恢复时遵循当前可见性。

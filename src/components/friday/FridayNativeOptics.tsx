@@ -51,10 +51,11 @@ export function FridayNativeOptics({
         threshold: .01,
       });
     observer?.observe(canvas);
-    const onVisibility = () => handle.setVisible(!document.hidden);
+    let pageHidden = false;
+    const onVisibility = () => handle.setVisible(!pageHidden && !document.hidden);
     document.addEventListener('visibilitychange', onVisibility);
-    const onPageHide = () => handle.stop();
-    const onPageShow = () => onVisibility();
+    const onPageHide = () => { pageHidden = true; handle.stop(); };
+    const onPageShow = () => { pageHidden = false; onVisibility(); };
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
     onVisibility();

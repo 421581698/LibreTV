@@ -34,6 +34,9 @@ describe('P5 iPad homepage and Friday no-regression contracts', () => {
   it('avoids allocating GPU probe contexts in the shell and frees glass frames on pagehide', () => {
     expect(shell).toContain('selectRenderPolicy(detectLightweightRenderCapabilities())');
     expect(shell).not.toContain('selectRenderPolicy(detectRenderCapabilities())');
+    expect(shell).toContain('delete root.dataset.renderDisplacement;');
+    const provider = readFileSync(resolve(process.cwd(), 'src/components/friday/FridayGlassProvider.tsx'), 'utf8');
+    expect(provider).toContain('(!capabilities.optical && !capabilities.webkit)');
     expect(optics).toContain("window.addEventListener('pagehide', onPageHide)");
     expect(optics).toContain("window.removeEventListener('pagehide', onPageHide)");
     expect(optics).toContain('handle.destroy()');

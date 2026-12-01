@@ -83,7 +83,9 @@ export function FridayGlassProvider({ children }: { children: ReactNode }) {
   }, [preferences, ready]);
 
   useEffect(() => {
-    if (!capabilities.optical || preferences.quality !== 'auto' || typeof PerformanceObserver === 'undefined' ||
+    // Safari's WebKit glass has a Canvas edge layer too; protect it from
+    // main-thread pressure just like Chromium optics, when longtask is supported.
+    if ((!capabilities.optical && !capabilities.webkit) || preferences.quality !== 'auto' || typeof PerformanceObserver === 'undefined' ||
       !PerformanceObserver.supportedEntryTypes?.includes('longtask')) return;
     let recovery: number | undefined;
     let recent: number[] = [];
@@ -102,7 +104,7 @@ export function FridayGlassProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(recovery);
       setUnderPressure(false);
     };
-  }, [capabilities.optical, preferences.quality]);
+  }, [capabilities.optical, capabilities.webkit, preferences.quality]);
 
   useEffect(() => {
     if (!failed || attemptedRecovery.current) return;
