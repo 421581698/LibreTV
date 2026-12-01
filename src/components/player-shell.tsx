@@ -156,6 +156,8 @@ export interface PlayerSkipApi {
   isPaused(): boolean;
   getPlaybackRate(): number;
   setPlaybackRate(rate: number): void;
+  /** Fail closed if customized source-specific sound/track cannot be preserved automatically. */
+  canAutoSwitchWithAudio?(): boolean;
 }
 
 interface PlayerShellProps {
@@ -313,6 +315,8 @@ export function PlayerShell({
   const experimentalHlsControllerRef = useRef<ExperimentalHlsAudioController | null>(null);
   // A golden card indicates a selected compatible delivery path, not certified speaker/display output.
   const [dolbyCardChoice, setDolbyCardChoice] = useState<{ url: string; vision: boolean; audio: boolean }>({ url: '', vision: false, audio: false });
+  const dolbyCardChoiceRef = useRef(dolbyCardChoice);
+  dolbyCardChoiceRef.current = dolbyCardChoice;
   const [dolbyCardStatus, setDolbyCardStatus] = useState('选择支持的 Dolby 片源后，可优先使用设备原生解码。');
   const [cinemaStartup,setCinemaStartup] = useState<{kind:CinemaStartupKind;route:CinemaStartupRoute;sequence:number}|null>(null);
   const startupSequenceRef = useRef(0);
@@ -2054,6 +2058,21 @@ export function PlayerShell({
       getPlaybackRate: () => {
         const rate = artRef.current?.video?.playbackRate;
         return typeof rate === 'number' && Number.isFinite(rate) ? rate : 1;
+      },
+      canAutoSwitchWithAudio: () => {
+        const enhanced = cinemaSoundActiveRef.current;
+        const dolbyTrack = dolbyCardChoiceRef.current;
+        if (enhanced.audio || enhanced.spatial ||
+            (dolbyTrack.audio && dolbyTrack.url === currentMediaUrlRef.current)) return false;
+        const hls = hlsRef.current;
+        if (hls && hls.audioTracks.length > 1) {
+          const selected = hls.audioTrack;
+          const original = hls.audioTracks.findIndex(track => track.default);
+          // A hand-selected language/codec track cannot be mapped by index
+          // across CMS providers. Never silently replace it with another track.
+          if (selected >= 0 && selected !== original) return false;
+        }
+        return true;
       },
       setPlaybackRate: (rate) => {
         if (!Number.isFinite(rate) || rate < 0.25 || rate > 4) return;

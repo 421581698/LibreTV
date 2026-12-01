@@ -1021,6 +1021,7 @@ function WatchContent() {
         !catalogueReturnId || cinemaMediaPending ||
         !Number.isSafeInteger(currentIndex) || currentIndex < 0 ||
         typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (playerApiRef.current?.canAutoSwitchWithAudio?.() !== true) return;
     const fingerprint = JSON.stringify([sourceKey, vodId, currentIndex, currentUrl]);
     if (standbyDiscoveryStartedRef.current === fingerprint) return;
     standbyDiscoveryStartedRef.current = fingerprint;
@@ -1081,6 +1082,12 @@ function WatchContent() {
     if (reason === 'playback-error') { showManualSources(); return; }
     const fromKey = JSON.stringify([sourceKey, vodId, currentIndex, currentUrl]);
     if (failoverAttemptRef.current === fromKey) return;
+    // Dolby/Spatial processing and explicitly selected HLS audio tracks are
+    // source-bound. Without verified equivalent audio on backup, fail closed.
+    if (playerApiRef.current?.canAutoSwitchWithAudio?.() !== true) {
+      showManualSources();
+      return;
+    }
     failoverAttemptRef.current = fromKey;
     if (!verified || identityAssessment?.status !== 'verified' || !catalogueReturnId ||
         !Number.isSafeInteger(currentIndex) || currentIndex < 0 || cinemaMediaPending) {
