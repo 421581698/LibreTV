@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VideoPrefetcher } from './video-prefetcher';
+import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
 import { parseM3u8Playlist } from './m3u8-parse';
 import { hasCachedSegment, loadCacheSettings, putCachedSegmentResilient } from './video-cache';
 
@@ -165,6 +166,37 @@ describe('prefetch lifecycle and stale write races', () => {
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     pf.stop();
+  });
+
+  it('waits for real foreground HLS to free bandwidth rather than dropping the next fragment', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/ipad-edition/watch' } });
+    vi.stubGlobal('navigator', { connection: { effectiveType: '4g' } });
+    vi.mocked(loadCacheSettings).mockReturnValue({ enabled: true, horizonSeconds: 300,
+      maxBytesPerEpisode: 1000, maxTotalBytes: 10000 });
+    vi.mocked(parseM3u8Playlist).mockResolvedValue({
+      byterange: false, segments: [{ url: 'https://video.example/forward.ts', duration: 6 }],
+    } as Awaited<ReturnType<typeof parseM3u8Playlist>>);
+    vi.mocked(hasCachedSegment).mockResolvedValue(false);
+    vi.mocked(putCachedSegmentResilient).mockResolvedValue('ok');
+    const fetchSpy = vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const scheduler = getCinemaStreamingScheduler();
+    scheduler.invalidate();
+    const foreground = scheduler.acquire('playback')!;
+    const pf = new VideoPrefetcher();
+    try {
+      pf.ensure(options('busy-foreground'));
+      await vi.waitFor(() => expect(pf.getStats().state).toBe('running'));
+      expect(fetchSpy).not.toHaveBeenCalled();
+      foreground.release();
+      await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(pf.getStats().cached).toBe(1);
+    } finally {
+      pf.stop();
+      foreground.release();
+      scheduler.invalidate();
+    }
   });
 
 });
