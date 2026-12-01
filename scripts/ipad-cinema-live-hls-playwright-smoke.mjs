@@ -91,8 +91,9 @@ try {
   await video.waitFor({state:'attached',timeout:45000});
   // Record measured Preview browser evidence; no raw media URLs or identifying data.
   async function beginAudit(label) {
-    await video.evaluate((name) => {
-      const node = document.querySelector('.netflix-player-frame video');
+    // Playwright Locator.evaluate passes the element as its FIRST parameter.
+    // Explicitly use the second parameter for a stable, reportable scenario label.
+    await video.evaluate((node, name) => {
       if (!node) throw new Error('No playback element for performance audit');
       const started = performance.now();
       const metrics = { label: name, firstFrameMs: null, stalls: 0, totalStallMs: 0,
