@@ -130,6 +130,13 @@ try {
   }
   for(const [kind,card,title] of [['spatial',2,'CINEMA SPATIAL']]){
     await cards.nth(card).evaluate(button=>button.click());
+    // Wait for actual asynchronous PCM/HRTF activation, not for a UI animation.
+    await page.waitForFunction(() => {
+      const video = document.querySelector('.netflix-player-frame video');
+      const spatial = [...document.querySelectorAll('.cinema-v4-dolby-card')]
+        .find(button => button.textContent?.includes('空间音频'));
+      return Boolean(video?.muted && spatial?.getAttribute('aria-pressed') === 'true');
+    }, null, { timeout: 12000, polling: 100 });
     if(await overlay.count()) throw Error('Compact AV panel started full-video animation');
     const result=await page.locator('.netflix-player-frame video').evaluate((video,expectedKind)=>({
       kind:expectedKind, videoMuted:video.muted,videoWidth:video.videoWidth,
