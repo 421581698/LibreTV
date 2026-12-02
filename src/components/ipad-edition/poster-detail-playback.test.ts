@@ -52,10 +52,11 @@ describe('iPad Edition poster navigation and explicit playback', () => {
     expect(bangumiDetail).toContain("fetch('/api/bangumi/subject?'");
     const startIndex = bangumiDetail.indexOf('const startPlayback = async () => {');
     expect(bangumiDetail.slice(0, startIndex)).not.toContain('api.search(');
-    expect(bangumiDetail.slice(startIndex)).toContain('findMediaResource(');
+    expect(bangumiDetail.slice(0, startIndex)).toContain('findMediaRouteDecision(coreMedia,');
+    expect(bangumiDetail.slice(startIndex)).toContain('findMediaRouteDecision(coreMedia,');
   });
 
-  it('TMDB scans providers on detail while Bangumi retains explicit play fallback', () => {
+  it('both TMDB and Bangumi scan in detail and keep the actual Play action explicit', () => {
     const tmdbStart = tmdbDetail.indexOf('const startPlayback = async () => {');
     expect(tmdbDetail.slice(0, tmdbStart)).not.toContain('api.search(');
     expect(tmdbDetail.slice(0, tmdbStart)).toContain('findMediaRouteDecision(earlyMedia,');

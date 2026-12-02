@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { fromBangumiMedia } from '@/core/adapters/bangumi';
 import { resolveMedia } from '@/core/media/resolve-media';
-import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
+import { findMediaRouteDecision, appendMediaIdentityParams } from '@/core/playback/verified-media';
 import { IpadCinemaDetailLayout } from '@/components/ipad-edition/IpadCinemaDetailLayout';
 import { IpadCinemaCastRow } from '@/components/ipad-edition/IpadCinemaCastRow';
 import { rankMovieCandidatesByQuality } from '@/lib/playback-telemetry';
@@ -53,6 +53,8 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const [status, setStatus] = useState('');
   const [retry, setRetry] = useState(0);
   const playbackRequest = useRef<AbortController | null>(null);
+  const routeScan = useRef<{ mediaId: string; sources: SourceConfig[]; yellowFilter: boolean;
+    controller: AbortController; promise: ReturnType<typeof findMediaRouteDecision> } | null>(null);
   useEffect(() => () => playbackRequest.current?.abort(), []);
   const [tmdbArtwork, setTmdbArtwork] = useState<{
     id: number;
@@ -67,6 +69,25 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
       && !isSourceDisabled({ sourceHealth }, source.key)
       && !isInDisabledSubscription({ subscriptions }, source.key))),
   [selectedKeys, customAPIs, envSources, sourceHealth, subscriptions]);
+
+  // The subject identity must arrive before searching (movie vs series matters).
+  // Search runs during detail browsing; selection completes before any preload.
+  useEffect(() => {
+    if (!coreMedia?.aliases.length || !sources.length) return;
+    const controller = new AbortController();
+    const promise = findMediaRouteDecision(coreMedia, {
+      sources, yellowFilter, signal: controller.signal, budgetMs: 17_000,
+      routeEvidence: { sourceHealth: playbackHealth, resourceHealth: playbackResourceHealth, qualityMap },
+      rank: items => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
+        Date.now(), playbackResourceHealth),
+    });
+    const entry = { mediaId: coreMedia.id, sources, yellowFilter, controller, promise };
+    routeScan.current = entry;
+    return () => {
+      controller.abort();
+      if (routeScan.current === entry) routeScan.current = null;
+    };
+  }, [coreMedia, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -139,11 +160,17 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
       // Bangumi names belong to the same subject ID; no guessed title aliases.
       if (!coreMedia) throw new Error('影视档案尚未加载完成');
       const title = coreDisplay?.title || titleFallback;
-      const match = await findMediaResource(coreMedia, { sources, yellowFilter, signal: controller.signal,
-        rank: (items) => rankMovieCandidatesByQuality(
-          items, qualityMap, playbackHealth, Date.now(), playbackResourceHealth,
-        ),
+      const warm = routeScan.current;
+      const prepared = warm && warm.mediaId === coreMedia.id && warm.sources === sources &&
+        warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
+        ? await warm.promise : undefined;
+      const decision = prepared ?? await findMediaRouteDecision(coreMedia, {
+        sources, yellowFilter, signal: controller.signal, budgetMs: 17_000,
+        routeEvidence: { sourceHealth: playbackHealth, resourceHealth: playbackResourceHealth, qualityMap },
+        rank: items => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
+          Date.now(), playbackResourceHealth),
       });
+      const match = decision.primary;
       if (controller.signal.aborted) return;
       if (!match) {
         setStatus('未找到通过身份核验且包含可播放分集的资源，请稍后重试。');
