@@ -60,3 +60,7 @@ export async function probeCinemaMedia(request:CinemaMediaProbeRequest):Promise<
     active=false;
   }
 }
+
+// The poster-detail multi-point probe shares the established media-probe facade.
+export { probeCinemaMediaPoints, safeCinemaSampleUrl } from './media-probe-series';
+export type { CinemaMultiPointResult } from './media-probe-series';
