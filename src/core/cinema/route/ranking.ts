@@ -75,3 +75,71 @@ export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
       (b.score??0)-(a.score??0)||a.index-b.index;
   }).map(({index:_index,...entry})=>entry);
 }
+
+
+import type { LiveProbeResult } from '@/lib/client-api';
+import type { CinemaMultiPointResult } from './media-probe-series';
+
+export interface CinemaDiscoveryCandidate extends CinemaRouteCandidate {
+  readonly segmentVerified?: boolean;
+  readonly liveProbe?: LiveProbeResult;
+  readonly multiPoint?: CinemaMultiPointResult;
+}
+
+export interface CinemaDiscoveryRank<T> {
+  candidate: T;
+  /** Decoded height only when observed by the player on this exact resource. */
+  decodedHeight?: number;
+  /** HLS declaration is not proof of decoded output. */
+  declaredHeight?: number;
+  /** True / false only when independent samples and rendition bitrate permit assessment. */
+  sustainable: boolean | null;
+  /** Number of successfully sampled independent segments or ranges. */
+  sampleCount: number;
+}
+
+/**
+ * Route discovery ranks by observed sustainability, decoded quality, and
+ * independent samples before declared quality or stale provider averages.
+ * There are no side effects, no invented Dolby/HDR support and no fixed
+ * score percentages. Unknown never means proven safe.
+ */
+export function rankCinemaDiscoveryRoutes<T extends CinemaDiscoveryCandidate>(
+  candidates: readonly T[], evidence: CinemaRouteEvidence, now = Date.now(),
+): CinemaDiscoveryRank<T>[] {
+  return candidates.map((candidate, index) => {
+    const historical = evidenceFor(candidate.sourceKey, candidate.vodId, evidence, now);
+    const raw = evidence.qualityMap[candidate.sourceKey + ':' + candidate.vodId];
+    const quality = raw && isQualityEntryFresh(raw, now) && !raw.error ? raw : undefined;
+    const decodedHeight = quality?.from === 'play' && quality.height &&
+      Number.isFinite(quality.height) && quality.height > 0 ? quality.height : undefined;
+    const declaredHeight = candidate.multiPoint?.declaredHeight ??
+      (quality?.from === 'probe' ? quality.height : undefined);
+    const bitRate = candidate.multiPoint?.declaredBitrateKbps;
+    const sampleRate = candidate.multiPoint?.sampledKbpsMin;
+    const independent = (candidate.multiPoint?.sampleCount ?? 0) >= 2;
+    const sustainable = independent && sampleRate && bitRate &&
+      Number.isFinite(sampleRate) && Number.isFinite(bitRate) && bitRate > 0
+      ? sampleRate >= bitRate * 1.5 : null;
+    const rate = independent ? sampleRate : undefined;
+    const historicalStability = historical && Number.isFinite(historical.stallsPerHour ?? 0) &&
+      Number.isFinite(historical.fatalErrorsPerHour ?? 0)
+      ? Math.max(0, 100 - Math.min(100, (historical.stallsPerHour ?? 0) * 5 +
+        (historical.fatalErrorsPerHour ?? 0) * 20)) : 0;
+    return { candidate, decodedHeight, declaredHeight, sustainable,
+      sampleCount: candidate.multiPoint?.sampleCount ?? 0,
+      index, rate: rate ?? 0, stability: historicalStability,
+      hasSegment: candidate.segmentVerified ? 1 : 0 };
+  }).sort((a, b) => {
+    const sustainableRank = (v: typeof a) => v.sustainable === true ? 2 :
+      v.sustainable === null ? 1 : 0;
+    return sustainableRank(b) - sustainableRank(a) ||
+      Number(Boolean(b.decodedHeight)) - Number(Boolean(a.decodedHeight)) ||
+      (b.decodedHeight ?? 0) - (a.decodedHeight ?? 0) ||
+      b.hasSegment - a.hasSegment ||
+      b.sampleCount - a.sampleCount ||
+      (b.declaredHeight ?? 0) - (a.declaredHeight ?? 0) ||
+      b.rate - a.rate || b.stability - a.stability || a.index - b.index;
+  }).map(({ index: _index, rate: _rate, stability: _stability,
+    hasSegment: _hasSegment, ...entry }) => entry);
+}
