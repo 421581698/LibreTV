@@ -1077,7 +1077,6 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
   height: 100%;
   object-fit: contain !important;
   object-position: center !important;
-  transform: none;
 }
 /* The frozen panel replaces, rather than overlaps, the ordinary player chrome. */
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-frozen-split :is(
