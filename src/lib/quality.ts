@@ -50,7 +50,8 @@ export function isRetryableTimeout(error?: string): boolean {
  */
 export function isQualityEntryFresh(entry: QualityEntry, now = Date.now()): boolean {
   const ttl = entry.error ? QUALITY_FAIL_TTL_MS : QUALITY_TTL_MS;
-  return now - entry.timestamp < ttl;
+  return Number.isFinite(now) && Number.isFinite(entry.timestamp) &&
+    entry.timestamp <= now && now - entry.timestamp < ttl;
 }
 
 /** 缓存键：按「源 + 影片」，同一源的不同剧画质不同，不能按源整体记录 */

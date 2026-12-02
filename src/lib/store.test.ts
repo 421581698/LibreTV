@@ -6,6 +6,7 @@ vi.mock('./db', () => ({
   clearLiveProbeResultsDb: vi.fn(async () => {}),
   loadLiveProbeResults: vi.fn(async () => ({})),
   saveLiveProbeResults: vi.fn(async () => {}),
+  replaceLiveProbeResults: vi.fn(async () => {}),
 }));
 
 import { isInDisabledSubscription, isSourceDisabled, keyBelongsToSubscription, SOURCE_DISABLE_LADDER, subKeyPrefix, useAppStore } from './store';

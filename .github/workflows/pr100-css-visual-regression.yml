@@ -1,0 +1,127 @@
+name: PR100 CSS Visual Regression (isolated, no deployment)
+
+on:
+  push:
+    branches:
+      - feature/ipad-css-important-cleanup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr100-css-visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipad-css-visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify unchanged iPad UI and playback source against audited PR99 baseline
+        run: |
+          set -euo pipefail
+          BASELINE=f343621da546553bccf0dd989c75893f5bbcda43
+          git cat-file -e "${BASELINE}^{commit}" || git fetch --depth=1 origin "$BASELINE"
+          git diff --exit-code "$BASELINE" HEAD -- src/app/ipad-edition src/components/ipad-edition src/app/watch/page.tsx src/components/watch src/components/player-shell.tsx src/lib/ipad-edition
+          echo "PR99 UI/search/player/CSS source unchanged: $BASELINE"
+      - name: Install project dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Parse and audit all iPad route CSS files
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import postcss from 'postcss';
+          const root = 'src/app/ipad-edition';
+          const files = fs.readdirSync(root).filter(x => x.endsWith('.css'));
+          const result = [];
+          for (const file of files) {
+            const content = fs.readFileSync(path.join(root, file), 'utf8');
+            const parsed = postcss.parse(content, {from: file});
+            result.push({file, nodes: parsed.nodes.length, important: (content.match(/!important/g) || []).length});
+          }
+          const main = result.find(x => x.file === 'ipad-edition.css');
+          if (!main || main.important !== 251) throw new Error('PR99 frozen CSS baseline drift: ' + main?.important);
+          console.log(JSON.stringify(result, null, 2));
+          NODE
+      - name: Install isolated browser runner
+        run: npm install --no-save --package-lock=false playwright@1.55.0
+      - name: Install Chromium and WebKit with OS dependencies
+        run: npx playwright install --with-deps chromium webkit
+      - name: Build exact HEAD for local preview only
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run build
+      - name: Start local Next.js and verify route
+        run: |
+          mkdir -p artifacts/pr100-css-visual
+          npm run start > artifacts/pr100-css-visual/server.log 2>&1 &
+          echo $! > artifacts/pr100-css-visual/server.pid
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8080/ipad-edition > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          tail -100 artifacts/pr100-css-visual/server.log
+          exit 1
+      - name: Chromium and WebKit iPad landscape/portrait search, home and watch visual smoke
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { chromium, webkit } from 'playwright';
+          const out = 'artifacts/pr100-css-visual';
+          fs.mkdirSync(out, {recursive:true});
+          const summary = {head: process.env.GITHUB_SHA, baseline: 'f343621da546553bccf0dd989c75893f5bbcda43', checks:[], failures:[]};
+          const engines = [['chromium',chromium],['webkit',webkit]];
+          try {
+            for (const [engine, binary] of engines) {
+              const browser = await binary.launch({headless:true});
+              try {
+                for (const view of [{name:'landscape',width:1024,height:768},{name:'portrait',width:768,height:1024}]) {
+                  const context = await browser.newContext({viewport:view,deviceScaleFactor:1,isMobile:engine === 'webkit',hasTouch:true});
+                  try {
+                    for (const route of [{name:'home',path:'/ipad-edition',target:'.ipad-edition__home'},{name:'search',path:'/ipad-edition/search',target:'.ipad-edition__search-page'},{name:'watch',path:'/ipad-edition/watch',target:'.ipad-edition__main'}]) {
+                      const page = await context.newPage();
+                      const errors = [];
+                      page.on('pageerror', err => errors.push(err.message));
+                      try {
+                        const response = await page.goto('http://127.0.0.1:8080'+route.path,{waitUntil:'domcontentloaded',timeout:45000});
+                        if (!response || response.status() >= 400) throw new Error('HTTP '+response?.status());
+                        await page.locator(route.target).first().waitFor({state:'visible',timeout:30000});
+                        await page.waitForTimeout(700);
+                        const shape = await page.evaluate(() => ({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,mainWidth:document.querySelector('.ipad-edition__main')?.getBoundingClientRect().width,bodyText:document.body.innerText.slice(0,180)}));
+                        if (shape.scrollWidth > shape.width + 8) throw new Error('Document horizontal overflow '+JSON.stringify(shape));
+                        if (errors.length) throw new Error('Browser JS exception: '+errors.join(' | '));
+                        if (route.name === 'search' && await page.locator('.ipad-edition__search-form input').count() === 0) throw new Error('Missing search input');
+                        if (route.name === 'watch' && !new URL(page.url()).pathname.startsWith('/ipad-edition')) throw new Error('Player route escaped iPad Edition');
+                        const name = `${engine}-${view.name}-${route.name}`;
+                        await page.screenshot({path:out+'/'+name+'.png',fullPage:false});
+                        summary.checks.push({name,ok:true,...shape});
+                      } catch (e) {
+                        summary.failures.push({name:`${engine}-${view.name}-${route.name}`,error:String(e)});
+                        await page.screenshot({path:out+`/${engine}-${view.name}-${route.name}-failure.png`}).catch(()=>{});
+                      } finally { await page.close(); }
+                    }
+                  } finally { await context.close(); }
+                }
+              } finally { await browser.close(); }
+            }
+          } catch(e) { summary.failures.push({name:'browser-runtime',error:String(e)}); }
+          finally {fs.writeFileSync(out+'/results.json',JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));}
+          if (summary.failures.length || summary.checks.length !== 12) process.exitCode=1;
+          NODE
+      - name: Upload visual evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr100-css-visual-${{ github.sha }}
+          path: artifacts/pr100-css-visual/
+          retention-days: 30
+          if-no-files-found: warn

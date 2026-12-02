@@ -6,7 +6,7 @@ import type { QualityEntry, SourceConfig, LiveSourceConfig, SourceSearchOutcome 
 import { mergePlaybackHealth, type PlaybackSample } from './playback-telemetry';
 import { migrateSkipMarks, type SkipMark, type SkipSegment } from './skip-marks';
 import { isQualityEntryFresh, mergeQualityEntries, qualityKey } from './quality';
-import { clearLiveProbeResultsDb, loadLiveProbeResults, saveLiveProbeResults } from './db';
+import { clearLiveProbeResultsDb, loadLiveProbeResults, replaceLiveProbeResults, saveLiveProbeResults } from './db';
 import { PERSIST_KEY, createThrottledStorage } from './persist-storage';
 
 /**
@@ -981,9 +981,16 @@ export async function hydrateLiveProbeResults(): Promise<void> {
       if (now - e.timestamp < LIVE_PROBE_TTL_MS) fresh[url] = e;
     }
     // 全量比对后整体覆写，同时覆盖「旧快照搬迁」与「表内过期行清理」两种情况
-    await clearLiveProbeResultsDb();
-    await saveLiveProbeResults(fresh);
-    useAppStore.setState({ liveProbeResults: fresh });
+    await replaceLiveProbeResults(fresh);
+    // Do not overwrite probes added while the IndexedDB read/write was pending.
+    useAppStore.setState((state) => {
+      const current = { ...fresh };
+      for (const [url, entry] of Object.entries(state.liveProbeResults)) {
+        if (now - entry.timestamp < LIVE_PROBE_TTL_MS &&
+            (!current[url] || entry.timestamp >= current[url].timestamp)) current[url] = entry;
+      }
+      return { liveProbeResults: current };
+    });
   } catch {
     // 隐私模式 / IndexedDB 被禁用：放弃持久化，不影响内存态
   }

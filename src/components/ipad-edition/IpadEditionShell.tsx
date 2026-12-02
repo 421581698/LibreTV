@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FridayGlassSelection } from '@/components/friday/FridayGlassSelection';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
 import { attachEnvironmentEngine } from '@/lib/ipad-edition/environment-engine';
-import { detectRenderCapabilities, selectRenderPolicy } from '@/lib/ipad-edition/render-engine';
+import { resolveIpadNavigationLayout } from '@/lib/ipad-edition/container';
+import { detectLightweightRenderCapabilities, selectRenderPolicy } from '@/lib/ipad-edition/render-engine';
 import { IpadLayoutDiagnostics } from '@/components/ipad-edition/IpadLayoutDiagnostics';
 
 const primaryNavigation = [
@@ -21,7 +23,7 @@ const personalNavigation = [
   { label: '设置', href: '/ipad-edition/settings', icon: 'settings' },
 ] as const;
 
-type NavigationIconName = 'house' | 'user-round' | 'search' | 'panel-left' | 'settings' | 'clapperboard' | 'tv' | 'drama';
+type NavigationIconName = 'house' | 'user-round' | 'search' | 'panel-left' | 'x' | 'settings' | 'clapperboard' | 'tv' | 'drama';
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
   const common = {
@@ -51,6 +53,9 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
   if (name === 'panel-left') {
     return <svg {...common}><rect x="3.5" y="4" width="17" height="16" rx="2.2" /><path d="M9 4v16" /></svg>;
   }
+  if (name === 'x') {
+    return <svg {...common}><path d="m18 6-12 12M6 6l12 12" /></svg>;
+  }
   if (name === 'clapperboard') {
     return <svg {...common}><path d="M4 8h16v12H4zM4 8l2-4h14l-2 4M9 4l3 4m3-4 3 4" /></svg>;
   }
@@ -66,20 +71,58 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 export function IpadEditionShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/ipad-edition';
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarDragOffset, setSidebarDragOffset] = useState(0);
-  const [sidebarDragging, setSidebarDragging] = useState(false);
-  const gestureRef = useRef<{ pointerId: number; startX: number; lastX: number; lastAt: number; width: number; wasOpen: boolean } | null>(null);
+  const [cinemaScrolled, setCinemaScrolled] = useState(false);
+  const [wideLayout, setWideLayout] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const environmentRootRef = useRef<HTMLDivElement | null>(null);
+  const wideLayoutRef = useRef(false);
+
+  useEffect(() => {
+    // Limit this worker to the iPad Edition. It caches only a generic offline
+    // navigation fallback, never video/API/auth responses or the app shell.
+    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator) ||
+        !window.isSecureContext) return;
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    void navigator.serviceWorker.register('/ipad-edition-sw.js', { scope: '/ipad-edition' })
+      .then((registration) => {
+        if (cancelled) return;
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') void registration.update().catch(() => undefined);
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        cleanup = () => document.removeEventListener('visibilitychange', onVisible);
+      }).catch(() => undefined);
+    return () => { cancelled = true; cleanup?.(); };
+  }, []);
 
   useEffect(() => {
     const root = environmentRootRef.current;
     if (!root) return;
+    const updateLayout = () => {
+      const expanded = resolveIpadNavigationLayout(root.getBoundingClientRect().width) === 'expanded';
+      // Content and artwork can change the observed height after the drawer opens.
+      // Only crossing the width breakpoint should reset navigation state.
+      if (wideLayoutRef.current === expanded) return;
+      wideLayoutRef.current = expanded;
+      setWideLayout(expanded);
+      setSidebarOpen(false);
+    };
+    updateLayout();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateLayout) : null;
+    observer?.observe(root);
+    window.addEventListener('resize', updateLayout, { passive: true });
     const detachEnvironment = attachEnvironmentEngine(root);
-    const renderPolicy = selectRenderPolicy(detectRenderCapabilities());
+    const renderPolicy = selectRenderPolicy(detectLightweightRenderCapabilities());
     root.dataset.renderBackend = renderPolicy.backend;
-    root.dataset.renderDisplacement = renderPolicy.allowDisplacement ? 'enabled' : 'disabled';
+    // The shell no longer probes WebGL. Its CSS policy must not claim the
+    // independent Friday glass engine lacks displacement support; doing so
+    // globally hides its optical slot even on capable iPads.
+    delete root.dataset.renderDisplacement;
     root.dataset.renderMotion = renderPolicy.allowContinuousAnimation ? 'enabled' : 'reduced';
     return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateLayout);
       detachEnvironment();
       delete root.dataset.renderBackend;
       delete root.dataset.renderDisplacement;
@@ -88,75 +131,63 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    setSidebarOpen(false);
-    setSidebarDragOffset(0);
+    if (pathname !== '/ipad-edition') {
+      setCinemaScrolled(false);
+      return;
+    }
+    const updateScrollState = () => setCinemaScrolled(window.scrollY > 200);
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    return () => window.removeEventListener('scroll', updateScrollState);
   }, [pathname]);
+
   useEffect(() => {
-    if (!sidebarOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSidebarOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidebarOpen]);
-
-  const beginSidebarGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' || !event.isPrimary || isChromeHidden) return;
-    const sidebar = document.querySelector<HTMLElement>('.ipad-nav__sidebar');
-    const width = sidebar?.getBoundingClientRect().width ?? 280;
-    const target = event.target as HTMLElement;
-    const startedOnSidebar = Boolean(target.closest('.ipad-nav__sidebar'));
-    const startedAtEdge = event.clientX <= 24;
-    if (sidebarOpen ? !startedOnSidebar : !startedAtEdge) return;
-    gestureRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      lastX: event.clientX,
-      lastAt: event.timeStamp,
-      width,
-      wasOpen: sidebarOpen,
-    };
-    setSidebarDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const moveSidebarGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    const delta = event.clientX - gesture.startX;
-    const offset = gesture.wasOpen ? Math.min(0, Math.max(-gesture.width, delta)) : Math.max(0, Math.min(gesture.width, delta));
-    gesture.lastX = event.clientX;
-    gesture.lastAt = event.timeStamp;
-    setSidebarDragOffset(offset);
-    event.preventDefault();
-  };
-
-  const finishSidebarGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    const delta = event.clientX - gesture.startX;
-    const elapsed = Math.max(1, event.timeStamp - gesture.lastAt);
-    const velocity = (event.clientX - gesture.lastX) / elapsed;
-    const threshold = gesture.width * 0.28;
-    const shouldOpen = gesture.wasOpen
-      ? !(delta < -threshold || velocity < -0.45)
-      : delta > threshold || velocity > 0.45;
-    setSidebarOpen(shouldOpen);
-    setSidebarDragOffset(0);
-    setSidebarDragging(false);
-    gestureRef.current = null;
-  };
-
-  const cancelSidebarGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (gestureRef.current?.pointerId !== event.pointerId) return;
-    gestureRef.current = null;
-    setSidebarDragOffset(0);
-    setSidebarDragging(false);
-  };
-
+    // Route changes must never carry an expanded navigation panel into the next page.
+    setSidebarOpen(false);
+  }, [pathname]);
   const isPlayerRoute = pathname === '/ipad-edition/watch' || pathname.startsWith('/ipad-edition/watch/');
+  const isChromeHidden = isPlayerRoute;
+
+  useEffect(() => {
+    if (isChromeHidden || !sidebarOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const sidebar = document.getElementById('ipad-edition-sidebar');
+    const focusable = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ) ?? []).filter((element) => element.offsetParent !== null);
+    focusable()[0]?.focus({ preventScroll: true });
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSidebarOpen(false);
+            return;
+      }
+      if (event.key !== 'Tab') return;
+      const elements = focusable();
+      if (!elements.length) return;
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      const current = document.activeElement;
+      if (event.shiftKey && (current === first || !sidebar?.contains(current))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (current === last || !sidebar?.contains(current))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      menuButtonRef.current?.focus({ preventScroll: true });
+    };
+  }, [sidebarOpen, isChromeHidden]);
+
   const isDetailRoute = pathname === '/ipad-edition/detail' || pathname.startsWith('/ipad-edition/detail/');
-  const isChromeHidden = isPlayerRoute || isDetailRoute;
   const allNavigation = [...primaryNavigation, ...personalNavigation];
   const activeHref = allNavigation.find((item) => item.href !== '/ipad-edition' && pathname.startsWith(item.href))?.href
     ?? (pathname === '/ipad-edition' ? '/ipad-edition' : '');
@@ -168,15 +199,11 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
       data-ipad-edition="true"
       data-ipad-player={isPlayerRoute ? 'true' : undefined}
       data-ipad-detail={isDetailRoute ? 'true' : undefined}
+      data-ipad-home={pathname === '/ipad-edition' ? 'true' : undefined}
+      data-ipad-scrolled={cinemaScrolled ? 'true' : 'false'}
       data-ipad-sidebar-open={sidebarOpen ? 'true' : 'false'}
-      data-ipad-sidebar-dragging={sidebarDragging ? 'true' : 'false'}
-      onPointerDown={beginSidebarGesture}
-      onPointerMove={moveSidebarGesture}
-      onPointerUp={finishSidebarGesture}
-      onPointerCancel={cancelSidebarGesture}
-      style={{ '--ipad-sidebar-drag': `${sidebarDragOffset}px` } as CSSProperties}
+      data-ipad-layout={wideLayout ? 'expanded' : 'compact'}
     >
-      {!isChromeHidden && <div className="ipad-nav__edge-swipe-zone" aria-hidden="true" />}
 
       {!isChromeHidden && sidebarOpen && (
         <button
@@ -190,21 +217,32 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
       {!isChromeHidden && (
         <LiquidGlassSurface
           as="aside"
+          disableEngine
           variant="panel"
-          cornerRadius={0}
+          cornerRadius={24}
           className={`ipad-nav__sidebar${sidebarOpen ? ' is-open' : ''}`}
           id="ipad-edition-sidebar"
           aria-label="主导航"
           aria-hidden={!sidebarOpen}
           inert={!sidebarOpen}
         >
-          <Link className="ipad-nav__brand" href="/ipad-edition" tabIndex={sidebarOpen ? 0 : -1}>
+          <Link className="ipad-nav__brand" aria-label="LibreTV 首页" href="/ipad-edition" tabIndex={sidebarOpen ? 0 : -1}>
             <span className="ipad-nav__brand-mark">L</span>
             <span className="ipad-nav__brand-copy">
               <strong>LibreTV</strong>
               <small>YOUR CINEMA</small>
             </span>
           </Link>
+          <button
+            type="button"
+            className="ipad-nav__collapse-button"
+            aria-label="收起侧边栏"
+            title="收起侧边栏"
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <svg className="ipad-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+          </button>
 
           <p className="ipad-nav__section-label">主导航</p>
           <nav className="ipad-nav__links" aria-label="主要内容">
@@ -212,6 +250,8 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-label={item.label}
+                title={item.label}
                 tabIndex={sidebarOpen ? 0 : -1}
                 className={activeHref === item.href ? 'is-active' : ''}
                 aria-current={activeHref === item.href ? 'page' : undefined}
@@ -229,6 +269,8 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-label={item.label}
+                title={item.label}
                 tabIndex={sidebarOpen ? 0 : -1}
                 className={activeHref === item.href ? 'is-active' : ''}
                 aria-current={activeHref === item.href ? 'page' : undefined}
@@ -249,8 +291,10 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
       <main className="ipad-edition__main">
         {!isChromeHidden && (
           <header className="ipad-nav__topbar">
-            <LiquidGlassSurface as="div" variant="panel" cornerRadius={999} className="ipad-nav__topbar-inner">
+            <LiquidGlassSurface as="div" disableEngine variant="dock" cornerRadius={999} className="ipad-nav__topbar-inner">
+              <FridayGlassSelection selection={sidebarOpen ? 'sidebar' : activeHref} />
               <button
+                ref={menuButtonRef}
                 className={`ipad-nav__capsule-action ipad-nav__menu-button${sidebarOpen ? ' is-active' : ''}`}
                 type="button"
                 aria-label={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
@@ -269,7 +313,6 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               >
                 <NavigationIcon name="house" />
               </Link>
-
               <Link
                 className={`ipad-nav__capsule-action${activeHref === '/ipad-edition/search' ? ' is-active' : ''}`}
                 href="/ipad-edition/search"
@@ -278,7 +321,6 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               >
                 <NavigationIcon name="search" />
               </Link>
-
               <Link
                 className={`ipad-nav__capsule-action${activeHref === '/ipad-edition/library' ? ' is-active' : ''}`}
                 href="/ipad-edition/library"
@@ -292,7 +334,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
         )}
         {children}
       </main>
-      <IpadLayoutDiagnostics />
+      {!isChromeHidden && <IpadLayoutDiagnostics />}
     </div>
   );
 }

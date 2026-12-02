@@ -1,20 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { DoubanItem, SearchResultItem } from '../types';
 import { createPosterAsset, fromBangumiItem, fromCmsArtwork, fromCmsSearchResult, fromDoubanItem, fromEpisodeArtwork } from './poster-source';
-import { classifyPosterAspect, inferPosterImageKind, withPosterDimensions } from './poster-normalizer';
+import { classifyPosterAspect, inferPosterImageKind, matchesArtworkOrientation, meetsMinimumImageWidth, withPosterDimensions } from './poster-normalizer';
+import { selectPreferredTmdbBackdrop, selectPreferredTmdbPoster } from './tmdb-poster-preference';
 
 describe('poster source adapters', () => {
   const douban: DoubanItem = { id: '1292052', title: '肖申克的救赎', cover: 'https://img3.doubanio.com/p.jpg' };
 
-  it('preserves real provider identity and original image URL', () => {
-    expect(fromDoubanItem(douban)).toMatchObject({
-      id: 'douban:1292052:poster',
-      provider: 'douban',
-      providerItemId: '1292052',
-      originalUrl: douban.cover,
-      rights: 'unknown',
-      kind: 'poster',
-    });
+  it('does not emit poster assets from the disabled Douban provider', () => {
+    expect(fromDoubanItem(douban)).toBeUndefined();
   });
 
   it('uses distinct provider namespaces for Bangumi and Douban', () => {
@@ -58,7 +52,7 @@ describe('poster source adapters', () => {
   });
 
   it('keeps rights unknown unless an explicit rights declaration is provided', () => {
-    expect(fromDoubanItem(douban)?.rights).toBe('unknown');
+    expect(fromBangumiItem(douban)?.rights).toBe('unknown');
     expect(createPosterAsset({
       provider: 'tmdb', providerItemId: '1', title: 'x',
       imageUrl: 'https://image.example/x.jpg', rights: 'restricted',
@@ -75,7 +69,7 @@ describe('poster dimension normalization', () => {
   });
 
   it('adds measured dimensions while retaining the exact original URL', () => {
-    const asset = fromDoubanItem({ id: '1', title: 'x', cover: 'https://img.example/x.jpg' })!;
+    const asset = fromBangumiItem({ id: '1', title: 'x', cover: 'https://img.example/x.jpg' })!;
     expect(withPosterDimensions(asset, 600, 900)).toMatchObject({
       originalUrl: asset.originalUrl, width: 600, height: 900,
       aspectRatio: 2 / 3, aspectClass: 'portrait',
@@ -86,5 +80,89 @@ describe('poster dimension normalization', () => {
     expect(inferPosterImageKind(600, 900)).toBe('poster');
     expect(inferPosterImageKind(1600, 900)).toBe('backdrop');
     expect(inferPosterImageKind()).toBe('unknown');
+  });
+
+  it('accepts only decoded images that meet the minimum source width', () => {
+    expect(meetsMinimumImageWidth(1600, 1000)).toBe(true);
+    expect(meetsMinimumImageWidth(800, 1000)).toBe(false);
+    expect(meetsMinimumImageWidth(0, 1000)).toBe(false);
+    expect(meetsMinimumImageWidth(Number.NaN, 1000)).toBe(false);
+  });
+
+  it('rejects poster/backdrop orientation mismatches', () => {
+    expect(matchesArtworkOrientation(1000, 1500, 'portrait')).toBe(true);
+    expect(matchesArtworkOrientation(1600, 900, 'landscape')).toBe(true);
+    expect(matchesArtworkOrientation(1600, 900, 'portrait')).toBe(false);
+    expect(matchesArtworkOrientation(900, 1600, 'landscape')).toBe(false);
+  });
+});
+
+describe('TMDB poster language preference', () => {
+  it('prefers Chinese artwork over neutral and English artwork', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: '/english.jpg', iso_639_1: 'en' },
+      { file_path: '/neutral.jpg', iso_639_1: null },
+      { file_path: '/chinese.jpg', iso_639_1: 'zh' },
+    ], '/default.jpg')).toBe('/chinese.jpg');
+  });
+
+  it('uses language-neutral artwork before English when Chinese artwork is absent', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: '/english.jpg', iso_639_1: 'en' },
+      { file_path: '/neutral.jpg', iso_639_1: null },
+    ])).toBe('/neutral.jpg');
+  });
+
+  it('prefers the highest-resolution image even when the localized image is smaller', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: '/small-zh.jpg', iso_639_1: 'zh', width: 342, height: 513 },
+      { file_path: '/large-zh.jpg', iso_639_1: 'zh', width: 2000, height: 3000 },
+      { file_path: '/huge-en.jpg', iso_639_1: 'en', width: 4000, height: 6000 },
+    ])).toBe('/huge-en.jpg');
+  });
+
+  it('rejects square or malformed dimensions when a strict artwork orientation is required', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: '/square.jpg', iso_639_1: 'zh', width: 1000, height: 1000 },
+      { file_path: '/invalid.jpg', iso_639_1: 'zh', width: -1, height: 900 },
+    ])).toBeUndefined();
+    expect(selectPreferredTmdbBackdrop([
+      { file_path: '/almost-square.jpg', iso_639_1: 'zh', width: 1100, height: 1000 },
+    ])).toBeUndefined();
+  });
+
+  it('does not choose landscape artwork for a poster slot when dimensions are known', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: '/landscape.jpg', iso_639_1: 'zh', width: 1600, height: 900 },
+      { file_path: '/portrait.jpg', iso_639_1: 'zh', width: 1000, height: 1500 },
+    ])).toBe('/portrait.jpg');
+  });
+
+  it('uses English artwork only as a secondary fallback, then preserves the localized default', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: '/english.jpg', iso_639_1: 'en' },
+    ], '/localized-default.jpg')).toBe('/english.jpg');
+    expect(selectPreferredTmdbPoster([], '/localized-default.jpg')).toBe('/localized-default.jpg');
+  });
+
+  it('ignores malformed poster paths', () => {
+    expect(selectPreferredTmdbPoster([
+      { file_path: 'javascript:alert(1)', iso_639_1: 'zh' },
+      { file_path: '/english.jpg', iso_639_1: 'en' },
+    ])).toBe('/english.jpg');
+  });
+
+  it('selects the highest-resolution landscape backdrop without mixing poster assets', () => {
+    expect(selectPreferredTmdbBackdrop([
+      { file_path: '/small-backdrop.jpg', iso_639_1: 'zh', width: 1280, height: 720 },
+      { file_path: '/large-backdrop.jpg', iso_639_1: 'zh', width: 3840, height: 2160 },
+      { file_path: '/portrait-poster.jpg', iso_639_1: 'zh', width: 1000, height: 1500 },
+    ])).toBe('/large-backdrop.jpg');
+  });
+
+  it('preserves the existing backdrop only when no valid landscape candidate exists', () => {
+    expect(selectPreferredTmdbBackdrop([
+      { file_path: '/portrait.jpg', iso_639_1: 'zh', width: 1000, height: 1500 },
+    ], '/source-backdrop.jpg')).toBe('/source-backdrop.jpg');
   });
 });

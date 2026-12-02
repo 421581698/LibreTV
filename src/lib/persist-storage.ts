@@ -13,20 +13,22 @@ export const PERSIST_KEY = 'libretv-settings';
 const THROTTLE_MS = 800;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
-let pending: [string, string] | null = null;
+const pending = new Map<string, string>();
 
 function flush(): void {
   if (timer) {
     clearTimeout(timer);
     timer = null;
   }
-  if (!pending) return;
-  const [key, value] = pending;
-  pending = null;
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // 配额不足 / 隐私模式下静默放弃持久化，内存态仍可用
+  if (pending.size === 0) return;
+  const writes = Array.from(pending.entries());
+  pending.clear();
+  for (const [key, value] of writes) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // 配额不足 / 隐私模式下静默放弃持久化，内存态仍可用
+    }
   }
 }
 
@@ -61,14 +63,19 @@ export function createThrottledStorage(): StateStorage {
       }
     },
     setItem: (name, value) => {
-      pending = [name, value];
+      pending.set(name, value);
       if (!timer) timer = setTimeout(flush, THROTTLE_MS);
     },
     removeItem: (name) => {
+      // A pending throttled write must never resurrect a removed key.
+      if (pending.delete(name) && pending.size === 0 && timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
       try {
         localStorage.removeItem(name);
       } catch {
-        // 忽略
+        // Storage may be unavailable; do not schedule a stale write.
       }
     },
   };

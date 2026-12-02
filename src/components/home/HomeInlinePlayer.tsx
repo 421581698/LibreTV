@@ -7,6 +7,7 @@ import { useAppStore, resolveSource } from '@/lib/store';
 import type { SearchResultItem, SourceConfig, VideoDetail } from '@/lib/types';
 import { validateSourceUrl } from '@/lib/utils';
 import { clearProgress, db, progressKeyOf, saveProgress, updateHistoryProgress, upsertHistory } from '@/lib/db';
+import { historyIdFor } from '@/lib/history-id';
 
 const PlayerShell = dynamic(
   () => import('@/components/player-shell').then((module) => module.PlayerShell),
@@ -103,14 +104,14 @@ export function HomeInlinePlayer({
   const handleProgress = useCallback((position: number, duration: number) => {
     if (!item) return;
     void saveProgress(item.sourceKey, item.vodId, episodeIndex, position, duration).catch(() => {});
-    void updateHistoryProgress(item.sourceKey, item.vodId, position, duration).catch(() => {});
+    void updateHistoryProgress(item.sourceKey, item.vodId, position, duration, episodeIndex).catch(() => {});
   }, [item, episodeIndex]);
 
   const getRestorePosition = useCallback(async () => {
     if (!item) return 0;
     const progress = await db.progress.get(progressKeyOf(item.sourceKey, item.vodId, episodeIndex));
     if (progress?.position) return progress.position;
-    const history = await db.history.get(`${item.sourceKey}_${item.vodId}`);
+    const history = await db.history.get(historyIdFor(item.sourceKey, item.vodId));
     return history?.episodeIndex === episodeIndex && history.playbackPosition > 5
       ? history.playbackPosition
       : 0;
@@ -123,7 +124,7 @@ export function HomeInlinePlayer({
       try {
         // Preserve the last saved position while refreshing history metadata.
         // Reset only when the user moves to a different episode.
-        const previous = await db.history.get(`${item.sourceKey}_${item.vodId}`);
+        const previous = await db.history.get(historyIdFor(item.sourceKey, item.vodId));
         if (cancelled) return;
         const sameEpisode = previous?.episodeIndex === episodeIndex;
         await upsertHistory({

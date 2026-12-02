@@ -6,6 +6,7 @@ vi.mock('./db', () => ({
   clearLiveProbeResultsDb: vi.fn(async () => {}),
   loadLiveProbeResults: vi.fn(async () => ({})),
   saveLiveProbeResults: vi.fn(async () => {}),
+  replaceLiveProbeResults: vi.fn(async () => {}),
 }));
 
 // 订阅内容由服务端代理拉取（需登录），测试中直接 mock；

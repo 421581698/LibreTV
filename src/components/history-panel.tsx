@@ -1,5 +1,7 @@
 'use client';
 
+import { historyIdFor } from '@/lib/history-id';
+
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import Link from 'next/link';
@@ -112,7 +114,7 @@ export function HistoryPanel({ open, onClose }: { open: boolean; onClose: () => 
           )}
           <ul className="space-y-2">
             {visible.map((item) => (
-              <HistoryItem key={`${item.sourceKey}_${item.vodId}`} item={item} />
+              <HistoryItem key={historyIdFor(item.sourceKey, item.vodId)} item={item} />
             ))}
           </ul>
         </>

@@ -37,9 +37,17 @@ export class PauseResumeController {
     return this.paused;
   }
 
-  async waitIfPaused(): Promise<void> {
-    if (!this.paused) return;
-    await new Promise<void>((resolve) => this.waiters.push(resolve));
+  async waitIfPaused(signal?: AbortSignal): Promise<void> {
+    if (!this.paused || signal?.aborted) return;
+    await new Promise<void>((resolve) => {
+      const wake = () => {
+        signal?.removeEventListener('abort', wake);
+        this.waiters = this.waiters.filter((waiter) => waiter !== wake);
+        resolve();
+      };
+      this.waiters.push(wake);
+      signal?.addEventListener('abort', wake, { once: true });
+    });
   }
 
   destroy(): void {
@@ -115,6 +123,21 @@ async function fetchSegment(url: string, signal: AbortSignal): Promise<ArrayBuff
  * 取回单个分片（含退避重试）。返回 undefined 表示任务已中止，调用方应直接 return。
  * 4xx 视为源站确定性缺失：立刻抛错并提示换源，不做无谓的退避重试。
  */
+/** Interrupt retry backoff immediately when the user cancels or changes source. */
+export async function waitForSegmentRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+    if (signal.aborted) finish();
+  });
+}
+
 async function fetchSegmentWithRetry(
   url: string,
   index: number,
@@ -129,7 +152,7 @@ async function fetchSegmentWithRetry(
       if (err instanceof SegmentFetchError && !err.retryable) {
         throw new Error(`分片 ${index} 源站缺失（${err.message}），该来源无法完整下载，建议更换来源`);
       }
-      await new Promise((r) => setTimeout(r, 1000 * (retry + 1)));
+      await waitForSegmentRetry(1000 * (retry + 1), signal);
     }
   }
   throw new Error(`分片 ${index} 下载失败（已重试 ${MAX_SEGMENT_RETRIES} 次）`);
@@ -213,7 +236,8 @@ async function runStreamingJob(ctx: {
   }
   for (let i = 1; i <= total; i++) {
     if (signal.aborted) return;
-    await pause.waitIfPaused();
+    await pause.waitIfPaused(signal);
+    if (signal.aborted) return;
     const buffer = await fetchSegmentWithRetry(parsed.segments[i - 1].url, i, signal);
     if (!buffer) return;
     let data: ArrayBuffer = buffer;
@@ -332,7 +356,8 @@ export async function runDirectDownloadJob(opts: DownloadJobOptions): Promise<vo
         await reader.cancel().catch(() => undefined);
         return;
       }
-      await pause.waitIfPaused();
+      await pause.waitIfPaused(signal);
+    if (signal.aborted) return;
       let readTimer: ReturnType<typeof setTimeout> | undefined;
       let next: ReadableStreamReadResult<Uint8Array>;
       try {
@@ -409,10 +434,11 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      parsed = await parseM3u8Playlist(playlistUrl, 0, undefined, { stripLeadAd: true });
+      parsed = await parseM3u8Playlist(playlistUrl, 0, undefined, { stripLeadAd: true, signal: jobSignal });
       lastErr = undefined;
       break;
     } catch (err) {
+      if (jobSignal.aborted) throw err;
       lastErr = err;
     }
   }
@@ -467,12 +493,17 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
   report(current, total, 'downloading');
 
   const worker = async (): Promise<void> => {
-    while (cursor < total) {
+    while (true) {
       if (jobSignal.aborted) return;
-      await pause.waitIfPaused();
+      await pause.waitIfPaused(jobSignal);
+      if (jobSignal.aborted) return;
+      // Check and claim in one synchronous turn: multiple workers must not
+      // increment the cursor beyond the end after an awaited pause.
+      if (jobSignal.aborted || cursor >= total) return;
       const index = ++cursor; // 1 基
       if (jobSignal.aborted) return;
-      await pause.waitIfPaused();
+      await pause.waitIfPaused(jobSignal);
+      if (jobSignal.aborted) return;
       const cached = await cache.match(new Request(chunkKey(index)));
       if (cached) {
         // 已在恢复预统计里计入，不再累加——否则续传时进度重复计数超过 100%
@@ -491,12 +522,19 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
           `分片缓存写入失败（浏览器存储空间可能不足）：${err instanceof Error ? err.message : String(err)}`
         );
       }
+      if (jobSignal.aborted) return;
       current += 1;
       report(current, total, 'downloading');
     }
   };
   try {
-    await Promise.all(Array.from({ length: concurrency }, worker));
+    const workers = Array.from({ length: concurrency }, async () => {
+      try { await worker(); }
+      catch (error) { hardStop.abort(); throw error; }
+    });
+    const results = await Promise.allSettled(workers);
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failure) throw failure.reason;
   } catch (err) {
     // 先把在途的其它 worker 掐掉再向上抛：任务已判失败，不该继续耗流量
     hardStop.abort();
@@ -513,7 +551,8 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
     await target.write(new Uint8Array(init));
     for (let i = 1; i <= total; i++) {
       if (jobSignal.aborted) return;
-      await pause.waitIfPaused();
+      await pause.waitIfPaused(jobSignal);
+      if (jobSignal.aborted) return;
       const resp = await cache.match(new Request(chunkKey(i)));
       if (!resp) throw new Error(`分片 ${i} 缓存丢失，请重试`);
       let data = await resp.arrayBuffer();
@@ -529,7 +568,8 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
     const transmuxer = new StreamingTransmuxer(target, { durationSeconds: parsed.totalDuration });
     for (let i = 1; i <= total; i++) {
       if (jobSignal.aborted) return;
-      await pause.waitIfPaused();
+      await pause.waitIfPaused(jobSignal);
+      if (jobSignal.aborted) return;
       const resp = await cache.match(new Request(chunkKey(i)));
       if (!resp) throw new Error(`分片 ${i} 缓存丢失，请重试`);
       let data = await resp.arrayBuffer();
@@ -542,7 +582,8 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
   } else {
     for (let i = 1; i <= total; i++) {
       if (jobSignal.aborted) return;
-      await pause.waitIfPaused();
+      await pause.waitIfPaused(jobSignal);
+      if (jobSignal.aborted) return;
       const resp = await cache.match(new Request(chunkKey(i)));
       if (!resp) throw new Error(`分片 ${i} 缓存丢失，请重试`);
       let data = await resp.arrayBuffer();

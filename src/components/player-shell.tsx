@@ -1,15 +1,53 @@
 'use client';
+import { PlaybackErrorBoundary } from '@/components/playback-error-boundary';
+import { CINEMA_STARTUP_DURATION_MS, CinemaStartupOverlay, type CinemaStartupKind, type CinemaStartupRoute } from '@/components/cinema-startup-overlay';
 
 import { useEffect, useRef, useState } from 'react';
 import Artplayer from 'artplayer';
 import Hls, { type HlsConfig } from 'hls.js';
 import type { PlaybackSample } from '@/lib/playback-telemetry';
-import { getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
+import { canSelectCinemaQuality, getAdvertised4kStatus, resolveQualitySelection, type QualityPreference } from '@/lib/player-quality';
 import { getMediaPlaybackKind } from '@/lib/media-playback';
+import { takeIpadWarmMedia } from '@/core/playback/instant-session';
+import { takeIpadDecodedStandby } from '@/core/playback/decoded-standby';
+import { peekCinemaHandoff, confirmCinemaHandoff } from '@/core/playback/handoff-evidence';
+import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
+import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
+import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
+import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
+import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
+import { convertCinemaSrtToVtt, inspectNativeCinemaSubtitleTracks } from '@/core/cinema/av/subtitle-compatibility';
 import { hasSustainedPlaybackProgress } from '@/lib/playback-verification';
 
 import { PlaybackRecovery, describeHlsError } from '@/lib/playback-recovery';
+import {
+  PHASE1_AUTO_RECOVERY_POLICY,
+  IPAD_FAILURE_RECOVERY_POLICY,
+  applyStallDecision,
+  getAutoRecoveryMode,
+  resolveRecoveryAction,
+  resolveStallAction,
+} from '@/lib/playback-auto-policy';
+import DolbyVisionDiagnosticsPanel from '@/components/dolby-vision-diagnostics-panel';
+import { inspectDolbyVisionFormat, type DolbyVisionFormatReport } from '@/lib/dolby-vision/format-inspector';
+import { inspectHlsDolbyVisionFormat } from '@/lib/dolby-vision/hls-level-inspector';
+import { inspectNativeHlsDolbyVisionManifest } from '@/lib/dolby-vision/native-hls-manifest-inspector';
+import { shouldPreferNativeDolbyVisionHls } from '@/lib/dolby-vision/native-hls-playback-policy';
+import { shouldPreferNativeDolbyAudioHls } from '@/lib/dolby/native-audio-hls-policy';
+import { isDolbyAudioCodec, inspectNativeHlsDolbyAudioCodecs } from '@/lib/dolby/cinema-dolby-audio-manifest';
+import { ExperimentalAudioSession } from '@/lib/dolby/experimental-audio-session';
+import { ExperimentalHlsAudioController } from '@/lib/dolby/experimental-hls-audio-controller';
+import { captureNativeAudioFallback, fallbackResumeTime, type NativeAudioFallbackSnapshot } from '@/lib/dolby/native-audio-fallback';
 import { createHlsLoader } from '@/lib/hls-loader';
+import { hasDeclaredCinema4kHdrVariant, inspectCinemaHdrVariants, isSafariNativeHdrCandidate, shouldUseCinemaP3Output, type CinemaHdrVariant } from '@/lib/cinema-hdr';
+import type { CinemaGpuSession } from '@/lib/cinema-hdr-gpu';
+import { startCinemaSdrEnhancedGpu } from '@/lib/cinema-hdr-webgpu';
+import { observeNativeVideoPlayback } from '@/lib/dolby-vision/native-playback-observation';
+import { createCinemaSoundSession, type CinemaSoundSession, type CinemaSoundMode } from '@/lib/cinema-v51-sound';
+import { createCinemaAuthorizedPcmSoundSession, type CinemaAuthorizedAacSource } from '@/lib/cinema-v51-pcm-playback';
+import { cinemaAuthorizedHlsAacSource, type CinemaVerifiedHlsAacTrack } from '@/lib/cinema-v51-hls-aac';
+import { cinemaDiscoverClearVodHlsAac } from '@/lib/cinema-v51-hls-clear-source';
+import { mountCinemaV51AuthorizedPlayback, type CinemaV51AuthorizedPlayback, type CinemaV51PlaybackMount } from '@/lib/cinema-v51-playback-mount';
 import { getVideoPrefetcher } from '@/lib/video-prefetcher';
 import { loadCacheSettings } from '@/lib/video-cache';
 import { formatTime } from '@/lib/utils';
@@ -17,6 +55,8 @@ import { executeFridayPlayerCommand, parseFridayPlayerCommand } from '@/lib/frid
 import { prefersTouchPointer } from '@/lib/touch-pointer';
 import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from '@/lib/player-fullscreen';
 import { bindPlaybackUiEvents } from '@/lib/player-playback-ui';
+import { registerPlaybackControlOwner, claimPlaybackControlOwner, isPlaybackControlOwner } from '@/lib/player-control-ownership';
+import { seekWatchPlayback } from '@/lib/watch-playback-state';
 import {
   findActiveSegment,
   findCrossedEnding,
@@ -37,8 +77,10 @@ import {
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 const QUALITY_PREFERENCE_KEY = 'libretv-quality-preference';
-function readQualityPreference(): QualityPreference {
+const IPAD_CINEMA_720_KEY = 'libretv-ipad-cinema-quality-720';
+function readQualityPreference(cinemaMode = false): QualityPreference {
   try {
+    if (cinemaMode && window.localStorage.getItem(IPAD_CINEMA_720_KEY) === '720') return '720';
     const saved = window.localStorage.getItem(QUALITY_PREFERENCE_KEY);
     if (saved === '1080' || saved === '2160') return saved === '2160' ? '4k' : '1080';
     if (saved === '4k') return '4k';
@@ -114,11 +156,24 @@ export interface PlayerSkipApi {
   isPaused(): boolean;
   getPlaybackRate(): number;
   setPlaybackRate(rate: number): void;
+  /** Fail closed if customized source-specific sound/track cannot be preserved automatically. */
+  canAutoSwitchWithAudio?(): boolean;
 }
 
 interface PlayerShellProps {
   url: string;
   title: string;
+  /** iPad-only, page-owned cinema controls; other routes retain ArtPlayer's controls. */
+  cinemaMode?: boolean;
+  /** Optional authenticated WebCodecs P010 source. Normal HLS playback does not supply it. */
+  cinemaV51AuthorizedSource?: CinemaV51AuthorizedPlayback;
+  /** Optional externally authenticated DRM-free AAC/PCM track, never derived from CMS URLs. */
+  cinemaV51AuthorizedAudioSource?: CinemaAuthorizedAacSource;
+  /** Explicitly verified HLS Packed-AAC rendition and independently checked A/V origin. */
+  cinemaV51VerifiedHlsAacTrack?: {track:CinemaVerifiedHlsAacTrack;presentationOffsetUs:number};
+  cinemaPanel?: 'audio' | 'subtitles' | 'quality' | 'diagnostics' | null;
+  onCloseCinemaPanel?: () => void;
+  onCinemaPanelChange?: (panel: 'audio' | 'subtitles') => void;
   /** Validated format hint for extensionless direct-media URLs. */
   mediaType?: 'hls' | 'mp4' | 'webm';
   /** Called once per episode, only after the video element advances during a sustained playing window. */
@@ -151,9 +206,12 @@ interface PlayerShellProps {
   nextEpisodeKey?: string;
   /** 进度恢复：优先 URL position，其次查询该回调（返回 0 表示无记录） */
   getRestorePosition?: () => number | Promise<number>;
-  onTimeUpdate?: (position: number, duration: number) => void;
-  onEnded?: () => void;
-  onPause?: (position: number, duration: number) => void;
+  /** 高频媒体时钟回调：只更新界面，不负责写入持久化存储。 */
+  onTimeUpdate?: (position: number, duration: number, episodeKey?: string) => void;
+  /** 节流后的进度持久化回调，避免每个 timeupdate 都写 IndexedDB。 */
+  onProgressSave?: (position: number, duration: number, episodeKey?: string) => void;
+  onEnded?: (episodeKey?: string) => void;
+  onPause?: (position: number, duration: number, episodeKey?: string) => void;
   /**
    * 实测画质（视频高度，像素）。
    * 单码率 m3u8 / 直链的分辨率只能等解码后才知道，播放一次后回写缓存，
@@ -161,10 +219,16 @@ interface PlayerShellProps {
    */
   sourceKey?: string;
   resourceKey?: string;
+  /** Stable server-issued Dolby Vision media asset ID; never infer from URL or episode key. */
+  dolbyVisionAssetId?: string;
+  dolbyVisionSourceKind?: 'cms' | 'direct' | 'registry' | 'unknown';
+  dolbyVisionSourceIdentity?: string;
   onPlaybackSample?: (sample: PlaybackSample) => void;
   onQuality?: (height: number) => void;
   /** 恢复策略判源不可用（重试耗尽/格式硬失败）时回调：父级弹出换源面板 */
   onRequestSwitchSource?: (reason: string) => void;
+  /** Route fullscreen requests through the page shell so every custom overlay remains in the fullscreen layer. */
+  onRequestFullscreen?: () => void;
   /** 控制条上的上一集 / 下一集：不在播放器里也能切集，省得回到页面按钮 */
   onPrevEpisode?: () => void;
   onNextEpisode?: () => void;
@@ -175,6 +239,13 @@ interface PlayerShellProps {
 export function PlayerShell({
   url,
   title,
+  cinemaMode = false,
+  cinemaV51AuthorizedSource,
+  cinemaV51AuthorizedAudioSource,
+  cinemaV51VerifiedHlsAacTrack,
+  cinemaPanel = null,
+  onCloseCinemaPanel,
+  onCinemaPanelChange,
   mediaType,
   onPlaybackConfirmed,
   adFilter,
@@ -190,13 +261,18 @@ export function PlayerShell({
   nextEpisodeKey,
   getRestorePosition,
   onTimeUpdate,
+  onProgressSave,
   onEnded,
   onPause,
   onQuality,
   sourceKey,
   resourceKey,
+  dolbyVisionAssetId,
+  dolbyVisionSourceKind = 'unknown',
+  dolbyVisionSourceIdentity,
   onPlaybackSample,
   onRequestSwitchSource,
+  onRequestFullscreen,
   onPrevEpisode,
   onNextEpisode,
   hasPrevEpisode,
@@ -207,6 +283,61 @@ export function PlayerShell({
   const artRef = useRef<any>(null);
   const nativeFullscreenCleanupRef = useRef<(() => void) | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const playbackControlOwnerRef = useRef(Symbol('libretv-player-shell'));
+  const cinemaHdrVariantsRef = useRef<{ url: string; variants: CinemaHdrVariant[] } | null>(null);
+  const cinemaHdrGpuRef = useRef<CinemaGpuSession | null>(null);
+  const cinemaHdrGpuRequestRef = useRef(0);
+  const cinemaHdrNativeConfirmationRef = useRef<(() => void) | null>(null);
+  const cinemaSoundSessionRef = useRef<CinemaSoundSession | null>(null);
+  const cinemaV51PlaybackRef = useRef<CinemaV51PlaybackMount | null>(null);
+  const cinemaV51MountGenerationRef = useRef(0);
+  const cinemaSoundRequestRef = useRef(0);
+  const cinemaSoundDiscoveryAbortRef = useRef<AbortController|null>(null);
+  const cinemaSoundRequestedRef = useRef<{url:string;audio:boolean;spatial:boolean}>({
+    url:'',audio:false,spatial:false,
+  });
+  const [cinemaSoundActive,setCinemaSoundActive] = useState({
+    url:'',audio:false,spatial:false,
+  });
+  const cinemaSoundActiveRef = useRef({url:'',audio:false,spatial:false});
+  const lastAnimatedVisionRequestRef = useRef(-1);
+  useEffect(() => () => {
+    cinemaHdrGpuRequestRef.current += 1;
+    cinemaHdrGpuRef.current?.stop();
+    cinemaHdrNativeConfirmationRef.current?.();
+    cinemaSoundRequestRef.current += 1;
+    cinemaSoundDiscoveryAbortRef.current?.abort();
+    cinemaSoundDiscoveryAbortRef.current=null;
+    cinemaSoundSessionRef.current?.stop();
+  }, []);
+  // No experimental decoder is supplied by default. Native audio remains primary.
+  const experimentalAudioSessionRef = useRef<ExperimentalAudioSession | null>(null);
+  const experimentalHlsControllerRef = useRef<ExperimentalHlsAudioController | null>(null);
+  // A golden card indicates a selected compatible delivery path, not certified speaker/display output.
+  const [dolbyCardChoice, setDolbyCardChoice] = useState<{ url: string; vision: boolean; audio: boolean }>({ url: '', vision: false, audio: false });
+  const dolbyCardChoiceRef = useRef(dolbyCardChoice);
+  dolbyCardChoiceRef.current = dolbyCardChoice;
+  const [dolbyCardStatus, setDolbyCardStatus] = useState('选择支持的 Dolby 片源后，可优先使用设备原生解码。');
+  const [cinemaStartup,setCinemaStartup] = useState<{kind:CinemaStartupKind;route:CinemaStartupRoute;sequence:number}|null>(null);
+  const startupSequenceRef = useRef(0);
+  const startCinemaAnimation = (kind:CinemaStartupKind,route:CinemaStartupRoute='enhanced') => {
+    // A visible AV sheet must not animate or cover the playing video.
+    if (cinemaMode && cinemaPanel === 'quality') return;
+    const sequence=++startupSequenceRef.current;
+    setCinemaStartup({kind,route,sequence});
+  };
+  useEffect(()=>{
+    if(!cinemaStartup)return;
+    const timer=window.setTimeout(()=>setCinemaStartup(current=>current?.sequence===cinemaStartup.sequence?null:current),CINEMA_STARTUP_DURATION_MS);
+    return ()=>window.clearTimeout(timer);
+  },[cinemaStartup]);
+  const [hlsDolbyAudioCodecs, setHlsDolbyAudioCodecs] = useState<{ url: string; codecs: string[] } | null>(null);
+  const pendingAudioTrackRef = useRef<{ hls: Hls; requested: number; previous: number } | null>(null);
+  // HLS audio selected before a Dolby-path request, scoped by this media URL.
+  const preDolbyAudioTrackRef = useRef<{ url: string; index: number } | null>(null);
+  /** Prevent an unsupported native path from looping with hls.js fallback. */
+  const nativeDolbyHlsAttemptedRef = useRef<string | null>(null);
+  const nativeDolbyHlsErrorCleanupRef = useRef<(() => void) | null>(null);
   const qualityPreferenceHandlerRef = useRef<(() => void) | null>(null);
   const [error, setError] = useState('');
   const [hint, setHint] = useState('');
@@ -214,6 +345,75 @@ export function PlayerShell({
   const [showPoster, setShowPoster] = useState(true);
   const [qualityPreference, setQualityPreference] = useState<QualityPreference>('auto');
   const [qualityPanelOpen, setQualityPanelOpen] = useState(false);
+  const [audioTrackOptions, setAudioTrackOptions] = useState<Array<{ id: number; label: string; isDefault: boolean }>>([]);
+  const [selectedAudioTrack, setSelectedAudioTrack] = useState(-1);
+  const [audioTrackPanelOpen, setAudioTrackPanelOpen] = useState(false);
+  const localSubtitleRef = useRef<{ element: HTMLTrackElement; objectUrl: string } | null>(null);
+  const subtitleGeneration = useRef(0);
+  const [subtitleNotice, setSubtitleNotice] = useState('');
+  useEffect(() => {
+    setSubtitleNotice('');
+    return () => {
+      subtitleGeneration.current++;
+      const previous = localSubtitleRef.current;
+      localSubtitleRef.current = null;
+      if (previous) {
+        previous.element.remove();
+        URL.revokeObjectURL(previous.objectUrl);
+      }
+    };
+  }, [url, cinemaMode]);
+  const importLocalSubtitle = async (file: File) => {
+    const generation = ++subtitleGeneration.current;
+    const video = artRef.current?.video as HTMLVideoElement | undefined;
+    try {
+      if (!video || file.size > 2_000_000) throw new Error('字幕文件过大或播放器未就绪');
+      const raw = await file.text();
+      const vtt = /\.srt$/i.test(file.name) ? convertCinemaSrtToVtt(raw) : raw.replace(/^\uFEFF/, '');
+      if (!/\.(?:srt|vtt)$/i.test(file.name) || !/^WEBVTT(?:\s|$)/.test(vtt)) throw new Error('请选择有效的 SRT 或 VTT 字幕');
+      if (generation !== subtitleGeneration.current || video !== artRef.current?.video) return;
+      const previous = localSubtitleRef.current;
+      if (previous) { previous.element.remove(); URL.revokeObjectURL(previous.objectUrl); }
+      const element = document.createElement('track');
+      const objectUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+      element.kind = 'subtitles';
+      element.label = file.name.slice(0, 120);
+      element.src = objectUrl;
+      localSubtitleRef.current = { element, objectUrl };
+      element.addEventListener('error', () => {
+        if (localSubtitleRef.current?.element === element) setSubtitleNotice('字幕加载失败');
+      }, { once: true });
+      element.addEventListener('load', () => {
+        if (localSubtitleRef.current?.element === element) setSubtitleNotice('本地字幕已加载');
+      }, { once: true });
+      video.appendChild(element);
+      for (let index = 0; index < video.textTracks.length; index++) video.textTracks[index].mode = 'disabled';
+      element.track.mode = 'showing';
+      setCinemaSubtitleTracks(inspectNativeCinemaSubtitleTracks(video.textTracks));
+      setSubtitleNotice('正在加载本地字幕');
+    } catch (error) {
+      if (generation === subtitleGeneration.current) setSubtitleNotice(error instanceof Error ? error.message : '字幕读取失败');
+    }
+  };
+  const [cinemaSubtitleTracks, setCinemaSubtitleTracks] = useState<Array<{ index: number; label: string; mode: TextTrackMode }>>([]);
+  useEffect(() => {
+    if (!cinemaMode || cinemaPanel !== 'subtitles') return;
+    const video = artRef.current?.video as HTMLVideoElement | undefined;
+    const tracks = video?.textTracks;
+    if (!tracks) { setCinemaSubtitleTracks([]); return; }
+    const syncTracks = () => {
+      setCinemaSubtitleTracks(inspectNativeCinemaSubtitleTracks(tracks));
+    };
+    syncTracks();
+    tracks.addEventListener?.('addtrack', syncTracks);
+    tracks.addEventListener?.('removetrack', syncTracks);
+    tracks.addEventListener?.('change', syncTracks);
+    return () => {
+      tracks.removeEventListener?.('addtrack', syncTracks);
+      tracks.removeEventListener?.('removetrack', syncTracks);
+      tracks.removeEventListener?.('change', syncTracks);
+    };
+  }, [cinemaMode, cinemaPanel, url]);
   const [availableQualityHeights, setAvailableQualityHeights] = useState<number[]>([]);
   const [availableQualityLevelCount, setAvailableQualityLevelCount] = useState(0);
   const [qualityMetadataComplete, setQualityMetadataComplete] = useState(false);
@@ -225,19 +425,339 @@ export function PlayerShell({
   const [qualityNotice, setQualityNotice] = useState('');
   const [networkQualityWarning, setNetworkQualityWarning] = useState('');
   const [qualityControlMode, setQualityControlMode] = useState<'hls' | 'native' | 'single'>('single');
+  const [dolbyVisionFormatReportState, setDolbyVisionFormatReportState] = useState<{ sourceUrl: string; report: DolbyVisionFormatReport } | null>(null);
+  // Never render a format report collected for the previous playback URL during a source switch.
+  const dolbyVisionFormatReport = dolbyVisionFormatReportState?.sourceUrl === url
+    ? dolbyVisionFormatReportState.report
+    : null;
+  // Read only the bounded master playlist where CORS permits. A fetch failure is UNKNOWN,
+  // never proof that Dolby is absent or that speaker output is active.
+  useEffect(() => {
+    if (!cinemaMode || !url || getMediaPlaybackKind(url, mediaType) !== 'hls') return;
+    const controller = new AbortController();
+    void inspectNativeHlsDolbyAudioCodecs(url, controller.signal).then((codecs) => {
+      if (!controller.signal.aborted) setHlsDolbyAudioCodecs({ url, codecs });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [cinemaMode, url, mediaType]);
+
+  const currentDolbyChoice = dolbyCardChoice.url === url
+    ? dolbyCardChoice : { url, vision: false, audio: false };
+  const knownDolbyAudioCodecs = [
+    ...(hlsDolbyAudioCodecs?.url === url ? hlsDolbyAudioCodecs.codecs : []),
+    ...(hlsRef.current?.levels.map((level) => level.audioCodec ?? '') ?? []),
+    ...(hlsRef.current?.audioTracks.map((track) =>
+      'audioCodec' in track && typeof track.audioCodec === 'string' ? track.audioCodec : '') ?? []),
+  ].filter(isDolbyAudioCodec);
+  // Keep 4K selectable for SDR, but never label it HDR based on resolution alone.
+  const hasDeclared4kHdrRendition = qualityControlMode === 'hls' &&
+    cinemaHdrVariantsRef.current?.url === url &&
+    hasDeclaredCinema4kHdrVariant(hlsRef.current?.levels ?? [], cinemaHdrVariantsRef.current.variants);
+
+  const restorePreDolbyHlsTrack = (): boolean => {
+    if (!currentDolbyChoice.audio) return true;
+    const hls = hlsRef.current;
+    if (!hls) {
+      setDolbyCardStatus('Safari 原生音轨由系统管理，网页无法保证恢复此前的音轨；未虚报切换成功。');
+      return false;
+    }
+    const previous = preDolbyAudioTrackRef.current;
+    const original = previous?.url === url
+      ? previous.index : audioTrackOptions.find(track => track.isDefault)?.id;
+    if (original === undefined || !selectHlsAudioTrack(hls, original)) {
+      setDolbyCardStatus('没有可验证且可切换的原始音轨，保持当前播放音轨。');
+      return false;
+    }
+    const selected = selectedAudioTrack;
+    if (original !== selected)
+      pendingAudioTrackRef.current = { hls, requested: original, previous: selected };
+    setSelectedAudioTrack(original);
+    preDolbyAudioTrackRef.current = null;
+    return true;
+  };
+
+  const stopCinemaSound = () => {
+    cinemaSoundRequestRef.current += 1;
+    cinemaSoundDiscoveryAbortRef.current?.abort();
+    cinemaSoundDiscoveryAbortRef.current=null;
+    cinemaSoundSessionRef.current?.stop();
+    cinemaSoundSessionRef.current = null;
+    cinemaSoundRequestedRef.current = {url:'',audio:false,spatial:false};
+    cinemaSoundActiveRef.current={url:'',audio:false,spatial:false};
+    setCinemaSoundActive({url:'',audio:false,spatial:false});
+  };
+  const requestCinemaSound = async (mode:CinemaSoundMode,video:HTMLVideoElement) => {
+    const requested=cinemaSoundRequestedRef.current.url === url
+      ? cinemaSoundRequestedRef.current
+      : {url,audio:false,spatial:false};
+    const next={...requested,[mode]:!requested[mode]};
+    cinemaSoundRequestedRef.current=next;
+    if(!next.audio&&!next.spatial) {
+      stopCinemaSound();
+      setDolbyCardStatus('已关闭 Cinema Audio / Spatial 自主处理，保留原生音频播放。');
+      return;
+    }
+    if (cinemaSoundSessionRef.current) {
+      cinemaSoundSessionRef.current.enable(mode,next[mode]);
+      setDolbyCardStatus('Cinema 音频处理模式已切换；杜比原生输出不以自主 DSP 代替。');
+      return;
+    }
+    const requestId=++cinemaSoundRequestRef.current;
+    setDolbyCardStatus('正在检查是否可以安全读取 PCM 音轨。Safari 不支持时不会改变原声。');
+    const onCinemaAudioState=(state:Parameters<Parameters<typeof createCinemaSoundSession>[1]>[0])=>{
+      if(requestId!==cinemaSoundRequestRef.current) return;
+      // Use the last confirmed routing snapshot, not a React state updater
+      // for side effects; StrictMode may invoke updater callbacks twice.
+      const previous=cinemaSoundActiveRef.current;
+      if(state.output!=='native' && state.audio&&!previous.audio) startCinemaAnimation('audio');
+      if(state.output!=='native' && state.spatial&&!previous.spatial) startCinemaAnimation('spatial');
+      const confirmed={url,audio:state.audio,spatial:state.spatial};
+      cinemaSoundActiveRef.current=confirmed;
+      setCinemaSoundActive(confirmed);
+      setDolbyCardStatus(state.reason);
+      if (state.output === 'native' && cinemaSoundSessionRef.current) {
+        // An interrupted capture session has already restored native audio.
+        // Release its stopped reference so the existing card can retry later.
+        cinemaSoundDiscoveryAbortRef.current?.abort();
+        cinemaSoundDiscoveryAbortRef.current=null;
+        cinemaSoundSessionRef.current.stop();
+        cinemaSoundSessionRef.current = null;
+        cinemaSoundRequestedRef.current = {url,audio:false,spatial:false};
+      }
+    };
+    let authorizedAudio=cinemaV51AuthorizedAudioSource;
+    if(!authorizedAudio && cinemaV51VerifiedHlsAacTrack) {
+      try {
+        authorizedAudio=cinemaAuthorizedHlsAacSource(
+          cinemaV51VerifiedHlsAacTrack.track,cinemaV51VerifiedHlsAacTrack.presentationOffsetUs);
+      } catch {
+        setDolbyCardStatus('HLS 独立音轨缺少可信时间基准，已保留原生声音。');
+        cinemaSoundRequestedRef.current={url,audio:false,spatial:false};
+        return;
+      }
+    }
+    let readyContext:AudioContext|undefined;
+    // Safari native HLS's MediaElementAudioSourceNode can return silence.
+    // For explicitly clear, CORS-readable VOD with a separate AAC rendition
+    // and matching audio/video PROGRAM-DATE-TIME clocks, prefer parsing real
+    // ADTS + ID3 PTS into the PCM engine. Never infer an unverified offset.
+    const safariHls=cinemaMode&&!hlsRef.current&&
+      getMediaPlaybackKind(video.currentSrc||url,mediaType)==='hls'&&
+      /AppleWebKit\/\d/.test(navigator.userAgent)&&/Safari\/\d/.test(navigator.userAgent)&&
+      !/(?:Chrome|Chromium|CriOS|FxiOS|Edg|EdgiOS|OPR|OPiOS)\//.test(navigator.userAgent);
+    if(!authorizedAudio&&safariHls){
+      const constructor=window.AudioContext||
+        (window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+      if(constructor){
+        let warm:AudioContext|undefined;
+        let warmResumed:Promise<boolean>|undefined;
+        const controller=new AbortController();
+        cinemaSoundDiscoveryAbortRef.current=controller;
+        try {
+          // Start resume while the user's tap gesture is still active;
+          // manifest fetching happens afterward and cannot grant autoplay.
+          warm=new constructor({latencyHint:'interactive'});
+          warmResumed=warm.resume().then(()=>true,()=>false);
+          setDolbyCardStatus('正在验证 Safari HLS 的清晰 AAC 独立音轨与音画时间戳…');
+          const discovered=await cinemaDiscoverClearVodHlsAac(
+            video,video.currentSrc||url,controller.signal);
+          if(!await warmResumed)throw new Error('AudioContext could not resume');
+          if(requestId!==cinemaSoundRequestRef.current||!video.isConnected){
+            void warm.close().catch(()=>{});
+            return;
+          }
+          authorizedAudio=discovered;
+          readyContext=warm;
+        } catch {
+          // The original click already resumed this context. Reuse it for
+          // the mirror path: a newly created context after a fetch can lose
+          // Safari user activation and remain suspended.
+          const reusable=Boolean(warm && await warmResumed && warm.state==='running' &&
+            requestId===cinemaSoundRequestRef.current && video.isConnected);
+          if(reusable)readyContext=warm;
+          else if(warm)void warm.close().catch(()=>{});
+          // A failed verified HLS read must not mute the original player.
+          // The existing CORS checked mirror may still work on some engines.
+          if(requestId===cinemaSoundRequestRef.current)
+            setDolbyCardStatus('此 HLS 没有可核验的清晰 AAC 时间线，尝试安全音轨捕获；原声保持不变。');
+        } finally {
+          // Keep the controller alive throughout the PCM stream so a later
+          // seek/source switch can cancel in-flight audio segment downloads.
+          if(!readyContext&&cinemaSoundDiscoveryAbortRef.current===controller)
+            cinemaSoundDiscoveryAbortRef.current=null;
+        }
+      }
+    }
+    if(requestId!==cinemaSoundRequestRef.current||!video.isConnected){
+      if(readyContext)void readyContext.close().catch(()=>{});
+      return;
+    }
+    const session=authorizedAudio
+      ? await createCinemaAuthorizedPcmSoundSession(video,authorizedAudio,onCinemaAudioState,readyContext)
+      : await createCinemaSoundSession(video,onCinemaAudioState,readyContext);
+    if(requestId!==cinemaSoundRequestRef.current||!video.isConnected) {
+      session?.stop();
+      return;
+    }
+    if(!session) {
+      cinemaSoundRequestedRef.current={url,audio:false,spatial:false};
+      setCinemaSoundActive({url,audio:false,spatial:false});
+      return;
+    }
+    cinemaSoundSessionRef.current=session;
+    const pending=cinemaSoundRequestedRef.current;
+    if(pending.audio) session.enable('audio',true);
+    if(pending.spatial) session.enable('spatial',true);
+  };
+
+  const armCinemaHdrNativeConfirmation = (requestedUrl: string) => {
+    cinemaHdrNativeConfirmationRef.current?.();
+    const host = containerRef.current;
+    if (!host) return;
+    const requestId = ++cinemaHdrGpuRequestRef.current;
+    let finished = false;
+    let observerCleanup = () => {};
+    const deadline = window.setTimeout(() => {
+      if (finished || requestId !== cinemaHdrGpuRequestRef.current) return;
+      stop();
+      setDolbyCardStatus('Safari 原生 HDR 路径尚未观察到连续视频帧，未点亮卡片；仍保留现有播放。');
+    }, 18000);
+    const stop = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(deadline);
+      observerCleanup();
+      if (cinemaHdrNativeConfirmationRef.current === stop) cinemaHdrNativeConfirmationRef.current = null;
+    };
+    observerCleanup = observeNativeVideoPlayback(host, observation => {
+      if (finished || requestId !== cinemaHdrGpuRequestRef.current ||
+          hlsRef.current !== null || observation.status !== 'progress-observed') return;
+      stop();
+      setDolbyCardChoice(choice => ({...choice, url: requestedUrl, vision: true}));
+      setDolbyCardStatus('Safari 原生 HDR 视频路径已观察到连续实际画面；HDR10 / HLG / Dolby Vision 的显示输出仍需真机验证。');
+      startCinemaAnimation('vision','native');
+    });
+    cinemaHdrNativeConfirmationRef.current = stop;
+  };
+
+  const requestDolbyCard = async (card: 'vision' | 'audio' | 'atmos') => {
+    const video = artRef.current?.video as HTMLVideoElement | undefined;
+    if (!video || !url) {
+      setDolbyCardStatus('播放器尚未就绪，暂时无法切换 Dolby 播放路径。');
+      return;
+    }
+    if (card === 'atmos') {
+      if(currentDolbyChoice.audio) {
+        setDolbyCardStatus('当前已请求 Safari 原生 Dolby 音频；不能同时接管该音轨做 HRTF 虚拟空间化。');
+        return;
+      }
+      await requestCinemaSound('spatial',video);
+      return;
+    }
+    if (currentDolbyChoice[card]) {
+      if (card === 'audio' && !restorePreDolbyHlsTrack()) return;
+      if (card === 'vision') {
+        cinemaHdrGpuRequestRef.current += 1;
+        cinemaHdrNativeConfirmationRef.current?.();
+        cinemaHdrGpuRef.current?.stop(); cinemaHdrGpuRef.current = null;
+      }
+      setDolbyCardChoice((value) => ({ ...value, url, [card]: false }));
+      setDolbyCardStatus('已取消 Dolby 优先请求。现有原生媒体通道由 Safari 管理。');
+      return;
+    }
+    const isHls = getMediaPlaybackKind(url, mediaType) === 'hls';
+    const nativeHlsSupported = Boolean(video.canPlayType('application/vnd.apple.mpegurl') ||
+      video.canPlayType('application/x-mpegURL'));
+    const nativeSafari = /AppleWebKit\/\d/.test(navigator.userAgent) &&
+      /Safari\/\d/.test(navigator.userAgent) &&
+      !/(?:Chrome|Chromium|CriOS|FxiOS|Edg|EdgiOS|OPR|OPiOS)\//.test(navigator.userAgent);
+    if (card === 'vision') {
+      const declarations = dolbyVisionFormatReport?.declarations ?? [];
+      const declaredDolby = declarations.length > 0;
+      const hdrVariants = cinemaHdrVariantsRef.current?.url === url
+        ? cinemaHdrVariantsRef.current.variants : [];
+      // PQ/HLG is generic HDR evidence, never a Dolby Vision declaration.
+      if (!declaredDolby) {
+        // Native Safari owns true HDR pixels. Never tone-map a *known* PQ/HLG
+        // source into an 8-bit canvas simply because its codec was rejected.
+        if (hdrVariants.some(item => item.transfer === 'pq' || item.transfer === 'hlg') ||
+            dolbyVisionFormatReport?.videoRange === 'PQ' || dolbyVisionFormatReport?.videoRange === 'HLG') {
+          setDolbyCardStatus('片源可能包含 HDR10/HLG，但并无已核实 Dolby Vision 声明，不能点亮杜比视界。');
+          return;
+        }
+        // A generic SDR GPU enhancement is never a Dolby Vision selector.
+        setDolbyCardStatus('当前片源未验证支持 Dolby Vision，保留原画；不会用 SDR 增强冒充杜比视界。');
+        return;
+      }
+      if (!isHls || !nativeSafari || !nativeHlsSupported ||
+          !declarations.some(item => ['maybe', 'probably'].includes(video.canPlayType(`video/mp4; codecs="${item.raw}"`)))) {
+        setDolbyCardStatus('片源声明 Dolby Vision，但 Safari 未确认原生解码路径；保持原始画质。');
+        return;
+      }
+    } else {
+      const codecSupported = knownDolbyAudioCodecs.some((codec) =>
+        ['maybe', 'probably'].includes(video.canPlayType(`audio/mp4; codecs="${codec}"`)));
+      if (!codecSupported) {
+        setDolbyCardStatus('未检测到可选择的 Dolby 音轨，保持原声；不会以 PCM 音效冒充 Dolby Atmos。');
+        return;
+      }
+      // Native Dolby priority: never combine an app-side EQ effect with
+      // bitstream-native Dolby routing (or imply virtual processing is Dolby).
+      stopCinemaSound();
+    }
+    const hls = hlsRef.current;
+    if (card === 'audio' && hls) {
+      const audioIndex = hls.audioTracks.findIndex((track) =>
+        'audioCodec' in track && typeof track.audioCodec === 'string' && isDolbyAudioCodec(track.audioCodec));
+      if (audioIndex >= 0) {
+        const beforeAudioIndex = hls.audioTrack;
+        if (!selectHlsAudioTrack(hls, audioIndex)) {
+          setDolbyCardStatus('杜比音轨切换被播放器拒绝，仍使用原始音轨。');
+          return;
+        }
+        if (beforeAudioIndex >= 0 && beforeAudioIndex !== audioIndex)
+          preDolbyAudioTrackRef.current = { url, index: beforeAudioIndex };
+        setSelectedAudioTrack(audioIndex);
+        setDolbyCardChoice((value) => ({ ...value, url, audio: true }));
+        setDolbyCardStatus('已选择 Dolby 编码音轨；Dolby Atmos 对象音频和扬声器输出尚未验证。');
+        startCinemaAnimation('audio','native');
+        return;
+      }
+    }
+    if (!isHls || !nativeSafari || !nativeHlsSupported) {
+      setDolbyCardStatus('当前播放路径不能切换到 Safari 原生 Dolby 解码，保持原画原音。');
+      return;
+    }
+    if (hls) {
+      const snapshot = captureNativeAudioFallback(video, playbackStartedRef.current);
+      // Rebuild the media delivery path only; preserve the current time, rate and pause intent.
+      restoredRef.current = false;
+      nativeDolbyHlsAttemptedRef.current = null;
+      setupHls(video, currentMediaUrlRef.current || url, true, true,
+        dolbyVisionFormatReport ?? undefined, snapshot);
+    }
+    if (card === 'vision') {
+      setDolbyCardStatus('已请求 Safari 原生 HDR 视频路径，正在观察真正播放的视频帧；原生 HDR 输出仍待真机确认。');
+      armCinemaHdrNativeConfirmation(url);
+    } else {
+      setDolbyCardChoice((value) => ({ ...value, url, audio: true }));
+      setDolbyCardStatus('已请求 Safari 原生 Dolby 音轨；Dolby Atmos 对象渲染及扬声器输出仍需真机验证。');
+    }
+  };
+
   const unsustainableFragmentsRef = useRef(0);
   const sustainableFragmentsRef = useRef(0);
   const [showPlayFallback, setShowPlayFallback] = useState(false);
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setQualityPreference(readQualityPreference());
+    setQualityPreference(readQualityPreference(cinemaMode));
   }, []);
 
   useEffect(() => {
     const handleFridayPlayerCommand = (event: Event) => {
       const command = parseFridayPlayerCommand((event as CustomEvent<unknown>).detail);
-      if (!command) return;
+      if (!command || !isPlaybackControlOwner(playbackControlOwnerRef.current)) return;
       const art = artRef.current;
       const video = art?.video;
       const target = art ? {
@@ -262,21 +782,44 @@ export function PlayerShell({
     return () => window.removeEventListener('friday-player-control', handleFridayPlayerCommand);
   }, []);
 
+  const getExperimentalHlsController = () => {
+    if (!experimentalHlsControllerRef.current) {
+      // The research-only decoder is never offered as a consumer Dolby or Atmos switch.
+      experimentalHlsControllerRef.current = new ExperimentalHlsAudioController(() => {});
+    }
+    return experimentalHlsControllerRef.current;
+  };
+
   // 始终持有最新 props/回调，避免重建播放器
+  const activeEpisodeKeyRef = useRef(episodeKey ?? '');
+  const pendingEpisodeKeyRef = useRef<string | null>(null);
+  const lastProgressSaveAtRef = useRef(0);
+  const mediaLoadGenerationRef = useRef(0);
   const propsRef = useRef({
     url, title, mediaType, onPlaybackConfirmed, adFilter, autoplayNext, skipMark, autoSkipSegments,
     pendingStart, onPendingStart, onPlayerApi, onRecordSegment,
     episodeKey, nextUrl, nextEpisodeKey,
-    getRestorePosition, onTimeUpdate, onEnded, onPause, onQuality, sourceKey, resourceKey, onPlaybackSample, onRequestSwitchSource,
+    getRestorePosition, onTimeUpdate, onProgressSave, onEnded, onPause, onQuality, sourceKey, resourceKey, onPlaybackSample, onRequestSwitchSource, onRequestFullscreen,
     onPrevEpisode, onNextEpisode, hasPrevEpisode, hasNextEpisode,
   });
   propsRef.current = {
     url, title, mediaType, onPlaybackConfirmed, adFilter, autoplayNext, skipMark, autoSkipSegments,
     pendingStart, onPendingStart, onPlayerApi, onRecordSegment,
     episodeKey, nextUrl, nextEpisodeKey,
-    getRestorePosition, onTimeUpdate, onEnded, onPause, onQuality, sourceKey, resourceKey, onPlaybackSample, onRequestSwitchSource,
+    getRestorePosition, onTimeUpdate, onProgressSave, onEnded, onPause, onQuality, sourceKey, resourceKey, onPlaybackSample, onRequestSwitchSource, onRequestFullscreen,
     onPrevEpisode, onNextEpisode, hasPrevEpisode, hasNextEpisode,
   };
+
+  // iPad-only: startup failures also request silent source recovery.
+  // Playback URLs are never included in the callback or persisted diagnostics.
+  const reportedCinemaErrorRef = useRef('');
+  useEffect(() => {
+    if (!cinemaMode || !error) return;
+    const key = (resourceKey || url) + ':' + error;
+    if (reportedCinemaErrorRef.current === key) return;
+    reportedCinemaErrorRef.current = key;
+    propsRef.current.onRequestSwitchSource?.('ipad-fatal-playback-error');
+  }, [cinemaMode, error, resourceKey, url]);
 
   /** 上报实测画质：多次上报取大值由调用方决定，这里只管把拿到的高度传出去 */
   const reportQuality = (height: number) => {
@@ -293,6 +836,7 @@ export function PlayerShell({
     selectedRenditionBitrateKbps: undefined as number | undefined,
     stalls: 0, fatalErrors: 0, recoveries: 0, playedSeconds: 0,
     lastPosition: 0, lastTickAt: 0, height: 0, waiting: false, flushed: false,
+    stalledObserved: false, degradedObserved: false, suppressedRecoveries: 0,
   });
   const resetPlaybackMetrics = () => {
     setSelectedHlsRendition(null);
@@ -307,6 +851,7 @@ export function PlayerShell({
       selectedRenditionBitrateKbps: undefined, stalls: 0, fatalErrors: 0,
       recoveries: 0, playedSeconds: 0, lastPosition: 0, lastTickAt: 0,
       height: 0, waiting: false, flushed: false,
+      stalledObserved: false, degradedObserved: false, suppressedRecoveries: 0,
     };
   };
   const flushPlaybackMetrics = () => {
@@ -330,6 +875,10 @@ export function PlayerShell({
       fatalErrors: metrics.fatalErrors,
       recoveries: metrics.recoveries,
       playedSeconds: metrics.playedSeconds,
+      autoRecoveryMode: getAutoRecoveryMode(cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY),
+      stalledObserved: metrics.stalledObserved,
+      degradedObserved: metrics.degradedObserved,
+      suppressedRecoveries: metrics.suppressedRecoveries,
     });
   };
 
@@ -338,6 +887,9 @@ export function PlayerShell({
   // 仅当有分片真正进入 MSE buffer 后才视为恢复，错误遮罩才能被清除。
   const mediaHealthyRef = useRef(true);
   const playbackStartedRef = useRef(false);
+  // Long-running stalls after playback starts should surface the switch-source flow.
+  const stallRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stallRecoveryRequestedRef = useRef(false);
   const playbackConfirmedRef = useRef(false);
   const playbackConfirmationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 起播阶段的 video 元素级错误允许自愈重试一次（重建 hls/MSE）
@@ -404,15 +956,27 @@ export function PlayerShell({
 
   // 流式播放：hls.js 按播放头顺序请求分片，不因缓存开关扩大到整集级内存缓冲。
   // 30s 常规缓冲、60s 上限；网络抖动由 HLS 自身重试与 ABR 处理。
+  const invalidateStreamingRequests = () => {
+    if (typeof window === 'undefined' || !window.location.pathname.startsWith('/ipad-edition/watch')) return;
+    getCinemaStreamingScheduler().invalidate();
+    cancelIpadStartupChannel();
+    getVideoPrefetcher().stop();
+  };
+
   const buildHlsConfig = (): Partial<HlsConfig> => {
     const p = propsRef.current;
+    const ipadStartup = typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/ipad-edition/watch');
+    const connection = typeof navigator === 'undefined' ? undefined :
+      (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const buffer = ipadStartup ? getIpadStartupBufferPolicy(connection) : null;
     return {
       debug: false,
       enableWorker: true,
       backBufferLength: 30,
-      maxBufferLength: 30,
-      maxMaxBufferLength: 60,
-      maxBufferSize: 60 * 1000 * 1000,
+      maxBufferLength: buffer?.maxBufferLength ?? 30,
+      maxMaxBufferLength: buffer?.maxMaxBufferLength ?? 60,
+      maxBufferSize: buffer?.maxBufferSize ?? 60 * 1000 * 1000,
       maxBufferHole: 0.5,
       fragLoadingMaxRetry: 6,
       fragLoadingRetryDelay: 1000,
@@ -421,7 +985,17 @@ export function PlayerShell({
       startLevel: -1,
       abrEwmaDefaultEstimate: 500_000,
       appendErrorMaxRetry: 5,
-      loader: createHlsLoader(Hls, { blockAd: p.adFilter }) as unknown as HlsConfig['loader'],
+      loader: createHlsLoader(Hls, {
+        blockAd: p.adFilter,
+        // Ephemeral, opt-in performance audit. Never expose media URLs or persist probe data.
+        onProbe: (hit) => {
+          if (typeof window !== 'undefined' &&
+              window.location.pathname.startsWith('/ipad-edition/watch') &&
+              new URLSearchParams(window.location.search).get('__perf_audit') === '1') {
+            window.dispatchEvent(new CustomEvent('libretv:ipad-cache-probe', { detail: { hit } }));
+          }
+        },
+      }) as unknown as HlsConfig['loader'],
     };
   };
 
@@ -519,11 +1093,30 @@ export function PlayerShell({
       /* 忽略 */
     }
     showHint('已跳过片尾');
-    propsRef.current.onEnded?.();
+    propsRef.current.onEnded?.(activeEpisodeKeyRef.current);
   };
 
   /** Native progressive media path for formats the existing HTMLVideoElement can play. */
   const setupDirectMedia = (video: HTMLVideoElement, mediaUrl: string) => {
+    cinemaV51MountGenerationRef.current += 1;
+    cinemaV51PlaybackRef.current?.stop();
+    cinemaV51PlaybackRef.current = null;
+    cinemaHdrGpuRequestRef.current += 1;
+    cinemaHdrNativeConfirmationRef.current?.();
+    cinemaHdrGpuRef.current?.stop(); cinemaHdrGpuRef.current = null;
+    stopCinemaSound();
+    cinemaHdrVariantsRef.current = null;
+    setAudioTrackOptions([]);
+    setSelectedAudioTrack(-1);
+    setAudioTrackPanelOpen(false);
+    pendingAudioTrackRef.current = null;
+    preDolbyAudioTrackRef.current = null;
+    experimentalHlsControllerRef.current?.onSourceChange();
+    experimentalAudioSessionRef.current?.onSourceChange();
+    // Direct MP4/WebM customType callbacks can bypass setupHls; advance the
+    // generation here so pending HLS restore promises cannot mutate this source.
+    const loadGeneration = ++mediaLoadGenerationRef.current;
+    invalidateStreamingRequests();
     clearMetadataWatchdog();
     restoreCleanupRef.current?.();
     restoreCleanupRef.current = null;
@@ -534,6 +1127,10 @@ export function PlayerShell({
     hlsRef.current?.destroy();
     hlsRef.current = null;
     const mediaKind = getMediaPlaybackKind(mediaUrl, propsRef.current.mediaType);
+    setDolbyVisionFormatReportState({ sourceUrl: mediaUrl, report: inspectDolbyVisionFormat({
+      url: mediaUrl,
+      mimeType: mediaKind === 'hls' ? 'application/vnd.apple.mpegurl' : mediaKind === 'webm' ? 'video/webm' : 'video/mp4',
+    }) });
     if (mediaKind !== 'mp4' && mediaKind !== 'webm') {
       setError('当前直链格式无效，请选择 HLS、MP4 或 WebM 资源');
       return;
@@ -552,6 +1149,7 @@ export function PlayerShell({
       restoreInFlight = true;
       try {
         const saved = (await propsRef.current.getRestorePosition?.()) ?? 0;
+        if (loadGeneration !== mediaLoadGenerationRef.current) return;
         if (saved > 10 && saved < duration - 2) {
           video.currentTime = saved;
           showHint(`已从 ${formatTime(saved)} 继续播放`);
@@ -559,11 +1157,19 @@ export function PlayerShell({
         restoredRef.current = true;
         restoreCleanupRef.current?.();
         restoreCleanupRef.current = null;
-        video.play().catch(() => setShowPlayFallback(true));
+        video.play().catch(() => {
+          if (loadGeneration === mediaLoadGenerationRef.current) setShowPlayFallback(true);
+        });
       } catch {
+        if (loadGeneration !== mediaLoadGenerationRef.current) return;
         // A failed progress lookup must never prevent direct media playback.
+        // Detach the readiness listeners now; the restore attempt is terminal.
         restoredRef.current = true;
-        video.play().catch(() => setShowPlayFallback(true));
+        restoreCleanupRef.current?.();
+        restoreCleanupRef.current = null;
+        video.play().catch(() => {
+          if (loadGeneration === mediaLoadGenerationRef.current) setShowPlayFallback(true);
+        });
       } finally {
         restoreInFlight = false;
       }
@@ -574,8 +1180,17 @@ export function PlayerShell({
     restoreCleanupRef.current = () => {
       events.forEach((event) => video.removeEventListener(event, onReady));
     };
-    video.src = mediaUrl;
-    video.load();
+    const adopted = video.dataset.libretvWarmUrl === mediaUrl &&
+      video.getAttribute('src') === mediaUrl;
+    delete video.dataset.libretvWarmUrl;
+    if (!adopted) {
+      video.src = mediaUrl;
+      video.load();
+    } else if (video.readyState >= 1) {
+      // Preserve buffered native bytes across detail -> player. Media events
+      // fired before ArtPlayer mounted will not fire a second time.
+      onReady();
+    }
   };
 
   /**
@@ -583,10 +1198,36 @@ export function PlayerShell({
    * 自动改走同源 cookie 鉴权的 /api/proxy 重试一次。
    * 注意：不销毁 ArtPlayer，只销毁并重建 hls，从而保留网页全屏等播放器状态。
    */
-  const setupHls = (video: HTMLVideoElement, mediaUrl: string, allowProxyFallback: boolean) => {
+  const setupHls = (
+    video: HTMLVideoElement, mediaUrl: string, allowProxyFallback: boolean,
+    forceNativeDolby = false, nativeManifestEvidence?: DolbyVisionFormatReport,
+    nativeAudioFallback?: NativeAudioFallbackSnapshot,
+  ) => {
+    cinemaV51MountGenerationRef.current += 1;
+    cinemaV51PlaybackRef.current?.stop();
+    cinemaV51PlaybackRef.current = null;
+    cinemaHdrGpuRequestRef.current += 1;
+    cinemaHdrNativeConfirmationRef.current?.();
+    cinemaHdrGpuRef.current?.stop(); cinemaHdrGpuRef.current = null;
+    stopCinemaSound();
+    if (cinemaHdrVariantsRef.current?.url !== mediaUrl) cinemaHdrVariantsRef.current = null;
+    // Audio-track selection belongs to one HLS instance only. Native Safari HLS
+    // remains browser-managed and intentionally exposes no hls.js selector.
+    setAudioTrackOptions([]);
+    setSelectedAudioTrack(-1);
+    setAudioTrackPanelOpen(false);
+    pendingAudioTrackRef.current = null;
+    experimentalHlsControllerRef.current?.onSourceChange();
+    experimentalAudioSessionRef.current?.onSourceChange();
+    // Every HLS reconfiguration (including direct→proxy fallback and fatal-error
+    // recovery) invalidates async restore work from the previous media pipeline.
+    const loadGeneration = ++mediaLoadGenerationRef.current;
+    if (hlsRef.current) invalidateStreamingRequests();
     clearMetadataWatchdog();
     restoreCleanupRef.current?.();
     restoreCleanupRef.current = null;
+    nativeDolbyHlsErrorCleanupRef.current?.();
+    nativeDolbyHlsErrorCleanupRef.current = null;
     if (qualityPreferenceHandlerRef.current) {
       window.removeEventListener('libretv-quality-preference-change', qualityPreferenceHandlerRef.current);
       qualityPreferenceHandlerRef.current = null;
@@ -595,29 +1236,59 @@ export function PlayerShell({
     hlsRef.current = null;
     currentMediaUrlRef.current = mediaUrl;
     const mediaKind = getMediaPlaybackKind(mediaUrl, propsRef.current.mediaType);
+    setDolbyVisionFormatReportState({ sourceUrl: mediaUrl, report: nativeManifestEvidence ?? inspectDolbyVisionFormat({
+      url: mediaUrl,
+      mimeType: mediaKind === 'hls' ? 'application/vnd.apple.mpegurl' : mediaKind === 'webm' ? 'video/webm' : 'video/mp4',
+    }) });
     if (mediaKind === 'mp4' || mediaKind === 'webm') {
       setupDirectMedia(video, mediaUrl);
       return;
     }
+    const stopPreviousMedia = () => {
+      // An unsupported replacement must not leave the previous episode playing
+      // underneath the error state or continue advancing its progress silently.
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
     if (mediaKind === 'unsupported') {
+      stopPreviousMedia();
       setError('当前媒体格式尚未接入播放器，请选择 HLS、MP4 或 WebM 资源');
       return;
     }
-    if (!Hls.isSupported()) {
+    if (forceNativeDolby || !Hls.isSupported()) {
       if (!video.canPlayType('application/vnd.apple.mpegurl') && !video.canPlayType('application/x-mpegURL')) {
         hlsRef.current = null;
+        stopPreviousMedia();
         setError('当前浏览器不支持 HLS 播放，请尝试其他视频源或浏览器');
         return;
       }
       hlsRef.current = null;
+      if (forceNativeDolby) nativeDolbyHlsAttemptedRef.current = mediaUrl;
       armMetadataWatchdog(video, mediaUrl);
       // Safari's native HLS pipeline does not need CORS-readable media bytes.
       // Keeping crossorigin="anonymous" here can make otherwise playable
       // cross-origin HLS streams fail when the source omits ACAO headers.
       video.removeAttribute('crossorigin');
+      // Native Safari HLS does not emit hls.js MANIFEST_PARSED. Probe the
+      // master playlist separately when CORS allows it; this is diagnostics
+      // only and must never interfere with native playback.
+      const nativeManifestController = new AbortController();
+      if (!nativeManifestEvidence) {
+        void inspectNativeHlsDolbyVisionManifest(mediaUrl, nativeManifestController.signal)
+          .then((report) => {
+            if (loadGeneration !== mediaLoadGenerationRef.current) return;
+            setDolbyVisionFormatReportState({ sourceUrl: mediaUrl, report });
+          })
+          .catch(() => {
+            // Source changes abort the probe; playback continues independently.
+          });
+      }
       setAvailableQualityHeights([]);
       setQualityControlMode('native');
-      setQualityNotice('当前使用浏览器原生 HLS，Safari 会自行选择档位，网页无法强制锁定 1080P 或 4K。实际解码分辨率仍会显示。');
+      setQualityNotice(forceNativeDolby
+        ? 'HDR / Dolby 视频或音频声明已触发 Safari 原生 HLS 优先路径；不代表实际 HDR10、HLG、Dolby Vision、Digital Plus 或 Atmos 输出。失败会回退 hls.js。'
+        : '当前使用浏览器原生 HLS，Safari 会自行选择档位，网页无法强制锁定 1080P 或 4K。实际解码分辨率仍会显示。');
       let nativeRestoreInFlight = false;
       const restoreNativePosition = async () => {
         if (restoredRef.current || nativeRestoreInFlight) return;
@@ -625,26 +1296,52 @@ export function PlayerShell({
         if (!Number.isFinite(duration) || duration <= 0) return;
         nativeRestoreInFlight = true;
         try {
-          const saved = (await propsRef.current.getRestorePosition?.()) ?? 0;
-          if (saved > 10 && saved < duration - 2) {
-            video.currentTime = saved;
-            showHint(`已从 ${formatTime(saved)} 继续播放`);
+          const saved = nativeAudioFallback?.currentTime ?? (await propsRef.current.getRestorePosition?.()) ?? 0;
+          if (loadGeneration !== mediaLoadGenerationRef.current) return;
+          // An explicit in-play Dolby route switch must preserve even the first
+          // ten seconds; the >10s heuristic is only for stored history.
+          const resumeAt = nativeAudioFallback
+            ? fallbackResumeTime(nativeAudioFallback, duration)
+            : saved > 10 && saved < duration - 2 ? saved : 0;
+          if (resumeAt > 0) {
+            video.currentTime = resumeAt;
+            showHint(`已从 ${formatTime(resumeAt)} 继续播放`);
+          }
+          if (nativeAudioFallback) {
+            video.defaultPlaybackRate = nativeAudioFallback.playbackRate;
+            video.playbackRate = nativeAudioFallback.playbackRate;
           }
           restoredRef.current = true;
           restoreCleanupRef.current?.();
           restoreCleanupRef.current = null;
-          if (readQualityPreference() === '1080') {
+          if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
+          if (readQualityPreference(cinemaMode) !== 'auto') {
             video.pause();
-            setQualityNotice('当前使用原生 HLS，无法验证或强制限制 1080P；已暂停以避免超过所选上限，请选择自动继续播放。');
+            setQualityNotice('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K；已暂停以避免静默降低画质。请选择自动或支持固定档位的资源。');
             return;
           }
-          video.play().catch(() => setShowPlayFallback(true));
+          video.play().catch(() => {
+            if (loadGeneration === mediaLoadGenerationRef.current) setShowPlayFallback(true);
+          });
         } catch {
+          if (loadGeneration !== mediaLoadGenerationRef.current) return;
           // A failed progress lookup must never block native-HLS playback.
+          if (nativeAudioFallback) {
+            video.defaultPlaybackRate = nativeAudioFallback.playbackRate;
+            video.playbackRate = nativeAudioFallback.playbackRate;
+          }
           restoredRef.current = true;
           restoreCleanupRef.current?.();
           restoreCleanupRef.current = null;
-          video.play().catch(() => setShowPlayFallback(true));
+          if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
+          if (readQualityPreference(cinemaMode) !== 'auto') {
+            video.pause();
+            setQualityNotice('当前使用原生 HLS，无法保证手动锁定的 1080P 或 4K；已暂停以避免静默降低画质。请选择自动或支持固定档位的资源。');
+            return;
+          }
+          video.play().catch(() => {
+            if (loadGeneration === mediaLoadGenerationRef.current) setShowPlayFallback(true);
+          });
         } finally {
           nativeRestoreInFlight = false;
         }
@@ -652,19 +1349,64 @@ export function PlayerShell({
       const nativeRestoreEvents = ['loadedmetadata', 'durationchange', 'canplay'] as const;
       const onNativeRestoreEvent = () => { void restoreNativePosition(); };
       nativeRestoreEvents.forEach((event) => video.addEventListener(event, onNativeRestoreEvent));
+      const onNativeDolbyError = () => {
+        if (!forceNativeDolby || loadGeneration !== mediaLoadGenerationRef.current || !Hls.isSupported()) return;
+        // The global video:error observer also records this native failure.
+        // Recover after its synchronous event handlers have run, so a stale
+        // error overlay does not cover the subsequent hls.js playback.
+        queueMicrotask(() => {
+          if (loadGeneration !== mediaLoadGenerationRef.current) return;
+          // An unsuccessful native Dolby route is not a successful golden-card activation.
+          setDolbyCardChoice((choice) => choice.url === url
+            ? { ...choice, vision: false, audio: false } : choice);
+          setDolbyCardStatus('设备原生 Dolby 路径解码失败，已恢复兼容播放，杜比输出未启用。');
+          // Retain the attempted URL so a failing native path cannot repeatedly
+          // re-enter itself when hls.js fetches the same manifest on fallback.
+          const fallback = captureNativeAudioFallback(video, playbackStartedRef.current);
+          restoredRef.current = false;
+          setupHls(video, mediaUrl, allowProxyFallback, false, undefined, fallback);
+          setError('');
+        });
+      };
+      if (forceNativeDolby) {
+        video.addEventListener('error', onNativeDolbyError, { once: true });
+        // Native readiness cleanup runs as soon as metadata loads. Keep the
+        // fallback error listener alive throughout playback, not just startup.
+        nativeDolbyHlsErrorCleanupRef.current = () =>
+          video.removeEventListener('error', onNativeDolbyError);
+      }
       restoreCleanupRef.current = () => {
         nativeRestoreEvents.forEach((event) => video.removeEventListener(event, onNativeRestoreEvent));
+        nativeManifestController.abort();
       };
-      video.src = mediaUrl;
-      video.load();
+      const adopted = video.dataset.libretvWarmUrl === mediaUrl &&
+        video.getAttribute('src') === mediaUrl;
+      delete video.dataset.libretvWarmUrl;
+      if (!adopted) {
+        video.src = mediaUrl;
+        video.load();
+      } else if (video.readyState >= 1) {
+        onNativeRestoreEvent();
+      }
       return;
     }
     armMetadataWatchdog(video, mediaUrl);
     const hls = new Hls(buildHlsConfig());
+    const stability = new SameRouteRecovery();
+    const ipadStability = window.location.pathname.startsWith('/ipad-edition/watch');
+    let sameRoutePending = false;
+    if (nativeAudioFallback) restoredRef.current = false;
     hlsRef.current = hls;
+    // Destroyed HLS instances may still flush queued callbacks. Every callback
+    // must prove both instance identity and media generation before touching UI,
+    // recovery state, or the replacement media element.
+    const isCurrentHls = () =>
+      hlsRef.current === hls && loadGeneration === mediaLoadGenerationRef.current;
+    // Only this exact HLS instance can receive explicitly authorized audio.
+    getExperimentalHlsController().setSource(hls, video, isCurrentHls);
     setQualityControlMode('hls');
     const handleQualityPreferenceChange = () => {
-      const preference = readQualityPreference();
+      const preference = readQualityPreference(cinemaMode);
       setQualityPreference(preference);
       unsustainableFragmentsRef.current = 0;
       sustainableFragmentsRef.current = 0;
@@ -687,31 +1429,53 @@ export function PlayerShell({
 
       restoreInFlight = true;
       try {
-        const saved = (await propsRef.current.getRestorePosition?.()) ?? 0;
+        const saved = nativeAudioFallback?.currentTime ?? (await propsRef.current.getRestorePosition?.()) ?? 0;
+        if (loadGeneration !== mediaLoadGenerationRef.current) return;
         const currentDuration = artRef.current?.duration || video.duration || duration;
         let prefetchAnchor = video.currentTime;
-        if (saved > 10 && Number.isFinite(currentDuration) && saved < currentDuration - 2) {
-          if (artRef.current) artRef.current.currentTime = saved;
-          prefetchAnchor = saved;
-          showHint(`已从 ${formatTime(saved)} 继续播放`);
+        const resumeAt = nativeAudioFallback
+          ? fallbackResumeTime(nativeAudioFallback, currentDuration)
+          : saved > 10 && Number.isFinite(currentDuration) && saved < currentDuration - 2 ? saved : 0;
+        if (resumeAt > 0) {
+          if (artRef.current) artRef.current.currentTime = resumeAt;
+          prefetchAnchor = resumeAt;
+          showHint(`已从 ${formatTime(resumeAt)} 继续播放`);
+        }
+        if (nativeAudioFallback) {
+          video.defaultPlaybackRate = nativeAudioFallback.playbackRate;
+          video.playbackRate = nativeAudioFallback.playbackRate;
         }
         restoredRef.current = true;
         restoreCleanupRef.current?.();
         restoreCleanupRef.current = null;
+        if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
         video.play().catch(() => {
+          if (loadGeneration !== mediaLoadGenerationRef.current) return;
           // iOS Safari may reject autoplay after async detail/source loading.
           // Keep the player inline and offer a user-activated retry instead of a silent poster.
           setShowPlayFallback(true);
         });
       } catch {
-        // IndexedDB 读取失败时不阻塞播放，后续事件仍可再次尝试恢复。
+        if (loadGeneration !== mediaLoadGenerationRef.current) return;
+        // A failed IndexedDB lookup must not strand the player on its poster.
+        // If this was the final readiness event, there may be no later event to
+        // retry restoration, so fall back to playback from the current position.
+        restoredRef.current = true;
+        restoreCleanupRef.current?.();
+        restoreCleanupRef.current = null;
+        if (nativeAudioFallback && !nativeAudioFallback.shouldPlay) return;
+        video.play().catch(() => {
+          if (loadGeneration === mediaLoadGenerationRef.current) setShowPlayFallback(true);
+        });
       } finally {
         restoreInFlight = false;
       }
     };
 
     const restoreEvents = ['loadedmetadata', 'durationchange', 'canplay'] as const;
-    const onRestoreEvent = () => { void restoreAndStart(); };
+    const onRestoreEvent = () => {
+      void restoreAndStart();
+    };
     restoreEvents.forEach((event) => video.addEventListener(event, onRestoreEvent));
     restoreCleanupRef.current = () => {
       restoreEvents.forEach((event) => video.removeEventListener(event, onRestoreEvent));
@@ -719,7 +1483,7 @@ export function PlayerShell({
 
     if (!hls) {
       // Safari/iOS native HLS path: hls.js is not MSE-supported on these devices.
-      // Let the browser's native media pipeline decide CORS for playback.
+      // Native AudioTrackList may expose track count, but not codec/layout/JOC.
       video.removeAttribute('crossorigin');
       video.src = mediaUrl;
       video.load();
@@ -728,8 +1492,76 @@ export function PlayerShell({
     hls.loadSource(mediaUrl);
     hls.attachMedia(video);
 
+    const observeAudioTracks = () => {
+      if (hlsRef.current !== hls || loadGeneration !== mediaLoadGenerationRef.current) return;
+      setAudioTrackOptions(hls.audioTracks.map((track, index) => ({
+        id: index,
+        label: [track.name, track.lang, track.channels ? `${track.channels} ch` : ''].filter(Boolean).join(' · ') || `音轨 ${index + 1}`,
+        isDefault: Boolean(track.default),
+      })));
+      setSelectedAudioTrack(hls.audioTrack);
+    };
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, observeAudioTracks);
+    hls.on(Hls.Events.AUDIO_TRACK_SWITCHING, () => {
+      if (isCurrentHls()) experimentalHlsControllerRef.current?.onInterruption();
+    });
+    hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_event, data) => {
+      if (!isCurrentHls()) return;
+      const switchedTrack = hls.audioTracks[data.id];
+      const switchedCodec = switchedTrack && 'audioCodec' in switchedTrack &&
+        typeof switchedTrack.audioCodec === 'string' ? switchedTrack.audioCodec : '';
+      if (!isDolbyAudioCodec(switchedCodec)) {
+        setDolbyCardChoice((choice) => choice.url === url ? { ...choice, audio: false } : choice);
+      }
+      experimentalAudioSessionRef.current?.onTrackChange();
+      experimentalHlsControllerRef.current?.onResume();
+      const pending = pendingAudioTrackRef.current;
+      if (pending?.hls === hls && pending.requested === data.id) {
+        pendingAudioTrackRef.current = null;
+        showHint('音轨切换完成');
+      }
+      setSelectedAudioTrack(data.id);
+    });
+    if (hls.audioTracks.length > 0) observeAudioTracks();
+
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(), video);
+      if (!isCurrentHls()) return;
+      const manifestFormat = inspectHlsDolbyVisionFormat(mediaUrl, hls.levels);
+      const cinemaHdrVariants = inspectCinemaHdrVariants(hls.levels);
+      cinemaHdrVariantsRef.current = { url: mediaUrl, variants: cinemaHdrVariants };
+      setDolbyVisionFormatReportState({ sourceUrl: mediaUrl, report: manifestFormat });
+      const nativeHlsSupport = video.canPlayType('application/vnd.apple.mpegurl') ||
+        video.canPlayType('application/x-mpegURL');
+      const nativeRouteOptions = {
+        userAgent: navigator.userAgent,
+        nativeHlsTypeSupport: nativeHlsSupport,
+        qualityPreference: readQualityPreference(cinemaMode),
+        playbackStarted: playbackStartedRef.current,
+        alreadyAttemptedNative: nativeDolbyHlsAttemptedRef.current === mediaUrl,
+      };
+      const preferVision = shouldPreferNativeDolbyVisionHls(manifestFormat, {
+        ...nativeRouteOptions,
+        canPlayDeclaredCodec: (codec) => video.canPlayType(`video/mp4; codecs="${codec}"`),
+      });
+      const audioCodecs = [
+        ...hls.levels.map(level => level.audioCodec),
+        ...hls.audioTracks.map(track => 'audioCodec' in track && typeof track.audioCodec === 'string' ? track.audioCodec : null),
+      ];
+      const preferDolbyAudio = shouldPreferNativeDolbyAudioHls(audioCodecs, {
+        ...nativeRouteOptions,
+        canPlayAudioCodec: (codec) => video.canPlayType(`audio/mp4; codecs="${codec}"`),
+      });
+      const preferNativeHdr = isSafariNativeHdrCandidate(cinemaHdrVariants, {
+        ...nativeRouteOptions,
+        nativeHlsSupport,
+        canPlayVideoCodec: (codec) => video.canPlayType(`video/mp4; codecs="${codec}"`),
+      });
+      if (preferVision || preferDolbyAudio || preferNativeHdr) {
+        nativeDolbyHlsAttemptedRef.current = mediaUrl;
+        setupHls(video, mediaUrl, allowProxyFallback, true, manifestFormat);
+        return;
+      }
+      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(cinemaMode), video);
       setAvailableQualityHeights(qualityResult.heights);
       setAvailableQualityLevelCount(hls.levels.length);
       setQualityMetadataComplete(hls.levels.length > 0 && hls.levels.every((level) => Number.isFinite(level.height) && level.height > 0));
@@ -742,6 +1574,7 @@ export function PlayerShell({
     });
     // 播放链路恢复（FRAG_LOADED / MANIFEST_PARSED）：静默窗外清零连续失败计数
     hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+      if (!isCurrentHls()) return;
       recoveryRef.current?.markHealthy();
       const metrics = playbackMetricsRef.current;
       const stats = data.frag?.stats;
@@ -763,12 +1596,17 @@ export function PlayerShell({
             setObservedMediaBitrateKbps(bytes * 8 / (mediaSeconds * 1000));
             setObservedThroughputKbps(bytes * 8 / loadMs);
           }
-          const preference = readQualityPreference();
+          const preference = readQualityPreference(cinemaMode);
           // Only main video fragments represent the selected picture rendition; audio/subtitle
           // fragments must not trigger a false warning about the chosen video bitrate.
           if (data.frag?.type === 'main') {
             const throughputKbps = bytes * 8 / loadMs;
             const mediaBitrateKbps = bytes * 8 / (mediaSeconds * 1000);
+            if (ipadStability) {
+              const limits = resolveStableBuffer(mediaBitrateKbps, throughputKbps / mediaBitrateKbps, hls.config.maxBufferSize);
+              hls.config.maxBufferLength = limits.maxBufferLength;
+              hls.config.maxMaxBufferLength = limits.maxMaxBufferLength;
+            }
             if (mediaBitrateKbps > 0 && throughputKbps < mediaBitrateKbps * 1.25) {
               unsustainableFragmentsRef.current += 1;
               sustainableFragmentsRef.current = 0;
@@ -790,16 +1628,24 @@ export function PlayerShell({
     // LEVEL_LOADED / levelInfo 仍是播放列表声明值，不是当前视频解码分辨率。
     // 实际分辨率统一由 video.videoHeight 的 loadedmetadata/canplay/playing/resize 事件记录。
     hls.on(Hls.Events.LEVELS_UPDATED, () => {
+      if (!isCurrentHls()) return;
+      setDolbyVisionFormatReportState({ sourceUrl: mediaUrl, report: inspectHlsDolbyVisionFormat(mediaUrl, hls.levels) });
       // 部分动态清单会在初次解析后补齐档位；重新应用用户的最高画质限制。
-      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(), video);
+      const qualityResult = applyHlsQualityPreference(hls!, readQualityPreference(cinemaMode), video);
       setAvailableQualityHeights(qualityResult.heights);
       setAvailableQualityLevelCount(hls.levels.length);
       setQualityMetadataComplete(hls.levels.length > 0 && hls.levels.every((level) => Number.isFinite(level.height) && level.height > 0));
       setQualityNotice(qualityResult.notice ?? '');
     });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+      if (!isCurrentHls()) return;
       // The selected playlist rendition and decoded video dimensions are different observations.
       // Track the HLS level in Auto as well as manual modes; never present it as decoded quality.
+      if (ipadStability && readQualityPreference(cinemaMode) !== 'auto' && !matchesPinnedLevel(hls.manualLevel, data.level)) {
+        video.pause();
+        setQualityNotice('检测到非锁定档位，已暂停播放，未授权降档。');
+        return;
+      }
       const level = hls.levels[data.level];
       if (level) {
         const selected = {
@@ -817,17 +1663,56 @@ export function PlayerShell({
     });
     // 分片真正进入 MSE buffer 才算媒体恢复：此时视频轨可渲染，错误态可解除
     hls.on(Hls.Events.FRAG_BUFFERED, () => {
+      if (!isCurrentHls()) return;
       mediaHealthyRef.current = true;
+      stability.buffered();
     });
 
     hls.on(Hls.Events.ERROR, (_evt, data) => {
+      if (!isCurrentHls()) return;
+      const pending = pendingAudioTrackRef.current;
+      if (pending?.hls === hls && (data.fatal || String(data.details).startsWith('audioTrack'))) {
+        pendingAudioTrackRef.current = null;
+        const rolledBack = pending.previous >= 0 && pending.previous < hls.audioTracks.length &&
+          selectHlsAudioTrack(hls, pending.previous);
+        if (rolledBack) setSelectedAudioTrack(pending.previous);
+        showHint(rolledBack ? '音轨加载失败，已恢复原音轨' : '音轨加载失败，请尝试其他音轨');
+      }
       if (!data.fatal) return;
+      if (ipadStability && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        if (sameRoutePending) return;
+        const delay = stability.next();
+        if (delay !== null) {
+          sameRoutePending = true;
+          playbackMetricsRef.current.recoveries += 1;
+          showHint('网络中断，正在原线路重试，保持所选画质');
+          setTimeout(() => {
+            sameRoutePending = false;
+            if (isCurrentHls()) hls.startLoad(video.currentTime);
+          }, delay);
+        } else {
+          showHint('原线路重试已达上限，请手动重试或选择线路');
+        }
+        return;
+      }
       const recovery = recoveryRef.current;
       if (!recovery) return;
       const decision = recovery.onFatal(data.type, data.details);
       playbackMetricsRef.current.fatalErrors += 1;
-      if (decision.action === 'retry' || decision.action === 'recover-media') playbackMetricsRef.current.recoveries += 1;
-      switch (decision.action) {
+      // 第一阶段：所有自动恢复动作必须经过只读策略过滤。observe-only 分支只记录上报，
+      // 不重试、不 recoverMediaError（detach/attach 重启）、不自动切源、不降画质。
+      const effective = resolveRecoveryAction(decision, cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY);
+      if (effective.action === 'observe-only') {
+        playbackMetricsRef.current.suppressedRecoveries += 1;
+        if (effective.wouldHave === 'switch-source' || effective.wouldHave === 'recover-media') {
+          playbackMetricsRef.current.degradedObserved = true;
+        }
+        // 只读提示，不触发任何恢复行为；错误详情随下一次 flush 上报。
+        showHint(`${describeHlsError(data.type, data.details)}：${effective.reason}（仅诊断，不自动恢复）`);
+        return;
+      }
+      if (effective.action === 'retry' || effective.action === 'recover-media') playbackMetricsRef.current.recoveries += 1;
+      switch (effective.action) {
         case 'ignore':
           break;
         case 'retry': {
@@ -836,29 +1721,31 @@ export function PlayerShell({
           if (
             allowProxyFallback &&
             !mediaUrl.startsWith('/api/proxy') &&
-            (decision.attempt >= 2 || data.details === 'manifestLoadError')
+            (effective.attempt >= 2 || data.details === 'manifestLoadError')
           ) {
             showHint('直连失败，改用代理重试...');
             setupHls(video, `/api/proxy?url=${encodeURIComponent(mediaUrl)}`, false);
             return;
           }
-          showHint(`${decision.reason}（第 ${decision.attempt} 次）...`);
-          recovery.schedule(decision.delayMs, () => hls.startLoad());
+          showHint(`${effective.reason}（第 ${effective.attempt} 次）...`);
+          recovery.schedule(effective.delayMs, () => {
+            if (isCurrentHls()) hls.startLoad();
+          });
           break;
         }
         case 'recover-media': {
-          showHint(`${decision.reason}（第 ${decision.attempt} 次）...`);
-          if (decision.swapAudio) hls.swapAudioCodec?.();
+          showHint(`${effective.reason}（第 ${effective.attempt} 次）...`);
+          if (effective.swapAudio) hls.swapAudioCodec?.();
           hls.recoverMediaError();
           break;
         }
         case 'switch-source': {
           // 覆盖播放开始后的场景：起播失败走 setError 遮罩；
           // 播放中失败走回调弹换源面板（父级未提供回调时同样 setError）
-          const message = `${describeHlsError(data.type, data.details)}：${decision.reason}`;
+          const message = `${describeHlsError(data.type, data.details)}：${effective.reason}`;
           if (playbackStartedRef.current) {
             showHint(message);
-            propsRef.current.onRequestSwitchSource?.(decision.reason);
+            propsRef.current.onRequestSwitchSource?.(effective.reason);
           } else {
             setError(`视频加载失败，${message}，请尝试其他视频源`);
           }
@@ -871,8 +1758,14 @@ export function PlayerShell({
   /** 换集：重置每集状态并切换到新 HLS 源（不重建 ArtPlayer）。 */
   const loadEpisode = (targetUrl: string) => {
     if (!targetUrl) return;
+    if (nativeDolbyHlsAttemptedRef.current !== targetUrl) nativeDolbyHlsAttemptedRef.current = null;
+    mediaLoadGenerationRef.current += 1;
+    lastProgressSaveAtRef.current = 0;
     flushPlaybackMetrics();
     resetPlaybackMetrics();
+    if (stallRecoveryTimerRef.current) clearTimeout(stallRecoveryTimerRef.current);
+    stallRecoveryTimerRef.current = null;
+    stallRecoveryRequestedRef.current = false;
     mediaHealthyRef.current = true;
     playbackStartedRef.current = false;
     playbackConfirmedRef.current = false;
@@ -888,15 +1781,26 @@ export function PlayerShell({
     lastSampleRef.current = 0;
     endedRef.current = false;
     updateSkipPrompt(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = null;
     setUndoSkip(null);
-    recoveryRef.current = new PlaybackRecovery();
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = null;
+    setHint('');
     // 换集时清掉上一集的预取窗口，避免带宽被旧集占用
     getVideoPrefetcher().stop();
+    invalidateStreamingRequests();
     setError('');
     setShowPoster(true);
     setActualQualityHeight(0);
     setActualQualityWidth(0);
     setAvailableQualityHeights([]);
+    setAudioTrackOptions([]);
+    setSelectedAudioTrack(-1);
+    setAudioTrackPanelOpen(false);
+    pendingAudioTrackRef.current = null;
+    experimentalHlsControllerRef.current?.onSourceChange();
+    experimentalAudioSessionRef.current?.onSourceChange();
     setAvailableQualityLevelCount(0);
     setQualityMetadataComplete(false);
     setQualityNotice('');
@@ -904,8 +1808,16 @@ export function PlayerShell({
     unsustainableFragmentsRef.current = 0;
     sustainableFragmentsRef.current = 0;
     setShowPlayFallback(false);
+    // Cancel retries queued by the previous episode before replacing the
+    // recovery controller; otherwise an old timer can call startLoad() on a
+    // destroyed HLS instance after the user has already switched episodes.
+    recoveryRef.current?.dispose();
+    recoveryRef.current = new PlaybackRecovery();
     const art = artRef.current;
     if (!art) return;
+    // Keep old-source events tagged with the old identity until the browser
+    // actually starts loading the replacement resource.
+    pendingEpisodeKeyRef.current = propsRef.current.episodeKey ?? '';
     setupHls(art.video, targetUrl, true);
   };
 
@@ -913,6 +1825,7 @@ export function PlayerShell({
   useEffect(() => {
     if (!containerRef.current || !propsRef.current.url) return;
     const initialUrl = propsRef.current.url;
+    activeEpisodeKeyRef.current = propsRef.current.episodeKey ?? '';
     // ArtPlayer 默认 3 秒才隐藏控制栏；桌面失去鼠标悬停后缩短为 0.8 秒。
     // 触屏没有 hover，自动隐藏会让按钮来不及点（issue #937）：改为常驻，
     // 由「点按视频 toggle」收起。CONTROL_HIDE_TIME 是 static，创建后修改立即生效。
@@ -931,10 +1844,17 @@ export function PlayerShell({
     suppressedAutoRef.current.clear();
     lastSampleRef.current = 0;
 
-    let lastSave = 0;
 
+
+    // ArtPlayer supports adopting an existing HTMLVideoElement through proxy.
+    // Only a matching URL can take the prebuffered video; all other routes
+    // retain the normal constructor and recovery/quality control paths.
+    const warmedVideo = cinemaMode &&
+      (getMediaPlaybackKind(initialUrl, mediaType) !== 'hls' || !Hls.isSupported())
+      ? (takeIpadDecodedStandby(initialUrl) ?? takeIpadWarmMedia(initialUrl)) : null;
     const art = new Artplayer({
       container: containerRef.current,
+      ...(warmedVideo ? { proxy: () => warmedVideo } : {}),
       url: initialUrl,
       type: getMediaPlaybackKind(initialUrl, mediaType) === 'mp4' ? 'mp4' : getMediaPlaybackKind(initialUrl, mediaType) === 'webm' ? 'webm' : 'm3u8',
       volume: 0.8,
@@ -942,13 +1862,13 @@ export function PlayerShell({
       // PR84 mobile watch: never spawn floating PiP/mini-player windows over the page.
       pip: false,
       autoMini: false,
-      screenshot: true,
-      setting: true,
-      playbackRate: true,
-      aspectRatio: true,
+      screenshot: !cinemaMode,
+      setting: !cinemaMode,
+      playbackRate: !cinemaMode,
+      aspectRatio: !cinemaMode,
       // Touch devices use native iOS video fullscreen first, with a web fullscreen fallback.
-      fullscreen: !touchPointer,
-      fullscreenWeb: !touchPointer,
+      fullscreen: !cinemaMode && !touchPointer,
+      fullscreenWeb: !cinemaMode && !touchPointer,
       miniProgressBar: false,
       mutex: true,
       // Keep iOS Safari's video compositing stable without a frosted backdrop.
@@ -956,14 +1876,16 @@ export function PlayerShell({
       playsInline: true,
       // ArtPlayer rotates its web-fullscreen surface to match video orientation on
       // touch devices. iOS native fullscreen remains controlled by WebKit/system rotation.
-      autoOrientation: touchPointer,
-      airplay: true,
+      autoOrientation: !cinemaMode && touchPointer,
+      airplay: !cinemaMode,
       hotkey: false,
       theme: '#ffffff',
       lang: navigator.language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en',
-      moreVideoAttr: { crossOrigin: 'anonymous', playsInline: true, disablePictureInPicture: true },
+      ...(warmedVideo
+        ? { moreVideoAttr: { playsInline: true, disablePictureInPicture: true } }
+        : { moreVideoAttr: { crossOrigin: 'anonymous', playsInline: true, disablePictureInPicture: true } }),
       // 上/下集放在播放键右侧：换集是看剧最高频的动作，不该让用户滚回页面下方找按钮
-      controls: [
+      controls: cinemaMode ? [] : [
         {
           name: 'prev-episode',
           index: 11,
@@ -991,6 +1913,11 @@ export function PlayerShell({
           html: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9V4h5v2H6v3H4zm10-5h6v6h-2V6h-4V4zM4 15h2v3h3v2H4v-5zm14 3v-3h2v5h-6v-2h4z"/></svg>',
           tooltip: '全屏播放',
           click: () => {
+            const requestFullscreen = propsRef.current.onRequestFullscreen;
+            if (requestFullscreen) {
+              requestFullscreen();
+              return;
+            }
             const nativeVideo = art.video as NativeFullscreenVideo;
             nativeFullscreenCleanupRef.current?.();
             nativeFullscreenCleanupRef.current = requestNativeFullscreenWithFallback(
@@ -1015,10 +1942,63 @@ export function PlayerShell({
       },
     });
     artRef.current = art;
+    const intendedHandoff = cinemaMode && warmedVideo ? peekCinemaHandoff(episodeKey || '') : null;
+    let handoffFrameId: number | null = null;
+    if (intendedHandoff) {
+      // Only the newly adopted native decoder may close this measurement.
+      // Keep playback rate/volume/mute controls; source audio codec/Atmos output
+      // remain unverified until the real device proves them.
+      art.video.defaultPlaybackRate = intendedHandoff.playbackRate;
+      art.video.playbackRate = intendedHandoff.playbackRate;
+      art.video.volume = intendedHandoff.volume;
+      art.video.muted = intendedHandoff.muted;
+      if (typeof art.video.requestVideoFrameCallback === 'function') {
+        handoffFrameId = art.video.requestVideoFrameCallback((_now, metadata) => {
+          const actual = art.video;
+          confirmCinemaHandoff(episodeKey || '', {
+            position: metadata.mediaTime, decodedWidth: actual.videoWidth,
+            decodedHeight: actual.videoHeight, playbackRate: actual.playbackRate,
+            volume: actual.volume, muted: actual.muted,
+          });
+        });
+      }
+    }
+    const cancelFirstFrameObservation = cinemaMode ? observeIpadFirstFrame(art.video) : () => {};
+    experimentalAudioSessionRef.current = new ExperimentalAudioSession(art.video);
+    // Keep the page timeline correct even before playback starts and after a
+    // seek while paused. Browsers are not required to emit timeupdate for
+    // metadata changes or a paused seek.
+    const syncTimeline = () => {
+      propsRef.current.onTimeUpdate?.(art.currentTime, art.duration, activeEpisodeKeyRef.current);
+    };
+
+    // Promote the pending identity only when the media element starts loading
+    // the replacement source; pause/timeupdate events emitted while teardown is
+    // in progress must remain attributed to the previous episode.
+    const promotePendingEpisodeIdentity = () => {
+      const pendingEpisodeKey = pendingEpisodeKeyRef.current;
+      if (pendingEpisodeKey !== null) {
+        activeEpisodeKeyRef.current = pendingEpisodeKey;
+        pendingEpisodeKeyRef.current = null;
+      }
+    };
+    art.on('video:loadstart', promotePendingEpisodeIdentity);
+    // Some native HLS/WebKit paths do not expose loadstart consistently.
+    // loadedmetadata is a safe second boundary before normal timeupdate progress.
+    art.on('video:loadedmetadata', promotePendingEpisodeIdentity);
+    // Publish metadata only after the new episode identity is active, including
+    // native HLS paths that omit loadstart.
+    art.on('video:loadedmetadata', syncTimeline);
+    art.on('video:durationchange', syncTimeline);
+    art.on('video:seeked', syncTimeline);
     // Native media events are the source of truth. Bridge them into ArtPlayer's
     // public play/pause event bus so its center and bottom controls stay in sync,
     // including pauses initiated by iOS media controls or external callers.
-    const cleanupPlaybackUi = bindPlaybackUiEvents(art.video, (event) => art.emit(event));
+    const unregisterPlaybackControlOwner=registerPlaybackControlOwner(playbackControlOwnerRef.current);
+    const cleanupPlaybackUi = bindPlaybackUiEvents(art.video, (event) => {
+      if(event==='play')claimPlaybackControlOwner(playbackControlOwnerRef.current);
+      art.emit(event);
+    });
     window.dispatchEvent(new CustomEvent('friday-player-state', { detail: { active: true } }));
 
     // 进度条区间可视化：初始渲染一次，换集 duration 变化时重绘
@@ -1043,10 +2023,13 @@ export function PlayerShell({
      * 归位确实会派发 ratechange，无差别同步会把默认值自己写成 1，机制当场失效。
      */
     art.on('video:ratechange', () => {
+      experimentalAudioSessionRef.current?.onRateChange();
+      experimentalHlsControllerRef.current?.onInterruption();
       const video = art.video;
       if (video && video.playbackRate !== video.defaultPlaybackRate) {
         video.defaultPlaybackRate = video.playbackRate;
       }
+      experimentalHlsControllerRef.current?.onResume();
     });
 
     // 播放页「记录当前」需要精确时间：不能依赖 5s 节流的 onTimeUpdate
@@ -1061,11 +2044,8 @@ export function PlayerShell({
       },
       seek: (seconds) => {
         if (!Number.isFinite(seconds) || seconds < 0) return;
-        try {
-          artRef.current.currentTime = seconds;
-        } catch {
-          /* 忽略 */
-        }
+        const video = artRef.current?.video;
+        if (video) seekWatchPlayback(video, seconds);
       },
       pause: () => {
         try {
@@ -1078,6 +2058,21 @@ export function PlayerShell({
       getPlaybackRate: () => {
         const rate = artRef.current?.video?.playbackRate;
         return typeof rate === 'number' && Number.isFinite(rate) ? rate : 1;
+      },
+      canAutoSwitchWithAudio: () => {
+        const enhanced = cinemaSoundActiveRef.current;
+        const dolbyTrack = dolbyCardChoiceRef.current;
+        if (enhanced.audio || enhanced.spatial ||
+            (dolbyTrack.audio && dolbyTrack.url === currentMediaUrlRef.current)) return false;
+        const hls = hlsRef.current;
+        if (hls && hls.audioTracks.length > 1) {
+          const selected = hls.audioTrack;
+          const original = hls.audioTracks.findIndex(track => track.default);
+          // A hand-selected language/codec track cannot be mapped by index
+          // across CMS providers. Never silently replace it with another track.
+          if (selected >= 0 && selected !== original) return false;
+        }
+        return true;
       },
       setPlaybackRate: (rate) => {
         if (!Number.isFinite(rate) || rate < 0.25 || rate > 4) return;
@@ -1101,9 +2096,21 @@ export function PlayerShell({
       // A single-file/native source cannot be pinned by hls.js. If a persisted
       // 1080P ceiling is active and decoded output exceeds it, stop rather than
       // silently playing above the requested ceiling.
-      if (height > 1080 && !hlsRef.current && readQualityPreference() === '1080') {
+      // Single-file/native playback cannot secretly show a lower resolution
+      // than the manually selected tier. Native HLS is already paused above.
+      const requestedQuality = readQualityPreference(cinemaMode);
+      if (height > 0 && !hlsRef.current && (
+        (requestedQuality === '1080' && !(
+          (height >= 1000 && height <= 1150) ||
+          ((video?.videoWidth ?? 0) >= 1700 && (video?.videoWidth ?? 0) <= 2304 && height >= 720)
+        )) ||
+        (requestedQuality === '4k' && !(
+          (height >= 2000 && height <= 2304) ||
+          ((video?.videoWidth ?? 0) >= 3500 && height >= 1440)
+        ))
+      )) {
         video?.pause();
-        setQualityNotice('当前资源无法切换到 1080P，实际解码分辨率超过所选上限，已暂停播放。');
+        setQualityNotice('实际解码清晰度与手动锁定档位不符，已暂停播放，未自动降画质。');
       }
       if (height > 0) {
         setActualQualityHeight(height);
@@ -1127,10 +2134,14 @@ export function PlayerShell({
     });
 
     art.on('video:playing', () => {
+      experimentalHlsControllerRef.current?.onResume();
       const metrics = playbackMetricsRef.current;
       if (metrics.firstFragmentMs === undefined) metrics.firstFragmentMs = Date.now() - metrics.startedAt;
       if (metrics.waiting) metrics.recoveries += 1;
       metrics.waiting = false;
+      if (stallRecoveryTimerRef.current) clearTimeout(stallRecoveryTimerRef.current);
+      stallRecoveryTimerRef.current = null;
+      stallRecoveryRequestedRef.current = false;
       metrics.height = Math.max(metrics.height, art.video?.videoHeight ?? 0);
       playbackStartedRef.current = true;
       setShowPoster(false);
@@ -1174,17 +2185,27 @@ export function PlayerShell({
       }
     });
     art.on('video:error', () => {
+      experimentalAudioSessionRef.current?.fail();
+      experimentalHlsControllerRef.current?.disable();
       playbackMetricsRef.current.fatalErrors += 1;
       mediaHealthyRef.current = false;
-      // 起播阶段的 video 元素级错误（MSE/解码偶发失败）：重建一次播放链路自愈，
-      // 而不是直接钉死错误遮罩——重建后视频轨重新 append，黑屏有声即可解除
-      if (!playbackStartedRef.current && !videoErrorRetryUsedRef.current) {
+      // 起播阶段的 video 元素级错误：原实现会重建一次播放链路自愈。
+      // 第一阶段严格执行只读——自动重建属于"自动重启播放器"，默认关闭；
+      // 改为记录观测并继续走下方错误遮罩（用户可手动换源/重试）。
+      // 保留原代码路径，待未来开启 autoRetry 策略后再恢复自愈。
+      if (
+        !playbackStartedRef.current &&
+        !videoErrorRetryUsedRef.current &&
+        (cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY).autoRetry
+      ) {
         videoErrorRetryUsedRef.current = true;
         playbackMetricsRef.current.recoveries += 1;
         showHint('播放异常，正在重试...');
+        mediaLoadGenerationRef.current += 1;
         setupHls(art.video, currentMediaUrlRef.current, true);
         return;
       }
+      playbackMetricsRef.current.suppressedRecoveries += 1;
       const mediaError = art.video?.error;
       const errorMessage = mediaError?.code === 1
         ? '播放请求已取消，请重新点击播放'
@@ -1201,14 +2222,19 @@ export function PlayerShell({
     art.on('video:timeupdate', () => {
       const metrics = playbackMetricsRef.current;
       const position = art.currentTime;
-      if (metrics.lastTickAt > 0 && position > metrics.lastPosition && position - metrics.lastPosition <= 2.5) metrics.playedSeconds += position - metrics.lastPosition;
+      if (metrics.lastTickAt > 0 && position > metrics.lastPosition && position - metrics.lastPosition <= 2.5) {
+        metrics.playedSeconds += position - metrics.lastPosition;
+      }
       metrics.lastPosition = position;
       metrics.lastTickAt = Date.now();
       metrics.height = Math.max(metrics.height, art.video?.videoHeight ?? 0);
       const now = Date.now();
-      if (now - lastSave > 5000) {
-        lastSave = now;
-        propsRef.current.onTimeUpdate?.(art.currentTime, art.duration);
+      // Keep the on-screen timeline in sync with the browser's media clock.
+      // Persistence remains separately throttled to avoid excessive IndexedDB writes.
+      syncTimeline();
+      if (now - lastProgressSaveAtRef.current > 5000) {
+        lastProgressSaveAtRef.current = now;
+        propsRef.current.onProgressSave?.(art.currentTime, art.duration, activeEpisodeKeyRef.current);
       }
       // —— 跳过片段判定 ——
       const p = propsRef.current;
@@ -1258,7 +2284,15 @@ export function PlayerShell({
         active && !handledSegmentsRef.current.has(segmentKey(active)) ? active : null;
       updateSkipPrompt(prompt);
     });
+    art.on('video:seeking', () => {
+      // hls.js cancels stale active fragments on seek; this invalidates
+      // supplementary speculative work without changing the current level.
+      invalidateStreamingRequests();
+      experimentalAudioSessionRef.current?.onSeek();
+      experimentalHlsControllerRef.current?.onInterruption();
+    });
     art.on('video:seeked', () => {
+      experimentalHlsControllerRef.current?.onResume();
       // seek 是用户主动行为：拉平采样基准，避免下一拍被误判为「连续越过片尾」。
       // 暂停中 seek 不会触发 timeupdate，这里也同步刷新按钮的显隐。
       const current = art.currentTime;
@@ -1270,16 +2304,54 @@ export function PlayerShell({
       updateSkipPrompt(prompt);
     });
     art.on('video:pause', () => {
+      // A queued pause event can arrive after a newer play request. Do not
+      // cancel playback confirmation or persist a stale pause in that case.
+      if (art.video && !art.video.paused && !art.video.ended) return;
+      experimentalAudioSessionRef.current?.onPause();
+      experimentalHlsControllerRef.current?.onInterruption();
       if (playbackConfirmationTimerRef.current) {
         clearTimeout(playbackConfirmationTimerRef.current);
         playbackConfirmationTimerRef.current = null;
       }
       // 跳过片尾会主动 pause：此时已按「看完」处理，不能再把片尾位置写回进度
-      if (!endedRef.current) propsRef.current.onPause?.(art.currentTime, art.duration);
+      if (!endedRef.current) propsRef.current.onPause?.(art.currentTime, art.duration, activeEpisodeKeyRef.current);
     });
     art.on('video:waiting', () => {
+      experimentalHlsControllerRef.current?.onInterruption();
       const metrics = playbackMetricsRef.current;
-      if (!art.video?.paused && !metrics.waiting) { metrics.stalls += 1; metrics.waiting = true; }
+      if (!art.video?.paused && !metrics.waiting) {
+        metrics.stalls += 1;
+        metrics.waiting = true;
+      }
+      // 已经正常播放后持续缓冲 12 秒：第一阶段只记录 stalled/degraded 并上报，
+      // 不自动切源（策略由 resolveStallAction 决定，默认 observe-only）。
+      if (
+        playbackStartedRef.current &&
+        !stallRecoveryRequestedRef.current &&
+        !stallRecoveryTimerRef.current &&
+        !art.video?.paused
+      ) {
+        stallRecoveryTimerRef.current = setTimeout(() => {
+          stallRecoveryTimerRef.current = null;
+          if (art.video && !art.video.paused && !art.video.ended && playbackMetricsRef.current.waiting) {
+            const action = resolveStallAction(12_000, cinemaMode ? IPAD_FAILURE_RECOVERY_POLICY : PHASE1_AUTO_RECOVERY_POLICY);
+            // 与单测共享同一执行函数：第一阶段 onSwitchSource 绝不会被调用。
+            applyStallDecision(action, {
+              onSwitchSource: (reason) => {
+                stallRecoveryRequestedRef.current = true;
+                showHint('当前线路持续缓冲，正在准备切换播放线路…');
+                propsRef.current.onRequestSwitchSource?.(reason);
+              },
+              onObserve: (observation) => {
+                const metrics = playbackMetricsRef.current;
+                metrics.stalledObserved = true;
+                if (observation.status === 'degraded') metrics.degradedObserved = true;
+                showHint(`${observation.reason}（仅诊断，未自动切换线路）`);
+              },
+            });
+          }
+        }, 12_000);
+      }
       // 缓冲不足时彻底停止预取，释放所有并发请求给当前播放链路。
       getVideoPrefetcher().stop();
     });
@@ -1293,7 +2365,7 @@ export function PlayerShell({
       if (endedRef.current) return;
       endedRef.current = true;
       updateSkipPrompt(null);
-      propsRef.current.onEnded?.();
+      propsRef.current.onEnded?.(activeEpisodeKeyRef.current);
     });
 
     // —— 键盘快捷键（旧版 hotkey:false + 自定义逻辑的移植） ——
@@ -1322,7 +2394,15 @@ export function PlayerShell({
           current.toggle(); showHint('播放/暂停'); e.preventDefault();
           break;
         case 'f': case 'F':
-          current.fullscreen = !current.fullscreen; e.preventDefault();
+          // Keep keyboard and visible fullscreen buttons on the same shell-level
+          // path; ArtPlayer's own fullscreen would promote only its canvas and
+          // strand the page-owned timeline/transport outside the fullscreen layer.
+          if (propsRef.current.onRequestFullscreen) {
+            propsRef.current.onRequestFullscreen();
+          } else {
+            current.fullscreen = !current.fullscreen;
+          }
+          e.preventDefault();
           break;
         // 标记类快捷键一律要求 Shift：这几键会直接写盘并影响整部剧，
         // 单键太容易误触（误记片头 = 之后每集都被跳过一大段）
@@ -1391,19 +2471,25 @@ export function PlayerShell({
     // 触屏不监听 mousemove/mouseleave，也跳过初始显示：iOS 点按视频的合成事件
     // 序列是 mousemove → click，若 mousemove 先把 show 置 true，紧跟的 ArtPlayer
     // click toggle 会把它翻回 false——控制栏「闪一下即隐」，正是 issue #937 的病灶
-    if (!touchPointer) {
+    if (!cinemaMode && !touchPointer) {
       el?.addEventListener('mousemove', showControlsOnPointerMove);
       el?.addEventListener('mouseleave', hideControlsOnMouseLeave);
       showControlsOnPointerMove();
     }
 
     const onTouchStart = (e: TouchEvent) => {
-      if (art.video?.paused) return;
+      if (cinemaMode || art.video?.paused) return;
       // 已有触控在处理时忽略新手指：否则第二指会把 originalRate 捕获成 3.0，
       // 松手后倍速永久卡在 3x；旧定时器句柄也会被覆盖成无法清除的幽灵触发
       if (isLongPress || longPressTimer) return;
-      // 控制栏 / 设置面板上的长按不触发倍速（按住进度条拖动、长按倍速菜单项会误触）
-      if ((e.target as HTMLElement).closest?.('.art-controls, .art-settings')) return;
+      // 控件交互不触发长按 3 倍速。ArtPlayer 的进度轨道在部分版本中是
+      // .art-controls 的同级节点，而不是其子节点；此前只排除 .art-controls，
+      // 手指按住进度条超过 500ms 就会误触 3x，并在 touchmove 中 preventDefault，
+      // 导致 iPad Safari 无法拖动 seek。显式排除进度轨道及其指示器。
+      const touchTarget = e.target as HTMLElement;
+      if (touchTarget.closest?.(
+        '.art-controls, .art-settings, .art-progress, .art-progress-bar, .art-control-progress, .art-progress-indicator'
+      )) return;
       originalRate = art.video.playbackRate;
       longPressTimer = setTimeout(() => {
         if (art.video?.paused) return;
@@ -1426,38 +2512,52 @@ export function PlayerShell({
     // ArtPlayer 的 contextmenu 组件只在桌面端初始化（移动端构造函数里跳过 init），
     // 长按倍速因而会连带呼出系统原生菜单/气泡。播放器表面没有可用的原生菜单，统一抑制
     const onContextMenu = (e: Event) => e.preventDefault();
-    el?.addEventListener('touchstart', onTouchStart, { passive: false });
-    el?.addEventListener('touchend', onTouchEnd);
-    el?.addEventListener('touchcancel', onTouchEnd);
-    el?.addEventListener('touchmove', onTouchMove, { passive: false });
+    // Cinema owns its touch gestures; legacy ArtPlayer gestures are desktop/mobile-only.
+    if (!cinemaMode) {
+      el?.addEventListener('touchstart', onTouchStart, { passive: false });
+      el?.addEventListener('touchend', onTouchEnd);
+      el?.addEventListener('touchcancel', onTouchEnd);
+      el?.addEventListener('touchmove', onTouchMove, { passive: false });
+    }
     el?.addEventListener('contextmenu', onContextMenu);
 
     // 卸载与页面隐藏时保存进度
     const saveOnHide = () => {
       if (document.visibilityState === 'hidden' && !endedRef.current) {
-        propsRef.current.onPause?.(art.currentTime, art.duration);
+        propsRef.current.onPause?.(art.currentTime, art.duration, activeEpisodeKeyRef.current);
       }
     };
     document.addEventListener('visibilitychange', saveOnHide);
 
     return () => {
+      mediaLoadGenerationRef.current += 1;
       flushPlaybackMetrics();
       // 卸载前刷一次最终进度，避免丢失最后几秒。
       // 已自然播完的集数不回写，避免覆盖 onEnded 里清除的「已看完」记录
       if (!endedRef.current) {
         try {
-          propsRef.current.onPause?.(art.currentTime, art.duration);
+          propsRef.current.onPause?.(art.currentTime, art.duration, activeEpisodeKeyRef.current);
         } catch { /* 忽略 */ }
       }
       document.removeEventListener('keydown', shortcuts);
       document.removeEventListener('visibilitychange', saveOnHide);
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      if (stallRecoveryTimerRef.current) clearTimeout(stallRecoveryTimerRef.current);
+      stallRecoveryTimerRef.current = null;
       nativeFullscreenCleanupRef.current?.();
       nativeFullscreenCleanupRef.current = null;
       cleanupPlaybackUi();
+      unregisterPlaybackControlOwner();
       if (playbackConfirmationTimerRef.current) clearTimeout(playbackConfirmationTimerRef.current);
       clearMetadataWatchdog();
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      // A page/source switch can unmount the player while a long-press timer is
+      // pending or while temporary 3x playback is active. Do not let that timer
+      // mutate a destroyed player or leak the temporary rate into a reused video.
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = null;
+      if (isLongPress && art.video) art.video.playbackRate = originalRate;
+      isLongPress = false;
       el?.removeEventListener('touchstart', onTouchStart);
       el?.removeEventListener('touchend', onTouchEnd);
       el?.removeEventListener('touchcancel', onTouchEnd);
@@ -1469,17 +2569,28 @@ export function PlayerShell({
       if (controlHideTimer) clearTimeout(controlHideTimer);
       restoreCleanupRef.current?.();
       restoreCleanupRef.current = null;
+      nativeDolbyHlsErrorCleanupRef.current?.();
+      nativeDolbyHlsErrorCleanupRef.current = null;
       Artplayer.CONTROL_HIDE_TIME = ART_DEFAULT_CONTROL_HIDE_MS;
       if (qualityPreferenceHandlerRef.current) {
         window.removeEventListener('libretv-quality-preference-change', qualityPreferenceHandlerRef.current);
         qualityPreferenceHandlerRef.current = null;
       }
+      pendingAudioTrackRef.current = null;
+      experimentalHlsControllerRef.current?.dispose();
+      experimentalHlsControllerRef.current = null;
+      experimentalAudioSessionRef.current?.close();
+      experimentalAudioSessionRef.current = null;
       hlsRef.current?.destroy();
       hlsRef.current = null;
       recoveryRef.current?.dispose();
       getVideoPrefetcher().stop();
+      if (window.location.pathname.startsWith('/ipad-edition/watch')) getCinemaStreamingScheduler().dispose();
       // 播放页可能仍持有读取接口：销毁前显式置空，避免「记录当前」读到已销毁实例
       propsRef.current.onPlayerApi?.(null);
+      cancelFirstFrameObservation();
+      if (handoffFrameId !== null && typeof art.video.cancelVideoFrameCallback === 'function')
+        art.video.cancelVideoFrameCallback(handoffFrameId);
       art.destroy();
       artRef.current = null;
       window.dispatchEvent(new CustomEvent('friday-player-state', { detail: { active: false } }));
@@ -1490,6 +2601,8 @@ export function PlayerShell({
   // —— 上/下集禁用态：走 ArtPlayer 的 controls API 更新样式，不直接改 DOM ——
   // 直接 querySelector 改 style 在控件重建（切全屏/播放器重绘）后不会恢复，且依赖内部 class 名。
   useEffect(() => {
+    // Cinema owns the episode buttons; ArtPlayer does not register these controls in this mode.
+    if (cinemaMode) return;
     const controls = artRef.current?.controls;
     if (!controls) return;
     controls.update({
@@ -1500,7 +2613,7 @@ export function PlayerShell({
       name: 'next-episode',
       style: { opacity: hasNextEpisode ? '1' : '0.4', pointerEvents: hasNextEpisode ? 'auto' : 'none' },
     });
-  }, [hasPrevEpisode, hasNextEpisode, url]);
+  }, [cinemaMode, hasPrevEpisode, hasNextEpisode, url]);
 
   // —— 标记变化：重置采样基准并立即刷新提示 ——
   // 刚写入片段时当前时间可能恰好等于新边界，若沿用上一拍采样会被判成
@@ -1521,12 +2634,32 @@ export function PlayerShell({
 
   // —— 换集：仅切换 HLS 源，不重建播放器（保留网页全屏等状态） ——
   const firstUrlRef = useRef(true);
+  const previousEpisodeUrlRef = useRef(url);
   useEffect(() => {
-    // 挂载时的首次由创建 effect 的 customType 触发，跳过避免重复加载
-    if (firstUrlRef.current) { firstUrlRef.current = false; return; }
-    loadEpisode(url);
+    // The first source is loaded by ArtPlayer's customType during construction.
+    if (firstUrlRef.current) {
+      firstUrlRef.current = false;
+      previousEpisodeUrlRef.current = url;
+      activeEpisodeKeyRef.current = episodeKey ?? '';
+      return;
+    }
+    if (previousEpisodeUrlRef.current !== url) {
+      loadEpisode(url);
+      previousEpisodeUrlRef.current = url;
+    } else {
+      // A source identity can change even when two providers share the same URL.
+      // Update the identity without needlessly reloading an unchanged media URL.
+      // The URL did not change, but the logical episode identity did.
+      stopCinemaSound();
+      // Invalidate any asynchronous restore lookup started for the previous identity.
+      experimentalHlsControllerRef.current?.onSourceChange();
+      mediaLoadGenerationRef.current += 1;
+      activeEpisodeKeyRef.current = episodeKey ?? '';
+      pendingEpisodeKeyRef.current = null;
+      lastProgressSaveAtRef.current = 0;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+  }, [url, episodeKey]);
 
   // —— 广告过滤开关变化：重建 HLS loader（无需重建整个播放器） ——
   const firstAdFilterRef = useRef(true);
@@ -1539,11 +2672,160 @@ export function PlayerShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adFilter]);
 
+  // The true 10-bit branch is available only for an independently registered,
+  // source-bound decoder/demuxer. Ordinary Safari HLS is never captured into an
+  // 8-bit canvas and falsely labeled as a verified HDR10+/Dolby display.
+  useEffect(() => {
+    if (!cinemaMode || !cinemaV51AuthorizedSource) return;
+    const video = artRef.current?.video as HTMLVideoElement | undefined;
+    const host = containerRef.current;
+    if (!video || !host) return;
+    let cancelled = false;
+    let mounting = false;
+    let announced = false;
+    const mountGeneration = cinemaV51MountGenerationRef.current;
+    const mount = () => {
+      if (cancelled || mounting) return;
+      mounting = true;
+      void mountCinemaV51AuthorizedPlayback(video, host, cinemaV51AuthorizedSource, (state, reason) => {
+        if (cancelled || mountGeneration !== cinemaV51MountGenerationRef.current) return;
+        if (state === 'native-fallback') {
+          setDolbyCardStatus(reason);
+          return;
+        }
+        if (!announced) {
+          announced = true;
+          setDolbyCardStatus(reason);
+        }
+      }, url).then(session => {
+        if (cancelled || mountGeneration !== cinemaV51MountGenerationRef.current) session?.stop();
+        else cinemaV51PlaybackRef.current = session;
+      }).catch(() => {
+        if (!cancelled && mountGeneration === cinemaV51MountGenerationRef.current) setDolbyCardStatus('Cinema 10-bit 解码路径不兼容，已保留 Safari 原生播放。');
+      });
+    };
+    if (video.readyState >= 2) mount();
+    else video.addEventListener('loadeddata', mount, { once: true });
+    return () => {
+      cancelled = true;
+      cinemaV51MountGenerationRef.current += 1;
+      video.removeEventListener('loadeddata', mount);
+      cinemaV51PlaybackRef.current?.stop();
+      cinemaV51PlaybackRef.current = null;
+    };
+  }, [cinemaMode, cinemaV51AuthorizedSource, url, episodeKey]);
+
+  const renderAudioTrackOptions = () => (
+    <>
+              <p className="mb-2 text-sm font-semibold">选择音轨</p>
+              <div className="space-y-1">
+                {audioTrackOptions.map((track) => (
+                  <button
+                    key={track.id}
+                    type="button"
+                    aria-pressed={selectedAudioTrack === track.id}
+                    className={`w-full rounded-lg px-3 py-2 text-left text-xs transition ${selectedAudioTrack === track.id ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                    onClick={() => {
+                      const hls = hlsRef.current;
+                      experimentalAudioSessionRef.current?.onTrackChange();
+                      experimentalHlsControllerRef.current?.onInterruption();
+                      const previous = hls?.audioTrack ?? -1;
+                      const switched = Boolean(hls && selectHlsAudioTrack(hls, track.id));
+                      if (!switched) {
+                        // A rejected switch must not leave an authorized
+                        // experimental session suspended indefinitely.
+                        experimentalHlsControllerRef.current?.onResume();
+                        showHint('当前音轨不可用，请稍后重试');
+                        return;
+                      }
+                      if (hls && previous === track.id) {
+                        experimentalHlsControllerRef.current?.onResume();
+                      }
+                      if (hls && previous !== track.id) {
+                        pendingAudioTrackRef.current = { hls, requested: track.id, previous };
+                        showHint('正在切换音轨…');
+                      }
+                      setAudioTrackPanelOpen(false);
+                      // Keep the Cinema sheet open so the user can verify the selected track.
+                    }}
+                  >
+                    {track.label}{track.isDefault ? ' · 默认' : ''}
+                  </button>
+                ))}
+              </div>
+    </>
+  );
+
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" style={{ WebkitTouchCallout: 'none' }} />
-      <div className="player-quality-controls absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
-        <button
+      {cinemaMode && cinemaStartup && !cinemaPanel && <CinemaStartupOverlay key={cinemaStartup.sequence}
+        kind={cinemaStartup.kind} route={cinemaStartup.route} />}
+      {(!cinemaMode || cinemaPanel === 'diagnostics') && <div className={cinemaMode ? 'cinema-v4-diagnostics-sheet' : 'contents'}>{cinemaMode && <button type="button" className="cinema-v4-panel-close cinema-v4-diagnostics-close" onClick={onCloseCinemaPanel} aria-label="关闭视频诊断">×</button>}<PlaybackErrorBoundary key={url} label="Dolby Vision" optional><DolbyVisionDiagnosticsPanel cinemaExpanded={cinemaMode} key={`${url}:${dolbyVisionAssetId ?? 'unbound'}:${dolbyVisionSourceKind}:${dolbyVisionSourceIdentity ?? ''}`} report={dolbyVisionFormatReport} playerContainerRef={containerRef} assetId={dolbyVisionAssetId} sourceKind={dolbyVisionSourceKind} sourceIdentity={dolbyVisionSourceIdentity} /></PlaybackErrorBoundary></div>}
+      {cinemaMode && (cinemaPanel === 'audio' || cinemaPanel === 'subtitles') && (
+        <div className="cinema-v4-panel-heading" role="group" aria-label="音频与字幕分类">
+          <div className="cinema-v4-panel-tabs">
+            <button type="button" aria-pressed={cinemaPanel === 'audio'} onClick={() => onCinemaPanelChange?.('audio')}>音轨</button>
+            <button type="button" aria-pressed={cinemaPanel === 'subtitles'} onClick={() => onCinemaPanelChange?.('subtitles')}>字幕</button>
+          </div>
+          <button type="button" className="cinema-v4-panel-close" aria-label="关闭音频与字幕设置" onClick={onCloseCinemaPanel}>×</button>
+        </div>
+      )}
+      {cinemaMode && cinemaPanel === 'audio' && (
+        <div className="cinema-v4-dolby-panel" role="group" aria-label="音轨">{audioTrackOptions.length > 1 ? <div data-testid="cinema-audio-track-controls">{renderAudioTrackOptions()}</div> : <p>当前无其他可选音轨</p>}</div>
+      )}
+      {cinemaMode && cinemaPanel === 'subtitles' && (
+        <div className="cinema-v4-subtitle-panel" role="group" aria-label="字幕选择">
+          <h3>字幕</h3>
+          <label>导入本地字幕（SRT / VTT）
+            <input type="file" accept=".srt,.vtt" onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void importLocalSubtitle(file);
+            }} />
+          </label>
+          {subtitleNotice && <p role="status">{subtitleNotice}</p>}
+          {cinemaSubtitleTracks.length > 0 ? (
+            <>
+              <button type="button" onClick={() => {
+                const tracks = (artRef.current?.video as HTMLVideoElement | undefined)?.textTracks;
+                if (!tracks) return;
+                for (let index = 0; index < tracks.length; index++) tracks[index].mode = 'disabled';
+                setCinemaSubtitleTracks((prev) => prev.map((track) => ({ ...track, mode: 'disabled' })));
+              }}>关闭字幕</button>
+              {cinemaSubtitleTracks.map((track) => (
+                <button type="button" key={track.index} aria-pressed={track.mode === 'showing'} onClick={() => {
+                  const tracks = (artRef.current?.video as HTMLVideoElement | undefined)?.textTracks;
+                  if (!tracks) return;
+                  for (let index = 0; index < tracks.length; index++) tracks[index].mode = index === track.index ? 'showing' : 'disabled';
+                  setCinemaSubtitleTracks((prev) => prev.map((item) => ({ ...item, mode: item.index === track.index ? 'showing' : 'disabled' })));
+                }}>{track.label}{track.mode === 'showing' ? ' ✓' : ''}</button>
+              ))}
+            </>
+          ) : <p>当前媒体没有原生字幕轨道。可导入 SRT/VTT；ASS/SSA 样式渲染尚未接入。</p>}
+        </div>
+      )}
+      {audioTrackOptions.length > 1 && !cinemaMode && (
+        <div className={cinemaMode ? 'cinema-v4-audio-panel' : 'absolute right-3 top-14 z-20 flex flex-col items-end gap-2'} data-testid="audio-track-controls">
+          {!cinemaMode && <button
+            type="button"
+            className="player-quality-badge"
+            aria-expanded={audioTrackPanelOpen}
+            aria-label="音轨选择"
+            onClick={() => setAudioTrackPanelOpen((open) => !open)}
+          >
+            音轨 · {audioTrackOptions.find((track) => track.id === selectedAudioTrack)?.label ?? '当前'}
+          </button>}
+          {(cinemaMode || audioTrackPanelOpen) && (
+            <div className="w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-black/90 p-3 text-white shadow-2xl backdrop-blur-xl" role="group" aria-label="可用音轨">
+{renderAudioTrackOptions()}
+            </div>
+          )}
+        </div>
+      )}
+      {(!cinemaMode || cinemaPanel === 'quality') && <div className={cinemaMode ? 'cinema-v4-quality-panel' : 'player-quality-controls absolute right-3 top-3 z-20 flex flex-col items-end gap-2'}>
+        {cinemaMode && <div className="cinema-v4-quality-heading"><strong>画质与音效</strong><button type="button" className="cinema-v4-panel-close" onClick={onCloseCinemaPanel} aria-label="关闭画质设置">×</button></div>}
+        {!cinemaMode && <button
           type="button"
           className="player-quality-badge"
           aria-expanded={qualityPanelOpen}
@@ -1552,27 +2834,45 @@ export function PlayerShell({
         >
           画质 · {qualityPreference === 'auto' ? '自动' : qualityPreference === '1080' ? '1080P' : '4K优先'}
           <span className="ml-2 text-white/70">{actualQualityHeight > 0 ? `当前 ${actualQualityHeight}P` : '检测中'}</span>
-        </button>
-        {qualityPanelOpen && (
-          <div className="w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-black/90 p-3 text-white shadow-2xl backdrop-blur-xl">
+        </button>}
+        {(cinemaMode || qualityPanelOpen) && (
+          <div className={cinemaMode ? 'cinema-av-options' : 'w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-black/90 p-3 text-white shadow-2xl backdrop-blur-xl'}>
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-semibold">播放画质</span>
-              <span className="text-[10px] text-white/55">{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
+              <span className="text-sm font-semibold">画质</span>
+              <span className={cinemaMode ? "hidden" : "text-[10px] text-white/55"}>{qualityControlMode === 'hls' ? 'HLS 档位控制' : qualityControlMode === 'native' ? '浏览器原生 HLS' : '单文件 / 直链'}</span>
             </div>
+            {cinemaMode && <div className="cinema-av-vision" role="group" aria-label="画质增强">
+          <p className="cinema-v4-dolby-section">杜比视界</p>
+          <button type="button" className="cinema-v4-dolby-card cinema-v4-dolby-vision"
+            aria-pressed={false} data-dolby-native-path-requested={currentDolbyChoice.vision} onClick={() => requestDolbyCard('vision')}>
+            <strong>Dolby Vision</strong><span>杜比视界 · {dolbyVisionFormatReport?.declarations?.length ? '源站已声明 · 输出未验证' : '当前片源未验证支持'}</span>
+          </button>
+            </div>}
             <div className="grid grid-cols-3 gap-1.5">
-              {([
+              {(cinemaMode ? ([
+                ['4k', hasDeclared4kHdrRendition ? '4K HDR' : '4K'],
+                ['1080', '1080P'],
+                ['720', '720P'],
+                ['auto', '智能'],
+              ] as const) : ([
                 ['auto', '自动'],
                 ['1080', '1080P'],
                 ['4k', '4K优先'],
-              ] as const).map(([value, label]) => (
+              ] as const)).map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
-                  aria-pressed={qualityPreference === value}
-                  className={`rounded-lg px-2 py-2 text-xs transition ${qualityPreference === value ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                  aria-pressed={qualityPreference === value && (!cinemaMode || canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight))}
+                  disabled={cinemaMode && !canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight)}
+                  title={cinemaMode && !canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight) ? '当前片源或设备未证实此固定档位' : undefined}
+                  className={`rounded-lg px-2 py-2 text-xs transition ${cinemaMode && value === '4k' ? 'col-span-3 ' : ''}${qualityPreference === value && (!cinemaMode || canSelectCinemaQuality(value, qualityControlMode, availableQualityHeights, actualQualityHeight)) ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
                   onClick={() => {
                     try {
-                      window.localStorage.setItem(QUALITY_PREFERENCE_KEY, value === '4k' ? '2160' : value);
+                      if (cinemaMode) {
+                        if (value === '720') window.localStorage.setItem(IPAD_CINEMA_720_KEY, '720');
+                        else window.localStorage.removeItem(IPAD_CINEMA_720_KEY);
+                      }
+                      if (value !== '720') window.localStorage.setItem(QUALITY_PREFERENCE_KEY, value === '4k' ? '2160' : value);
                     } catch { /* Keep this session's selection even if storage is unavailable. */ }
                     setQualityPreference(value);
                     setQualityNotice('');
@@ -1584,39 +2884,71 @@ export function PlayerShell({
                       void artRef.current?.play?.();
                     }
                     if (qualityControlMode === 'native' && value !== 'auto') {
-                      if (value === '1080') artRef.current?.pause();
-                      if (value === '4k') void artRef.current?.play?.();
-                      setQualityNotice(value === '1080'
-                        ? '原生 HLS 无法强制限制在 1080P，已暂停以免播放超过所选上限；请选择自动继续播放。'
-                        : '原生 HLS 不支持强制锁定 4K；Safari 会自行选择档位，源站 4K 档位也无法在此路径验证。');
+                      artRef.current?.pause();
+                      setQualityNotice(value === '720' ? 'Safari 原生 HLS 无法锁定 720P；请选择智能档位。' : value === '1080'
+                        ? 'Safari 原生 HLS 无法锁定 1080P，已暂停播放；选择自动才允许 ABR。'
+                        : 'Safari 原生 HLS 无法证明固定 4K 档位，已暂停播放；不会静默降为 1080P。');
                     } else if (qualityControlMode === 'single' && value !== 'auto') {
-                      if (value === '1080' && (actualQualityHeight === 0 || actualQualityHeight > 1080)) {
+                      const matchingDecodedTier = value === '720' ? actualQualityHeight >= 680 && actualQualityHeight <= 760
+                        : value === '1080' ? actualQualityHeight >= 1000 && actualQualityHeight <= 1150
+                        : actualQualityHeight >= 2000 && actualQualityHeight <= 2304;
+                      if (!matchingDecodedTier) {
                         artRef.current?.pause();
-                        setQualityNotice('当前是单文件直链，无法切换或限制分辨率；实际画质未确认在 1080P 以下，已暂停以免超过所选上限。');
+                        setQualityNotice('单文件直链无法切换分辨率，且未证实为所选画质；已暂停播放，未降档。');
                       } else {
                         void artRef.current?.play?.();
-                        setQualityNotice('当前资源是单文件直链，没有可切换的多档清晰度；显示值为实际解码画质。');
+                        setQualityNotice('当前单文件解码画质与所选档位一致，文件没有独立画质切换功能。');
                       }
                     }
                   }}
                 >
-                  {label}
+                  {cinemaMode && value === '4k' && !hasDeclared4kHdrRendition ? '4K' : label}
                 </button>
               ))}
             </div>
+            {cinemaMode && <div className="cinema-av-enhancements" role="group" aria-label="影院音效">
+          <p className="cinema-v4-dolby-section">音效</p>
+          <div className="cinema-v4-dolby-audio-grid">
+            <button type="button" className="cinema-v4-dolby-card" aria-pressed={false} data-dolby-audio-requested={currentDolbyChoice.audio}
+              onClick={() => requestDolbyCard('audio')}>
+              <strong>Dolby Atmos</strong><span>杜比全景声 · {knownDolbyAudioCodecs.length ? 'Dolby 音轨声明 · Atmos 未证实' : '当前片源未验证支持'}</span>
+            </button>
+            <button type="button" className="cinema-v4-dolby-card" aria-pressed={cinemaSoundActive.url===url && cinemaSoundActive.spatial}
+              data-cinema-spatial-processing={cinemaSoundActive.url === url && cinemaSoundActive.spatial ? 'active-virtual-hrtf' : 'inactive'}
+              onClick={() => requestDolbyCard('atmos')}>
+              <strong>空间音频</strong><span>HRTF 虚拟空间音频 · 非 Dolby Atmos</span>
+            </button>
+            <button type="button" className="cinema-v4-dolby-card"
+              aria-pressed={!currentDolbyChoice.audio && (cinemaSoundActive.url !== url || (!cinemaSoundActive.audio && !cinemaSoundActive.spatial))}
+              onClick={() => {
+                // Restore a known original HLS rendition; native Safari has no
+                // web API that certifies an equivalent original-track switch.
+                if (!restorePreDolbyHlsTrack()) return;
+                stopCinemaSound();
+                setDolbyCardChoice(choice => choice.url === url ? { ...choice, audio: false } : choice);
+                setDolbyCardStatus('已恢复可验证的原始 HLS 音轨或保持浏览器原生音轨；未开启 DSP。');
+              }}>
+              <strong>原声</strong><span>浏览器原生音轨 · 不做 DSP 处理</span>
+            </button>
+          </div>
+          <p className="cinema-v4-dolby-status" role="status">{dolbyCardStatus}</p>
+          
+        </div>}
             <div className="mt-3 space-y-1 text-xs text-white/75">
+              <div className={cinemaMode ? "hidden" : "space-y-1"}>
               <p>源站 4K：{getAdvertised4kStatus(availableQualityHeights, availableQualityLevelCount, qualityMetadataComplete) === 'advertised' ? 'HLS 清单声明有 4K（不代表当前解码为 4K）' : getAdvertised4kStatus(availableQualityHeights, availableQualityLevelCount, qualityMetadataComplete) === 'not-advertised' ? 'HLS 清单未声明 4K' : '无法验证（档位分辨率元数据缺失）'}</p>
               <p>可用档位：{availableQualityHeights.length ? availableQualityHeights.map((height) => `${height}P`).join(' / ') : availableQualityLevelCount > 0 ? `已读取 ${availableQualityLevelCount} 个 HLS 档位，但分辨率元数据缺失` : '暂不可读取'}</p>
               <p>当前实际解码：{actualQualityHeight > 0 ? `${actualQualityWidth > 0 ? `${actualQualityWidth}×` : ''}${actualQualityHeight}（${actualQualityHeight}P）` : '等待视频解码'}</p>
               <p>当前 HLS 档位：{qualityControlMode !== 'hls' ? '当前播放路径不支持档位读取' : selectedHlsRendition ? `Level ${selectedHlsRendition.index} · ${selectedHlsRendition.height > 0 ? `${selectedHlsRendition.height}P` : '分辨率未知'} · ${selectedHlsRendition.bitrate > 0 ? `${(selectedHlsRendition.bitrate / 1_000_000).toFixed(2)} Mbps` : '码率未知'}` : '等待 HLS 选择档位'}</p>
               <p>实测视频片段码率：{observedMediaBitrateKbps > 0 ? `${(observedMediaBitrateKbps / 1000).toFixed(2)} Mbps` : '等待视频分片'}</p>
               <p>最近分片下载吞吐：{observedThroughputKbps > 0 ? `${(observedThroughputKbps / 1000).toFixed(2)} Mbps` : '等待网络采样'}</p>
+              </div>
               {qualityNotice && <p role="status" className="pt-1 text-amber-300">{qualityNotice}</p>}
               {networkQualityWarning && <p role="alert" className="pt-1 text-amber-300">{networkQualityWarning}</p>}
             </div>
           </div>
         )}
-      </div>
+      </div>}
       {showPoster && !error && (
         <div
           className="absolute inset-0 bg-black pointer-events-none"
@@ -1674,6 +3006,11 @@ export function PlayerShell({
           <button className="btn-ghost text-xs" onClick={() => location.reload()}>
             重新加载
           </button>
+          {cinemaMode && onRequestSwitchSource && (
+            <button type="button" className="btn-primary text-xs" onClick={() => onRequestSwitchSource('playback-error')}>
+              更换播放源
+            </button>
+          )}
         </div>
       )}
       {(hint || undoSkip) && (

@@ -40,8 +40,10 @@ export const DEFAULT_CACHE_SETTINGS: CacheSettings = {
 
 const SETTINGS_KEY = 'libretv-video-cache-settings';
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
+function clamp(value: number, min: number, max: number, fallback: number): number {
+  // Stored preferences can contain JSON strings, null or non-finite numbers.
+  // Never let an invalid value turn quota comparisons into NaN/Infinity.
+  return Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback;
 }
 
 export function normalizeCacheSettings(input: unknown): CacheSettings {
@@ -49,9 +51,9 @@ export function normalizeCacheSettings(input: unknown): CacheSettings {
   return {
     enabled: raw.enabled !== false,
     // 0 = 无限（铺满到片尾）；否则 60s ~ 7200s
-    horizonSeconds: raw.horizonSeconds === 0 ? 0 : clamp(raw.horizonSeconds ?? DEFAULT_CACHE_SETTINGS.horizonSeconds, 60, 7200),
-    maxBytesPerEpisode: clamp(raw.maxBytesPerEpisode ?? DEFAULT_CACHE_SETTINGS.maxBytesPerEpisode, 50 * 1024 * 1024, 8 * 1024 * 1024 * 1024),
-    maxTotalBytes: clamp(raw.maxTotalBytes ?? DEFAULT_CACHE_SETTINGS.maxTotalBytes, 100 * 1024 * 1024, 20 * 1024 * 1024 * 1024),
+    horizonSeconds: raw.horizonSeconds === 0 ? 0 : clamp(raw.horizonSeconds ?? DEFAULT_CACHE_SETTINGS.horizonSeconds, 60, 7200, DEFAULT_CACHE_SETTINGS.horizonSeconds),
+    maxBytesPerEpisode: clamp(raw.maxBytesPerEpisode ?? DEFAULT_CACHE_SETTINGS.maxBytesPerEpisode, 50 * 1024 * 1024, 8 * 1024 * 1024 * 1024, DEFAULT_CACHE_SETTINGS.maxBytesPerEpisode),
+    maxTotalBytes: clamp(raw.maxTotalBytes ?? DEFAULT_CACHE_SETTINGS.maxTotalBytes, 100 * 1024 * 1024, 20 * 1024 * 1024 * 1024, DEFAULT_CACHE_SETTINGS.maxTotalBytes),
   };
 }
 
@@ -88,6 +90,20 @@ function cacheStore(): CacheStorage | undefined {
   return typeof caches !== 'undefined' ? caches : undefined;
 }
 
+// Serialize mutations within this browser tab. CacheStorage and IndexedDB
+// cannot share a transaction; without this queue a late write can resurrect
+// bytes just after clear/delete, or LRU can delete a half-committed entry.
+// Other tabs are outside this lock; cross-tab atomicity is not implied.
+let cacheMutationTail: Promise<void> = Promise.resolve();
+async function withCacheMutationLock<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = cacheMutationTail;
+  let unlock!: () => void;
+  cacheMutationTail = new Promise<void>((resolve) => { unlock = resolve; });
+  await previous;
+  try { return await operation(); }
+  finally { unlock(); }
+}
+
 /** 请求持久化存储（避免浏览器在磁盘压力下清掉缓存；失败静默，不影响功能） */
 export async function ensurePersistentStorage(): Promise<void> {
   try {
@@ -101,7 +117,8 @@ export async function hasCachedSegment(key: string): Promise<boolean> {
   try {
     const cache = await store.open(VIDEO_CACHE_NAME);
     const hit = await cache.match(key);
-    return !!hit;
+    // A CacheStorage hit without committed LRU metadata is an orphan, not reusable media.
+    return Boolean(hit && await db.segmentMeta.get(key));
   } catch {
     return false;
   }
@@ -120,9 +137,12 @@ export async function readCachedSegment(key: string): Promise<CachedFragment | n
     const cache = await store.open(VIDEO_CACHE_NAME);
     const hit = await cache.match(key);
     if (!hit) return null;
-    const data = await hit.arrayBuffer();
     const meta = await db.segmentMeta.get(key);
-    return { data, costMs: meta?.costMs ?? 150 };
+    if (!meta || !Number.isFinite(meta.bytes) || meta.bytes <= 0) return null;
+    const data = await hit.arrayBuffer();
+    // Reject truncated or mismatched bytes instead of feeding them to the decoder.
+    if (data.byteLength !== meta.bytes) return null;
+    return { data, costMs: Number.isFinite(meta.costMs) && meta.costMs > 0 ? meta.costMs : 150 };
   } catch {
     return null;
   }
@@ -136,22 +156,37 @@ export async function putCachedSegmentResilient(
   buffer: ArrayBuffer,
   opts: { episodeKey: string; index: number; costMs: number; settings: CacheSettings }
 ): Promise<CachePutResult> {
+  return withCacheMutationLock(async () => {
   const store = cacheStore();
   if (!store) return 'failed';
   const bytes = buffer.byteLength;
   const put = async (): Promise<CachePutResult> => {
     try {
       const cache = await store.open(VIDEO_CACHE_NAME);
+      const previous = await cache.match(key);
       const headers = new Headers({ 'Content-Type': 'video/mp2t', 'Content-Length': String(bytes) });
       await cache.put(key, new Response(buffer.slice(0), { headers }));
-      await db.segmentMeta.put({
-        key,
-        episodeKey: opts.episodeKey,
-        index: opts.index,
-        bytes,
-        costMs: Math.max(1, Math.round(opts.costMs)),
-        lastAccess: Date.now(),
-      });
+      try {
+        await db.segmentMeta.put({
+          key,
+          episodeKey: opts.episodeKey,
+          index: opts.index,
+          bytes,
+          costMs: Math.max(1, Math.round(opts.costMs)),
+          lastAccess: Date.now(),
+        });
+      } catch (error) {
+        // The browser cache and IndexedDB are different transaction domains.
+        // Roll back the newly written bytes if their LRU metadata cannot commit.
+        try {
+          if (previous) await cache.put(key, previous);
+          else await cache.delete(key);
+        } catch {
+          // Best effort: quota failure may also prevent restoring old bytes.
+          try { await cache.delete(key); } catch { /* storage unavailable */ }
+        }
+        throw error;
+      }
       return 'ok';
     } catch (err) {
       return err instanceof DOMException && err.name === 'QuotaExceededError' ? 'quota' : 'failed';
@@ -160,8 +195,9 @@ export async function putCachedSegmentResilient(
 
   const first = await put();
   if (first !== 'quota') return first;
-  await enforceQuota(opts.settings);
+  await enforceQuotaUnsafe(opts.settings);
   return put();
+  });
 }
 
 /**
@@ -171,6 +207,11 @@ export async function putCachedSegmentResilient(
  * 返回删除的分片数。Cache 条目与元数据并行删除，孤儿元数据顺带清理。
  */
 export async function enforceQuota(settings?: CacheSettings): Promise<number> {
+  return withCacheMutationLock(() => enforceQuotaUnsafe(settings));
+}
+
+// Caller already owns the mutation lock when evicting after a quota failure.
+async function enforceQuotaUnsafe(settings?: CacheSettings): Promise<number> {
   const conf = settings ?? loadCacheSettings();
   const store = cacheStore();
   if (!store) return 0;
@@ -221,15 +262,23 @@ export async function enforceQuota(settings?: CacheSettings): Promise<number> {
 
 /** 命中/读取时刷新 lastAccess；30s 内同 key 只写一次，避免高频写放大 */
 const touchTimers = new Map<string, number>();
+const MAX_TOUCH_DEBOUNCE_KEYS = 2048; // O(1) bounded long-session metadata bookkeeping
 export async function touchMeta(key: string): Promise<void> {
-  const now = Date.now();
-  const last = touchTimers.get(key) ?? 0;
-  if (now - last < META_FLUSH_DEBOUNCE_MS) return;
-  touchTimers.set(key, now);
-  try {
-    const meta = await db.segmentMeta.get(key);
-    if (meta) await db.segmentMeta.update(key, { lastAccess: now });
-  } catch { /* 忽略 */ }
+  await withCacheMutationLock(async () => {
+    const now = Date.now();
+    const last = touchTimers.get(key) ?? 0;
+    if (now - last < META_FLUSH_DEBOUNCE_MS) return;
+    touchTimers.delete(key);
+    touchTimers.set(key, now);
+    if (touchTimers.size > MAX_TOUCH_DEBOUNCE_KEYS) {
+      const oldest = touchTimers.keys().next().value;
+      if (oldest !== undefined) touchTimers.delete(oldest);
+    }
+    try {
+      const meta = await db.segmentMeta.get(key);
+      if (meta) await db.segmentMeta.update(key, { lastAccess: now });
+    } catch { /* 忽略 */ }
+  });
 }
 
 export interface CacheSummary {
@@ -252,21 +301,27 @@ export async function getCacheSummary(): Promise<CacheSummary> {
 }
 
 export async function clearVideoCache(): Promise<void> {
-  const store = cacheStore();
-  try {
-    if (store) await store.delete(VIDEO_CACHE_NAME);
-    await db.segmentMeta.clear();
-  } catch { /* 忽略 */ }
+  await withCacheMutationLock(async () => {
+    const store = cacheStore();
+    try {
+      if (store) await store.delete(VIDEO_CACHE_NAME);
+      await db.segmentMeta.clear();
+      touchTimers.clear();
+    } catch { /* 忽略 */ }
+  });
 }
 
 export async function deleteEpisodeCache(episodeKey: string): Promise<void> {
-  const store = cacheStore();
-  try {
-    const metas = await db.segmentMeta.where('episodeKey').equals(episodeKey).toArray();
-    if (store) {
-      const cache = await store.open(VIDEO_CACHE_NAME);
-      await Promise.all(metas.map((m) => cache.delete(m.key)));
-    }
-    await db.segmentMeta.bulkDelete(metas.map((m) => m.key));
-  } catch { /* 忽略 */ }
+  await withCacheMutationLock(async () => {
+    const store = cacheStore();
+    try {
+      const metas = await db.segmentMeta.where('episodeKey').equals(episodeKey).toArray();
+      if (store) {
+        const cache = await store.open(VIDEO_CACHE_NAME);
+        await Promise.all(metas.map((m) => cache.delete(m.key)));
+      }
+      await db.segmentMeta.bulkDelete(metas.map((m) => m.key));
+      for (const meta of metas) touchTimers.delete(meta.key);
+    } catch { /* 忽略 */ }
+  });
 }

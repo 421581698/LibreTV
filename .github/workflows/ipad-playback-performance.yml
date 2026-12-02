@@ -1,0 +1,66 @@
+name: PR99 iPad Playback Performance Soak (isolated)
+
+on:
+  push:
+    branches:
+      - feature/libretv-ipad-edition-product
+    paths:
+      - 'scripts/ipad-playback-soak.mjs'
+      - 'scripts/ipad-decoded-failover-smoke.mjs'
+      - '.github/workflows/ipad-playback-performance.yml'
+      - 'src/core/playback/**'
+      - 'src/lib/video-prefetcher.ts'
+  workflow_dispatch:
+    inputs:
+      full_soak:
+        description: 'Run 30/60/120/240 minute wall-clock Chrome HLS soak matrix'
+        required: true
+        default: 'no'
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+
+permissions:
+  contents: read
+
+jobs:
+  real-chrome-hls-soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 270
+    strategy:
+      fail-fast: false
+      matrix:
+        minutes: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.full_soak == 'yes') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[phase4-soak]')) && '[0.5,30,60,120,240]' || '[0.5]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies and isolated Playwright
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chrome
+      - name: Ensure FFmpeg
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+      - name: Verify native predecoded standby with real Chrome frame and timed takeover
+        run: node scripts/ipad-decoded-failover-smoke.mjs
+      - name: Decode actual Chrome HLS with 503, jitter and heap samples
+        env:
+          IPAD_SOAK_MINUTES: ${{ matrix.minutes }}
+        run: node scripts/ipad-playback-soak.mjs
+      - name: Upload exact-run measurements (including failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad-hls-soak-${{ matrix.minutes }}m
+          path: artifacts/ipad-performance/
+          retention-days: 14
+          if-no-files-found: warn

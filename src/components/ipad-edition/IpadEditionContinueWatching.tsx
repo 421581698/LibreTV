@@ -5,8 +5,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { PosterRenderer } from '@/components/ipad-edition/PosterRenderer';
 import { db } from '@/lib/db';
 import { useAppStore } from '@/lib/store';
-import { buildWatchUrl } from '@/lib/utils';
 import { fromCmsArtwork } from '@/lib/poster';
+import { buildCoreContinueWatchingUrl } from '@/core/state/saved-media';
 
 export function IpadEditionContinueWatching() {
   const history = useLiveQuery(() => db.history.orderBy('timestamp').reverse().limit(8).toArray(), []);
@@ -22,14 +22,8 @@ export function IpadEditionContinueWatching() {
       </div>
       <div className="ipad-edition__continue-grid">
         {history.map((item) => {
-          const href = buildWatchUrl({
-            sourceKey: item.sourceKey,
-            vodId: item.vodId,
-            index: item.episodeIndex,
-            title: item.title,
-            sourceUrl: item.sourceUrl,
-          }).replace('/watch?', '/ipad-edition/watch?');
-          const progress = item.duration > 0 ? Math.min(100, Math.max(0, item.playbackPosition / item.duration * 100)) : 0;
+          const href = buildCoreContinueWatchingUrl(item);
+          const progress = Number.isFinite(item.playbackPosition) && Number.isFinite(item.duration) && item.duration > 0 ? Math.min(100, Math.max(0, item.playbackPosition / item.duration * 100)) : 0;
           return <Link href={href} className="ipad-edition__continue-card" key={item.id}>
             <PosterRenderer variant="continue" frameClassName="ipad-edition__continue-art" asset={fromCmsArtwork({ sourceKey: item.sourceKey, vodId: item.vodId, title: item.title, imageUrl: item.pic })} url={item.pic} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title}>
               <span className="ipad-edition__continue-play" aria-hidden="true">▶</span>

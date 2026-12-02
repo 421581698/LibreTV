@@ -8,6 +8,7 @@ import {
   moveIndex,
   preserveIndex,
   resolveCinemaActivation,
+  resolveIpadNavigationLayout,
   resolvedFocusAxis,
   tokensWithinLimits,
   resolveEnvironmentProfile,
@@ -29,6 +30,18 @@ describe('LibreTV iPad Edition foundation', () => {
     expect(resolveCinemaActivation(true, 1024)).toBe('stage');
     expect(resolveCinemaActivation(true, 1600)).toBe('stage');
     expect(resolveCinemaActivation(false, 1600)).toBe('inactive');
+  });
+
+  it('switches navigation by actual app-window width rather than orientation or device class', () => {
+    expect(resolveIpadNavigationLayout(520)).toBe('compact');
+    expect(resolveIpadNavigationLayout(834)).toBe('compact');
+    expect(resolveIpadNavigationLayout(1023)).toBe('compact');
+    expect(resolveIpadNavigationLayout(1024)).toBe('compact');
+    expect(resolveIpadNavigationLayout(1032)).toBe('compact');
+    expect(resolveIpadNavigationLayout(1059)).toBe('compact');
+    expect(resolveIpadNavigationLayout(1060)).toBe('expanded');
+    expect(resolveIpadNavigationLayout(1366)).toBe('expanded');
+    expect(resolveIpadNavigationLayout(Number.NaN)).toBe('compact');
   });
 
   it('keeps the V4.2 sidebar and floating capsule behavior', () => {
@@ -90,4 +103,12 @@ describe('LibreTV iPad Edition foundation', () => {
     expect(IPAD_EDITION_TOKENS.focusScale).toBe(1.06);
     expect(IPAD_EDITION_TOKENS.glassBlurPx).toBe(24);
   });
+  it('uses the app resolved theme rather than an independent glass theme setting', async () => {
+    const { resolvedIpadAppearance } = await import('./environment-engine');
+    const root = { classList: { contains: (name: string) => name === 'dark' } } as unknown as HTMLElement;
+    expect(resolvedIpadAppearance(root)).toBe('dark');
+    const lightRoot = { classList: { contains: () => false } } as unknown as HTMLElement;
+    expect(resolvedIpadAppearance(lightRoot)).toBe('light');
+  });
+
 });

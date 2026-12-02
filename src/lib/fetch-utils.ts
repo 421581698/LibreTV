@@ -10,6 +10,17 @@ export interface FetchOptions extends RequestInit {
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECT_HOPS = 5;
 
+/** The Workers entrypoints enable global_fetch_strictly_public in Wrangler.
+ * Other runtimes must use the Node socket-level DNS guard or fail closed.
+ */
+async function fetchValidatedConnection(url:string,init:RequestInit):Promise<Response> {
+  if(typeof (globalThis as {WebSocketPair?:unknown}).WebSocketPair==='function'){
+    return fetch(url,init);
+  }
+  const {fetchWithValidatedNodeSocket}=await import('./node-guarded-fetch');
+  return fetchWithValidatedNodeSocket(url,init);
+}
+
 export interface FetchResult {
   res: Response;
   /** 跟随重定向后的最终 URL（manual 模式下 res.url 不可靠，须自行跟踪）。
@@ -39,27 +50,27 @@ async function fetchWithPolicy(
 ): Promise<FetchResult> {
   const { headerTimeoutMs } = options;
   let current = url;
+  let headers = new Headers(init.headers);
+  let method = (init.method ?? 'GET').toUpperCase();
+  let body = init.body;
   const controller = new AbortController();
-  const externalSignal = init.signal;
-  const abortFromExternal = () => controller.abort(externalSignal?.reason);
+  // Native composition preserves cancellation during response body reads,
+  // including after this function returns the response headers.
+  const signal = init.signal
+    ? AbortSignal.any([init.signal, controller.signal])
+    : controller.signal;
 
-  if (externalSignal?.aborted) {
-    controller.abort(externalSignal.reason);
-  } else {
-    externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
-  }
-
-  try {
+  {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-      if (controller.signal.aborted) {
-        throw controller.signal.reason ?? new DOMException('请求已取消', 'AbortError');
+      if (signal.aborted) {
+        throw signal.reason ?? new DOMException('请求已取消', 'AbortError');
       }
 
       const verdict = allowPrivate
         ? await checkLiveUrlAllowed(current)
         : await checkUpstreamAllowed(current);
-      if (controller.signal.aborted) {
-        throw controller.signal.reason ?? new DOMException('请求已取消', 'AbortError');
+      if (signal.aborted) {
+        throw signal.reason ?? new DOMException('请求已取消', 'AbortError');
       }
       if (!verdict.ok) {
         throw new Error(`跳转目标被拒绝: ${verdict.reason}`);
@@ -70,9 +81,12 @@ async function fetchWithPolicy(
         : null;
       let res: Response;
       try {
-        res = await fetch(current, {
+        res = await fetchValidatedConnection(current, {
           ...init,
-          signal: controller.signal,
+          headers,
+          method,
+          body,
+          signal,
           redirect: 'manual',
         });
       } finally {
@@ -92,14 +106,40 @@ async function fetchWithPolicy(
         // 重定向 body 取消失败不改变目标地址校验结果。
       }
 
-      current = new URL(location, current).href;
+      const nextUrl = new URL(location, current);
+      if (new URL(current).origin !== nextUrl.origin) {
+        // Never forward caller-supplied credentials or arbitrary secret headers
+        // to a different origin, even when both hosts pass SSRF checks.
+        const safeHeaders = new Headers();
+        for (const name of ['accept', 'accept-language', 'content-type', 'range', 'user-agent']) {
+          const value = headers.get(name);
+          if (value !== null) safeHeaders.set(name, value);
+        }
+        headers = safeHeaders;
+      }
+      // Per Fetch redirect semantics: 303 turns non-HEAD requests into GET,
+      // and 301/302 turn POST into GET; 307/308 retain method and body.
+      if ((res.status === 303 && method !== 'HEAD') ||
+          ((res.status === 301 || res.status === 302) && method === 'POST')) {
+        method = 'GET';
+        body = undefined;
+        headers.delete('content-type');
+        headers.delete('content-length');
+      }
+      current = nextUrl.href;
     }
     throw new Error('重定向次数过多');
-  } finally {
-    externalSignal?.removeEventListener('abort', abortFromExternal);
   }
 }
 
+/** One-hop public-only fetch with DNS preflight and connect-time IP validation. */
+export async function fetchVerifiedPublicSingleHop(url:string,init:Omit<RequestInit,'redirect'>={}):Promise<Response> {
+  if(init.signal?.aborted)throw init.signal.reason ?? new DOMException('请求已取消','AbortError');
+  const verdict=await checkUpstreamAllowed(url);
+  if(!verdict.ok)throw new Error('上游目标被拒绝: '+verdict.reason);
+  if(init.signal?.aborted)throw init.signal.reason ?? new DOMException('请求已取消','AbortError');
+  return fetchValidatedConnection(url,{...init,redirect:'manual'});
+}
 export async function fetchUpstreamWithMeta(url: string, options: FetchOptions = {}): Promise<FetchResult> {
   return fetchWithMetaPolicy(url, options, false);
 }

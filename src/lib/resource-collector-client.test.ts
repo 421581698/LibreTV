@@ -1,9 +1,58 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { collectorRequest } from './resource-collector-client';
+import { collectorRequest, fetchDolbyVisionRegistryAsset } from './resource-collector-client';
+const dns=vi.hoisted(()=>({resolve4:vi.fn(),resolve6:vi.fn()}));
+vi.mock('node:dns/promises',()=>dns);
+dns.resolve4.mockResolvedValue(['8.8.8.8']);
+dns.resolve6.mockResolvedValue([]);
 
 afterEach(() => {
+  dns.resolve4.mockResolvedValue(['8.8.8.8']);
+  dns.resolve6.mockResolvedValue([]);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+describe('fetchDolbyVisionRegistryAsset', () => {
+  it('uses only server-side credentials and the fixed internal Compose collector origin', async () => {
+    vi.stubEnv('DV_REGISTRY_API_BASE', 'http://scrapling-collector:8000');
+    vi.stubEnv('SCRAPLING_API_TOKEN', 'server-registry-token');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('media', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await fetchDolbyVisionRegistryAsset('dv_asset-123');
+    expect(response?.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://scrapling-collector:8000/v1/registry/media-assets/dv_asset-123/content',
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer server-registry-token' },
+        cache: 'no-store',
+        redirect: 'manual',
+      }),
+    );
+  });
+
+  it('allows HTTPS registry origins but rejects arbitrary HTTP and browser-only credentials', async () => {
+    vi.stubEnv('DV_REGISTRY_API_BASE', 'http://attacker.example:8000');
+    vi.stubEnv('SCRAPLING_API_TOKEN', 'server-token');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await fetchDolbyVisionRegistryAsset('dv_asset-123')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.stubEnv('DV_REGISTRY_API_BASE', 'https://collector.example');
+    vi.stubEnv('SCRAPLING_API_TOKEN', '');
+    expect(await fetchDolbyVisionRegistryAsset('dv_asset-123')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed asset IDs before making a request', async () => {
+    vi.stubEnv('DV_REGISTRY_API_BASE', 'https://collector.example');
+    vi.stubEnv('SCRAPLING_API_TOKEN', 'server-token');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await fetchDolbyVisionRegistryAsset('../secret')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('collectorRequest', () => {
@@ -77,6 +126,16 @@ describe('collectorRequest', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer server-only-token');
   });
 
+  it('rejects public-looking collector when DNS points to private IP',async()=>{
+    vi.stubEnv('SCRAPLING_API_BASE','https://collector.example');
+    vi.stubEnv('SCRAPLING_API_TOKEN','server-only-token');
+    dns.resolve4.mockResolvedValue(['169.254.169.254']);
+    const fetchMock=vi.fn();
+    vi.stubGlobal('fetch',fetchMock);
+    const response=await collectorRequest('/health');
+    expect(response.status).toBe(502);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('fails closed when either server-side setting is missing', async () => {
     vi.stubEnv('SCRAPLING_API_BASE', 'https://collector.example');
     vi.stubEnv('SCRAPLING_API_TOKEN', '');

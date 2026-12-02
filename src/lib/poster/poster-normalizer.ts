@@ -33,3 +33,25 @@ export function inferPosterImageKind(width?: number, height?: number): PosterIma
   if (aspect === 'landscape') return 'backdrop';
   return 'unknown';
 }
+
+
+/** True only when the decoded source meets the requested width without upscaling. */
+export function meetsMinimumImageWidth(width: number, minimumWidth: number): boolean {
+  return Number.isFinite(width)
+    && Number.isFinite(minimumWidth)
+    && width > 0
+    && minimumWidth > 0
+    && width >= minimumWidth;
+}
+
+
+/** Prevent portrait posters from being stretched into landscape hero backdrops. */
+export function matchesArtworkOrientation(
+  width: number,
+  height: number,
+  orientation: 'portrait' | 'landscape',
+): boolean {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
+  const ratio = width / height;
+  return orientation === 'portrait' ? ratio < 1 : ratio > 1.2;
+}

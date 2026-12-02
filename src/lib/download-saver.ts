@@ -2,7 +2,7 @@
  * 下载文件的保存目标：
  * - Chromium（Edge/Chrome）：showSaveFilePicker 边下边写盘（FS Access API），
  *   必须在**用户手势内**调用（点击处理器的同步栈中）；
- * - 其余环境：内存聚合为 Blob 后触发浏览器下载（>500MB 时让用户确认）。
+ * - 其余环境：保守的有上限内存聚合；超限拒绝而不是崩溃。
  *
  * 有意不做 StreamSaver（mitm.html + SW 中转）：云平台域名下 SW 注册受限，
  * 复杂度高、收益边际——大文件场景建议直接使用 FS Access 浏览器。
@@ -28,7 +28,13 @@ export function sanitizeDownloadFilename(filename: string): string {
 
   const extension = safe.match(/(\.[a-z0-9]{1,8})$/i)?.[1] ?? '';
   const stem = extension ? safe.slice(0, -extension.length) : safe;
-  safe = stem.slice(0, Math.max(1, 180 - extension.length)).replace(/[. ]+$/, '') + extension;
+  const limit = Math.max(1, 180 - extension.length);
+  let truncated = stem.slice(0, limit);
+  // Never split a UTF-16 surrogate pair (emoji, historic scripts) at the cap.
+  if (truncated.length < stem.length && /[\uD800-\uDBFF]$/.test(truncated)) {
+    truncated = truncated.slice(0, -1);
+  }
+  safe = truncated.replace(/[. ]+$/, '') + extension;
   return safe || 'LibreTV-download';
 }
 
@@ -67,7 +73,11 @@ export class UserCancelledError extends Error {
   }
 }
 
-function memoryTarget(filename: string, confirmOverBytes = 500 * 1024 * 1024): SaveTarget {
+// Blob aggregation is not safe for arbitrarily large files on mobile Safari.
+// Keep a conservative per-download ceiling until a verified disk-backed writer exists.
+export const MAX_MEMORY_DOWNLOAD_BYTES = 256 * 1024 * 1024;
+
+function memoryTarget(filename: string): SaveTarget {
   const safeFilename = sanitizeDownloadFilename(filename);
   const chunks: Uint8Array[] = [];
   let bytes = 0;
@@ -75,7 +85,11 @@ function memoryTarget(filename: string, confirmOverBytes = 500 * 1024 * 1024): S
   const flush = () => {
     if (done) return;
     done = true;
-    const blob = new Blob(chunks.map((c) => c.buffer as ArrayBuffer));
+    // Preserve the byteOffset/byteLength of views into larger buffers.
+    const blob = new Blob(chunks.map((chunk) =>
+      chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
+        ? chunk.buffer as ArrayBuffer
+        : chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer));
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -89,12 +103,10 @@ function memoryTarget(filename: string, confirmOverBytes = 500 * 1024 * 1024): S
     kind: 'memory',
     async write(data) {
       if (done) return;
-      bytes += data.byteLength;
-      if (bytes > confirmOverBytes && bytes - data.byteLength <= confirmOverBytes) {
-        if (!window.confirm(`下载体积已超过 ${Math.round(confirmOverBytes / 1024 / 1024)}MB，继续将暂存在内存中，可能导致页面卡顿。是否继续？`)) {
-          throw new Error('用户取消了下载（内存超限）');
-        }
+      if (data.byteLength > MAX_MEMORY_DOWNLOAD_BYTES - bytes) {
+        throw new Error('浏览器内存保存容量不足：请改用支持磁盘直写的浏览器或下载较小文件');
       }
+      bytes += data.byteLength;
       chunks.push(data);
     },
     async close() {
@@ -105,6 +117,70 @@ function memoryTarget(filename: string, confirmOverBytes = 500 * 1024 * 1024): S
       chunks.length = 0;
     },
   };
+}
+
+/**
+ * Disk-backed staging for large downloads. Export uses a File snapshot, not
+ * arrayBuffer(); browser download completion is not observable from this API.
+ */
+async function opfsTarget(filename: string, estimatedBytes: number): Promise<SaveTarget> {
+  const storage = navigator.storage;
+  const estimate = await storage.estimate();
+  if (estimate.quota !== undefined && estimate.usage !== undefined &&
+      estimatedBytes > estimate.quota - estimate.usage) {
+    throw new Error('浏览器磁盘空间不足');
+  }
+  const root = await storage.getDirectory();
+  const name = 'libretv-download-' + crypto.randomUUID();
+  const handle = await root.getFileHandle(name, { create: true });
+  const remove = async () => { await root.removeEntry(name).catch(() => undefined); };
+  try {
+    const writer = await handle.createWritable();
+    let done = false;
+    let bytes = 0;
+    return {
+      kind: 'fs',
+      async write(data) {
+        if (done) throw new Error('保存流已关闭');
+        await writer.write(data.slice().buffer as ArrayBuffer);
+        bytes += data.byteLength;
+      },
+      async close() {
+        if (done) return;
+        try {
+          await writer.close();
+          const file = await handle.getFile();
+          if (file.size !== bytes) throw new Error('磁盘文件长度校验失败');
+          const url = URL.createObjectURL(file);
+          try {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            try { a.click(); } finally { a.remove(); }
+          } finally {
+            // Allow the browser to acquire the File snapshot before cleanup.
+            setTimeout(() => { URL.revokeObjectURL(url); void remove(); }, 300_000);
+          }
+          done = true;
+        } catch (error) {
+          done = true;
+          await writer.abort().catch(() => undefined);
+          await remove();
+          throw error;
+        }
+      },
+      async abort() {
+        if (done) return;
+        done = true;
+        await writer.abort().catch(() => undefined);
+        await remove();
+      },
+    };
+  } catch (error) {
+    await remove();
+    throw error;
+  }
 }
 
 /**
@@ -148,10 +224,16 @@ export async function pickSaveTarget(filename: string, estimatedBytes?: number):
       // 文件选择失败（权限/环境）→ 落到内存聚合
     }
   }
-  if (estimatedBytes && estimatedBytes > 500 * 1024 * 1024) {
-    if (!window.confirm('该视频体积较大（未提供磁盘直写能力的环境），将暂存在内存中，可能导致页面卡顿。是否继续？')) {
-      throw new UserCancelledError();
-    }
+  // Refuse known oversize files BEFORE downloading instead of prompting for
+  // an unsafe allocation that might crash Safari or trigger OS tab eviction.
+  // Unknown-size streams can also exceed the memory budget. Prefer disk
+  // staging from the first byte when the browser exposes OPFS.
+  if ((estimatedBytes === undefined || estimatedBytes > MAX_MEMORY_DOWNLOAD_BYTES) &&
+      typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function') {
+    return opfsTarget(safeFilename, estimatedBytes ?? 0);
+  }
+  if (estimatedBytes !== undefined && estimatedBytes > MAX_MEMORY_DOWNLOAD_BYTES) {
+    throw new Error('该文件超出浏览器安全内存保存上限；请使用支持磁盘直写的环境');
   }
   return memoryTarget(safeFilename);
 }

@@ -7,9 +7,9 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'LibreTV',
     description: '沉浸式 iPad 影院',
     start_url: '/ipad-edition',
-    scope: '/ipad-edition/',
+    scope: '/ipad-edition',
     display: 'standalone',
-    orientation: 'landscape',
+    orientation: 'any',
     background_color: '#000000',
     theme_color: '#000000',
     icons: [

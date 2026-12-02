@@ -1,0 +1,2 @@
+# Phases 5–7 combined stability batch
+Adaptive HLS forward buffer based on observed fragment bitrate and throughput, bounded by configured byte budget (estimate, not actual browser memory). Manual rendition mismatch pauses; native HLS remains platform controlled. Same-instance network fatal retries at 1/2/4 seconds, reset after three buffered events; no automatic provider switching. Existing player position is used for retry. Physical Safari, exact HDR/codec identity lock, audio/subtitle restoration, long-duration 4K, memory measurement and full CI remain acceptance gates.

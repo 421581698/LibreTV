@@ -7,6 +7,18 @@ import type { SearchResultItem, VideoDetail } from './types';
 
 const M3U8_PATTERN = /\$https?:\/\/[^"'\s]+?\.m3u8/g;
 
+
+/** Accept only absolute HTTP(S) playback URLs without embedded credentials. */
+function isSafePlaybackUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') &&
+      Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 const UA_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
@@ -48,8 +60,8 @@ export function parseSearchList(
 
 /**
  * 从 vod_play_url 中提取分集地址：格式 源1$$$源2，集1$URL1#集2$URL2。
- * 部分源（如量子 lziapi、非凡 ffzy）第一条线路是网页中转页（…/share/xxx，不可播），
- * 真实 m3u8 在后面的线路里，因此优先取包含 m3u8 直链的线路；均无 m3u8 时回退第一条。
+ * Some CMS providers place a web redirect before the direct media URL.
+ * Prefer a line containing a direct m3u8 URL; if none exists, retain the first valid HTTP(S) line.
  */
 export function extractEpisodeItemsFromPlayUrl(playUrl: string): { title: string; url: string }[] {
   if (!playUrl) return [];
@@ -64,9 +76,7 @@ export function extractEpisodeItemsFromPlayUrl(playUrl: string): { title: string
           if (separator < 0) return null;
           const title = episode.slice(0, separator).trim();
           const url = episode.slice(separator + 1).trim();
-          return url.startsWith('http://') || url.startsWith('https://')
-            ? { title, url }
-            : null;
+          return isSafePlaybackUrl(url) ? { title, url } : null;
         })
         .filter((episode): episode is { title: string; url: string } => episode !== null)
     )
@@ -84,7 +94,7 @@ export function extractEpisodesFromPlayUrl(playUrl: string): string[] {
 export function extractM3u8FromText(text: string): string[] {
   if (!text) return [];
   const matches = text.match(M3U8_PATTERN) || [];
-  return matches.map((link) => link.replace(/^\$/, ''));
+  return matches.map((link) => link.replace(/^\$/, '')).filter(isSafePlaybackUrl);
 }
 
 /** 根据 CMS 分类识别电影；不能只依赖「电影」二字，因为 Apple CMS 常用「动作片/科幻片」等类型名。 */
@@ -95,6 +105,14 @@ export function isMovieType(typeName: string | undefined, episodeCount = 0): boo
   // 分类缺失或第三方自定义分类时，只有单条播放地址才按单片处理；
   // 多集资源默认展示分集，避免把未知类型的剧集隐藏掉。
   return episodeCount <= 1;
+}
+
+function decodeCmsNumericEntity(entity: string, digits: string, radix: number): string {
+  const value = Number.parseInt(digits, radix);
+  // Malformed third-party HTML entities must not crash all detail parsing.
+  if (!Number.isSafeInteger(value) || value <= 0 || value > 0x10FFFF ||
+      (value >= 0xD800 && value <= 0xDFFF)) return entity;
+  return String.fromCodePoint(value);
 }
 
 /** 将 CMS 简介中的 HTML 转为纯文本，不把不可信标记交给 React 渲染。 */
@@ -111,8 +129,8 @@ export function cmsDescriptionToText(value: unknown): string | undefined {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (entity, code: string) => decodeCmsNumericEntity(entity, code, 10))
+    .replace(/&#x([\da-f]+);/gi, (entity, code: string) => decodeCmsNumericEntity(entity, code, 16))
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -185,7 +203,8 @@ export function parseDetail(
     ...(episodeItems.length > 0 ? { episodeItems: episodeItemsWithMetadata } : {}),
     videoInfo: {
       title: str(vod.vod_name),
-      originalTitle: str(vod.vod_en),
+      // vod_en is a CMS URL/search slug, not an authoritative original title.
+      originalTitle: str(vod.vod_original_title) || str(vod.original_title),
       cover: str(vod.vod_pic),
       desc: cmsDescriptionToText(vod.vod_content),
       typeName: str(vod.type_name),
@@ -225,7 +244,7 @@ export function parseDetailPageHtml(
     const parenIndex = u.indexOf('(');
     if (parenIndex > 0) u = u.substring(0, parenIndex);
     return u;
-  });
+  }).filter(isSafePlaybackUrl);
 
   const titleMatch = html.match(/<h1[^>]*>([^<]+)<\/h1>/);
   const descMatch = html.match(/<div[^>]*class=["']sketch["'][^>]*>([\s\S]*?)<\/div>/);
@@ -254,8 +273,8 @@ export function isAdultContent(typeName: string | undefined): boolean {
   return ADULT_KEYWORDS.some((k) => typeName.includes(k));
 }
 
-export function filterAdultResults<T extends { typeName?: string }>(items: T[], enabled: boolean): T[] {
-  if (!enabled) return items;
+export function filterAdultResults<T extends { typeName?: string }>(items: T[], _enabled: boolean): T[] {
+  // Safety filtering is server-enforced; a client preference cannot disable it.
   return items.filter((item) => !isAdultContent(item.typeName));
 }
 

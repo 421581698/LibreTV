@@ -1,6 +1,10 @@
 import { parseM3u8Playlist, type ParsedPlaylist } from './m3u8-parse';
+import { resolveCinemaStreamingPolicy } from '@/core/playback/streaming-policy';
+import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
+import { isSafeStartupFetchUrl } from '@/core/playback/startup-channel-manager';
 import {
   buildSegmentCacheKey,
+  hasCachedSegment,
   loadCacheSettings,
   putCachedSegmentResilient,
   enforceQuota,
@@ -62,6 +66,7 @@ const LOOK_BEHIND_SECONDS_DEFAULT = 30;
 const FALLBACK_MAX_SEGMENTS = 200;
 const PROGRESS_EMIT_INTERVAL_MS = 250;
 const EVICT_INTERVAL_MS = 15_000;
+const PARTIAL_RECHECK_INTERVAL_MS = 10_000;
 
 /** 纯函数：按累计时长定位时间点对应的分片下标（第一个「累计结束 ≥ t」的分片） */
 export function indexAtTime(durations: number[], time: number): number {
@@ -96,6 +101,47 @@ export function computeWindow(
   return { fromIdx, toIdx };
 }
 
+
+/** Closest-next media first, then later segments, then already-passed segments.
+ * A look-behind window is for seeking recovery, not a reason to delay playback.
+ * Never cross the bounded computeWindow range or enqueue the same URI twice.
+ */
+export function buildPlaybackFirstPrefetchQueue(
+  segments: readonly { url: string; duration: number }[],
+  currentTime: number,
+  fromIdx: number,
+  toIdx: number
+): Array<{ url: string; index: number }> {
+  if (segments.length === 0) return [];
+  const from = Math.max(0, Math.min(segments.length, fromIdx));
+  const to = Math.max(from, Math.min(segments.length, toIdx));
+  if (to === from) return [];
+  let anchor = from;
+  let elapsed = 0;
+  const target = Math.max(0, currentTime);
+  const knownDuration = segments.some(segment => segment.duration > 0);
+  if (knownDuration) {
+    anchor = to - 1;
+    for (let i = 0; i < to; i++) {
+      elapsed += Math.max(0, segments[i].duration);
+      if (elapsed > target) { anchor = Math.max(from, i); break; }
+    }
+  }
+  const seen = new Set<string>();
+  const queue: Array<{ url: string; index: number }> = [];
+  const add = (i: number) => {
+    const item = segments[i];
+    if (!item?.url) return;
+    const key = buildSegmentCacheKey(item.url);
+    if (seen.has(key)) return;
+    seen.add(key);
+    queue.push({ url: item.url, index: i + 1 });
+  };
+  for (let i = anchor; i < to; i++) add(i);
+  for (let i = anchor - 1; i >= from; i--) add(i);
+  return queue;
+}
+
 export function shouldPrefetch(): boolean {
   const conn = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (!conn) return true;
@@ -108,15 +154,22 @@ export class VideoPrefetcher {
   private generation = 0;
   private abort = new AbortController();
   private throttled = false;
-  private waiters: Array<() => void> = [];
+  private readonly resumeWaiters = new Set<() => void>();
   private stats: PrefetchStats = { state: 'idle', cached: 0, total: 0, bytes: 0 };
   private onProgress?: (stats: PrefetchStats) => void;
   private lastEmit = 0;
+  private lastCompletedAt = 0;
 
   /** 幂等入口：窗口已覆盖请求时不重建，否则中止当前运行并重开 */
   ensure(options: PrefetchOptions): void {
     const settings = loadCacheSettings();
     if (!settings.enabled || !shouldPrefetch()) {
+      // Disabling the feature must cancel an already-running download, not just
+      // change the status label while its workers continue in the background.
+      this.generation += 1;
+      this.abort.abort();
+      this.descriptor = undefined;
+      this.onProgress = options.onProgress;
       this.setState({ state: 'disabled', cached: 0, total: 0, bytes: 0 });
       return;
     }
@@ -136,6 +189,13 @@ export class VideoPrefetcher {
       this.descriptor.episodeKey === descriptor.episodeKey &&
       this.descriptor.horizonSeconds === descriptor.horizonSeconds;
     if (sameRun) {
+      // A completed prefetch window should not refetch the same manifest and
+      // media fragments on every repeated ensure(). Partial runs may retry
+      // after a bounded cooldown; seeking outside the window always restarts.
+      if (this.stats.state === 'done' &&
+          options.currentTime >= this.windowFromTime && options.currentTime < this.windowToTime &&
+          (this.stats.cached === this.stats.total ||
+           Date.now() - this.lastCompletedAt < PARTIAL_RECHECK_INTERVAL_MS)) return;
       if (
         this.stats.state === 'parsing' &&
         Math.abs(options.currentTime - this.currentTime) < ANCHOR_EPSILON_SECONDS
@@ -157,16 +217,18 @@ export class VideoPrefetcher {
   stop(): void {
     this.generation += 1;
     this.abort.abort();
+    // A former playback stall must not leave a later episode's worker suspended.
+    this.throttled = false;
+    this.descriptor = undefined;
     this.setState({ state: 'idle', cached: 0, total: 0, bytes: 0 });
   }
 
   /** 播放卡顿（video:waiting）时临时让出带宽；playing / 暂停黄金窗口时解除 */
   setThrottled(value: boolean): void {
     this.throttled = value;
-    if (!value) {
-      const waiters = this.waiters.splice(0);
-      for (const w of waiters) w();
-    }
+    // A real playback recovery releases speculative work on the same turn.
+    // No repeating 500 ms timer per worker and no lingering polling after seek.
+    if (!value) for (const wake of [...this.resumeWaiters]) wake();
   }
 
   getStats(): PrefetchStats {
@@ -188,15 +250,17 @@ export class VideoPrefetcher {
     }
   }
 
-  private waitForResume(generation: number): Promise<void> {
-    if (!this.throttled || generation !== this.generation) return Promise.resolve();
+  private waitForResume(generation: number, signal: AbortSignal): Promise<void> {
+    if (!this.throttled || generation !== this.generation || signal.aborted) return Promise.resolve();
     return new Promise((resolve) => {
-      const check = setInterval(() => {
-        if (!this.throttled || generation !== this.generation) {
-          clearInterval(check);
-          resolve();
-        }
-      }, 500);
+      const finish = () => {
+        signal.removeEventListener('abort', finish);
+        this.resumeWaiters.delete(finish);
+        resolve();
+      };
+      this.resumeWaiters.add(finish);
+      signal.addEventListener('abort', finish, { once: true });
+      if (!this.throttled || generation !== this.generation || signal.aborted) finish();
     });
   }
 
@@ -204,6 +268,7 @@ export class VideoPrefetcher {
     const generation = ++this.generation;
     this.abort.abort();
     this.abort = new AbortController();
+    const runAbort = this.abort;
     this.onProgress = options.onProgress;
     this.descriptor = descriptor;
     this.currentTime = options.currentTime;
@@ -213,7 +278,7 @@ export class VideoPrefetcher {
 
     let parsed: ParsedPlaylist;
     try {
-      parsed = await parseM3u8Playlist(options.m3u8Url);
+      parsed = await parseM3u8Playlist(options.m3u8Url, 0, undefined, { signal: runAbort.signal });
     } catch (err) {
       if (generation !== this.generation) return;
       this.setState({
@@ -238,43 +303,110 @@ export class VideoPrefetcher {
     this.windowToTime = durations.slice(0, toIdx).reduce((s, d) => s + d, 0);
     this.currentTime = options.currentTime;
 
-    // 队列：先前向，再回看（已在窗口内的跳过）
-    const queue: Array<{ url: string; index: number }> = [];
-    for (let i = fromIdx; i < toIdx; i++) queue.push({ url: parsed.segments[i].url, index: i + 1 });
-    for (let i = Math.max(0, fromIdx - 1); i >= 0; i--) {
-      const behindStart = durations.slice(0, i).reduce((s, d) => s + d, 0);
-      if (options.currentTime - behindStart > (options.lookBehindSeconds ?? 30)) break;
-      queue.push({ url: parsed.segments[i].url, index: i + 1 });
-    }
-    // 去重（回看与前向窗口重叠的片段）
-    const seen = new Set<string>();
-    const taskQueue = queue.filter((t) => {
-      const key = buildSegmentCacheKey(t.url);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const taskQueue = buildPlaybackFirstPrefetchQueue(
+      parsed.segments, options.currentTime, fromIdx, toIdx
+    );
 
     this.setState({ state: 'running', cached: 0, total: taskQueue.length, bytes: 0 });
     let cursor = 0;
+    // At most two retries for a segment preempted by real playback.
+    const preemptedRetries = new Map<string, number>();
     let cached = 0;
     let bytes = 0;
     let lastEvict = Date.now();
-    const concurrency = Math.min(options.concurrency ?? 3, 4);
+    // iPad: only one speculative fragment at a time. The active HLS
+    // renderer must own the network; classic playback retains old limits.
+    const isIpad = typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/ipad-edition/watch');
+    const policy = isIpad ? resolveCinemaStreamingPolicy(
+      typeof navigator === 'undefined' ? undefined :
+      (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number; rtt?: number } }).connection
+    ) : null;
+    const concurrency = isIpad ? 1 : Math.min(options.concurrency ?? 3, 4);
 
     const worker = async (): Promise<void> => {
       while (cursor < taskQueue.length) {
         if (generation !== this.generation) return;
-        await this.waitForResume(generation);
+        await this.waitForResume(generation, runAbort.signal);
+        if (generation !== this.generation || runAbort.signal.aborted) return;
         const task = taskQueue[cursor++];
         if (!task) return;
         const key = buildSegmentCacheKey(task.url);
+        if (isIpad && (!isSafeStartupFetchUrl(task.url) || !policy?.prefetchSegments)) continue;
+        // The cache is shared by prefetch and playback. Never issue another
+        // speculative network request for a byte-identical exact-URL hit.
+        if (await hasCachedSegment(key)) {
+          if (generation !== this.generation || runAbort.signal.aborted) return;
+          cached++;
+          this.setState({ state: 'running', cached, total: taskQueue.length, bytes });
+          continue;
+        }
+        if (generation !== this.generation || runAbort.signal.aborted) return;
+        const ticket = isIpad ? getCinemaStreamingScheduler().acquire('prefetch') : null;
+        // A playing video always wins. Missing spare capacity means skip,
+        // never wait in front of the primary HLS segment.
+        if (isIpad && !ticket) {
+          // The player has priority, but discarding every task while a short
+          // foreground fragment is in flight defeats speculative caching.
+          // Wait only for spare capacity, with an abortable finite bound.
+          const available = await getCinemaStreamingScheduler().waitForPrefetchSlot(runAbort.signal);
+          if (generation !== this.generation || runAbort.signal.aborted) return;
+          if (available) cursor--; // One iPad worker owns this cursor.
+          continue;
+        }
         const started = performance.now();
         try {
-          const res = await fetch(task.url, { signal: this.abort.signal, headers: { Accept: '*/*' } });
+          const signal = ticket
+            ? AbortSignal.any([runAbort.signal, ticket.signal])
+            : runAbort.signal;
+          const res = await fetch(task.url, { signal, headers: { Accept: '*/*' } });
           if (!res.ok) continue;
-          const buffer = await res.arrayBuffer();
+          if (isIpad && policy) {
+            // No full-episode eager buffering: individual speculative reads
+            // are bounded even when Content-Length is omitted.
+            const contentLength = Number(res.headers.get('content-length') || 0);
+            if (contentLength > policy.maxSegmentBytes) {
+              await res.body?.cancel().catch(() => undefined);
+              continue;
+            }
+          }
+          // A missing or dishonest Content-Length cannot force an unbounded
+          // arrayBuffer allocation. Read incrementally and abort past budget.
+          let buffer: ArrayBuffer;
+          if (isIpad && policy) {
+            if (!res.body) continue;
+            const reader = res.body.getReader();
+            const pieces: Uint8Array[] = [];
+            let size = 0;
+            let overBudget = false;
+            try {
+              for (;;) {
+                const part = await reader.read();
+                if (part.done) break;
+                size += part.value.byteLength;
+                if (size > policy.maxSegmentBytes) {
+                  overBudget = true;
+                  await reader.cancel();
+                  break;
+                }
+                pieces.push(part.value);
+              }
+            } finally {
+              reader.releaseLock();
+            }
+            if (overBudget || !size) continue;
+            const bytes = new Uint8Array(size);
+            let offset = 0;
+            for (const piece of pieces) {
+              bytes.set(piece, offset);
+              offset += piece.byteLength;
+            }
+            buffer = bytes.buffer;
+          } else {
+            buffer = await res.arrayBuffer();
+          }
           if (generation !== this.generation) return;
+          if (generation !== this.generation || (ticket && !ticket.current())) continue;
           const costMs = performance.now() - started;
           const result = await putCachedSegmentResilient(key, buffer, {
             episodeKey: options.episodeKey,
@@ -282,6 +414,9 @@ export class VideoPrefetcher {
             costMs,
             settings,
           });
+          // Cache writes cannot be aborted once started. A previous run must
+          // never publish statistics or cancel a replacement run on completion.
+          if (generation !== this.generation || runAbort.signal.aborted) return;
           if (result === 'ok') {
             cached += 1;
             bytes += buffer.byteLength;
@@ -292,8 +427,18 @@ export class VideoPrefetcher {
             return;
           }
         } catch {
-          // 单分片失败不中断队列（网络抖动/源限流），播放侧有自己的重试
+          // Playback preemption is not a failed source and can be retried
+          // at most twice when a spare slot becomes available.
           if (generation !== this.generation) return;
+          if (isIpad && ticket?.signal.aborted && !runAbort.signal.aborted) {
+            const attempts = preemptedRetries.get(key) ?? 0;
+            if (attempts < 2) {
+              preemptedRetries.set(key, attempts + 1);
+              cursor--;
+            }
+          }
+        } finally {
+          ticket?.release();
         }
         // 周期性触发 LRU 淘汰（写放大与配额的双保险）
         if (Date.now() - lastEvict > EVICT_INTERVAL_MS) {
@@ -305,6 +450,11 @@ export class VideoPrefetcher {
 
     await Promise.all(Array.from({ length: concurrency }, worker));
     if (generation !== this.generation) return;
+    // Small/fast windows can finish before the 15s periodic eviction fires.
+    // Enforce both per-episode and global LRU limits even for those short runs.
+    await enforceQuota(settings);
+    if (generation !== this.generation) return;
+    this.lastCompletedAt = Date.now();
     this.setState({
       state: 'done',
       cached,

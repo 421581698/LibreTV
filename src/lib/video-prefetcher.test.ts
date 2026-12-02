@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeWindow, indexAtTime, VideoPrefetcher } from './video-prefetcher';
+import { buildPlaybackFirstPrefetchQueue, computeWindow, indexAtTime, VideoPrefetcher } from './video-prefetcher';
 import { buildSegmentCacheKey, clearVideoCache } from './video-cache';
 import { parseM3u8Playlist } from './m3u8-parse';
 import { rewriteM3u8 } from './m3u8';
@@ -126,8 +126,9 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     expect(m3u8Fetches).toHaveBeenCalledTimes(2);
 
     await vi.waitFor(() => expect(pf.getStats().state).toBe('running'));
-    // 新窗口自 600 - 30（回看）= 570s 起，即第 114 片
-    expect(segUrls[0]).toBe(segUrl(114));
+    // 新窗口仍覆盖 570s 的回看范围，但下载必须先服务 600s 的播放头。
+    // 200 片每片 5s；t=600 属于第 121 片，之后才回看第 114 片。
+    expect(segUrls[0]).toBe(segUrl(121));
 
     pf.stop();
     release();
@@ -153,7 +154,18 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     release();
   });
 
-  it('done 状态的重复 ensure 按设计重建；换集必重建', async () => {
+  it('stopping a stalled prefetcher releases the throttle for a later episode', async () => {
+    const { segUrls, release } = makePrefetcher();
+    const pf = new VideoPrefetcher();
+    pf.setThrottled(true);
+    pf.stop();
+    ensureAt(pf, 0);
+    await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
+    expect(segUrls.length).toBeGreaterThan(0);
+    release();
+  });
+
+  it('done 状态短时间内不重复下载同一窗口；换集仍重建', async () => {
     const { m3u8Fetches, release } = makePrefetcher();
     const pf = new VideoPrefetcher();
 
@@ -161,15 +173,16 @@ describe('VideoPrefetcher.ensure 幂等', () => {
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
     expect(m3u8Fetches).toHaveBeenCalledTimes(1);
 
-    // done 后的 ensure 会重查覆盖并重建（分片已缓存的拉取在 loader 侧命中）
+    // Repeated ensure within the same finished window does not refetch
+    // the playlist or segments on every video timeupdate.
     ensureAt(pf, 0);
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
-    expect(m3u8Fetches).toHaveBeenCalledTimes(2);
+    expect(m3u8Fetches).toHaveBeenCalledTimes(1);
 
     // 换集：descriptor 不同 → 必须重建
     pf.ensure({ m3u8Url: M3U8_URL, currentTime: 0, episodeKey: 's:v:1', horizonSeconds: 300 });
     await vi.waitFor(() => expect(pf.getStats().state).toBe('done'));
-    expect(m3u8Fetches).toHaveBeenCalledTimes(3);
+    expect(m3u8Fetches).toHaveBeenCalledTimes(2);
     release();
   });
 });
@@ -197,5 +210,30 @@ describe('缓存 key 归一（代理形态根相对地址）', () => {
     const loaderUrl = new URL(proxied.split('\n')[2], `${APP}${MANIFEST}`).href;
 
     expect(parsed.segments[0].url).toBe(loaderUrl);
+  });
+});
+
+describe('P4 prioritized speculative segment scheduling', () => {
+  const segments = Array.from({ length: 8 }, (_, i) => ({
+    url: 'https://video.example/seg' + i + '.ts', duration: 5,
+  }));
+  const indices = (items: ReturnType<typeof buildPlaybackFirstPrefetchQueue>) => items.map(item => item.index);
+  it('warms the actual playback head before look-behind and future segments are cached', () => {
+    expect(indices(buildPlaybackFirstPrefetchQueue(segments, 22, 1, 7))).toEqual([5,6,7,4,3,2]);
+    expect(indices(buildPlaybackFirstPrefetchQueue(segments, 10, 0, 8))[0]).toBe(3);
+  });
+  it('does not leak outside the approved prefetch window at EOF or missing durations', () => {
+    expect(indices(buildPlaybackFirstPrefetchQueue(segments, 999, 5, 8))).toEqual([8,7,6]);
+    const unknown = segments.map(item => ({ ...item, duration: 0 }));
+    expect(indices(buildPlaybackFirstPrefetchQueue(unknown, 12, 2, 5))).toEqual([3,4,5]);
+    expect(buildPlaybackFirstPrefetchQueue(segments, 0, 4, 4)).toEqual([]);
+  });
+  it('avoids duplicated network work when the same exact URI appears in a playlist', () => {
+    const repeated = [
+      { url: 'https://video.example/one.ts', duration: 5 },
+      { url: 'https://video.example/two.ts', duration: 5 },
+      { url: 'https://video.example/one.ts', duration: 5 },
+    ];
+    expect(indices(buildPlaybackFirstPrefetchQueue(repeated, 11, 0, 3))).toEqual([3,2]);
   });
 });
