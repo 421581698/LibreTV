@@ -208,6 +208,17 @@ jobs:
         run: |
           mkdir -p artifacts/ipad-visual-audit/real-media
           node scripts/ipad-cinema-live-hls-playwright-smoke.mjs
+      - name: Instant Play decoded-frame handoff and bounded HLS recovery soak (Chrome, not Safari)
+        if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
+        timeout-minutes: 6
+        env:
+          IPAD_SOAK_MINUTES: '0.5'
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/ipad-visual-audit/performance
+          command -v ffmpeg >/dev/null || { echo "::error::FFmpeg required for real-media fixtures"; exit 1; }
+          node scripts/ipad-instant-playback-smoke.mjs | tee artifacts/ipad-visual-audit/performance/native-decoded-handoff.txt
+          node scripts/ipad-playback-soak.mjs | tee artifacts/ipad-visual-audit/performance/bounded-recovery-soak.txt
       - name: Preview E2E three live Cinema effects and startup animations
         if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
         timeout-minutes: 8
