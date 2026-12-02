@@ -94,12 +94,13 @@ describe('isolated multi-provider failover orchestration regression',()=>{
     vi.spyOn(api,'detail').mockResolvedValue({
       videoInfo:{title:'Verified Movie',year:'2024',typeName:'电影'},episodes:[url],
     } as never);
+    const probe = vi.spyOn(api,'liveProbe').mockResolvedValue({results:[]} as never);
     const result=await findVerifiedIpadResource({
       expected:{titles:['Verified Movie'],year:'2026',type:'movie'},sources:[selectedBackup],
       yellowFilter:false,signal:new AbortController().signal,strictIdentity:true,
     });
     expect(result).toBeUndefined();
-    expect(api.liveProbe).not.toHaveBeenCalled();
+    expect(probe).not.toHaveBeenCalled();
     expect(document.createElement).not.toHaveBeenCalled();
   });
 });
