@@ -430,6 +430,11 @@ export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions
   const deadline = new AbortController();
   const timeout = setTimeout(() => deadline.abort(), budgetMs);
   const signal = AbortSignal.any([options.signal, deadline.signal]);
+  // Reserve time for identity/detail/segment verification even when a search
+  // provider stalls. A partial search remains explicit in source coverage.
+  const searchStop = new AbortController();
+  const searchSignal = AbortSignal.any([signal, searchStop.signal]);
+  const searchTimer = setTimeout(() => searchStop.abort(), Math.min(7500, budgetMs * 0.45));
   const terms = getMovieSearchTerms(options.expected.titles[0] || '',
     options.expected.titles.slice(1));
   const bySource = new Map(usable.map(s => [s.key, s]));
@@ -453,18 +458,19 @@ export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions
   let nextTerm = 0;
   let finishedTerms = 0;
   const search = async () => {
-    while (!signal.aborted && nextTerm < terms.length) {
+    while (!searchSignal.aborted && nextTerm < terms.length) {
       const term = terms[nextTerm++];
       try {
         const response = await api.search(term, usable, options.yellowFilter, {
-          signal,
+          signal: searchSignal,
           onSource: outcome => {
+            if (searchSignal.aborted) return;
             const record = records.get(outcome.sourceKey);
             if (record) { record.searched = true; record.failed = !outcome.ok; }
             if (outcome.ok) ingest(outcome.list);
           },
         });
-        if (signal.aborted) break;
+        if (searchSignal.aborted) break;
         ingest(response.list);
         for (const item of response.list) {
           const record = records.get(item.sourceKey);
@@ -476,7 +482,7 @@ export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions
         }
         finishedTerms++;
       } catch {
-        if (signal.aborted) break;
+        if (searchSignal.aborted) break;
         // Aggregated error does not prove that any individual provider is dead.
         finishedTerms++;
       }
@@ -484,13 +490,14 @@ export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions
   };
   try {
     await Promise.all(Array.from({ length: Math.min(3, terms.length) }, search));
+    clearTimeout(searchTimer);
     if (signal.aborted) {
       result.timedOut = deadline.signal.aborted && !options.signal.aborted;
       result.sources = usable.map(s => ({ sourceKey: s.key, state: 'unknown',
         searched: Boolean(records.get(s.key)?.searched), candidates: 0, inspected: 0 }));
       return result;
     }
-    result.searchComplete = finishedTerms === terms.length &&
+    result.searchComplete = !searchStop.signal.aborted && finishedTerms === terms.length &&
       [...records.values()].every(r => r.searched);
     const rankedHints = Array.from(seen.values());
     const ordered = options.rank ? options.rank(rankedHints.map(x => x.item)) :
@@ -617,6 +624,8 @@ export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions
     });
     return result;
   } finally {
+    searchStop.abort();
+    clearTimeout(searchTimer);
     clearTimeout(timeout);
   }
 }
