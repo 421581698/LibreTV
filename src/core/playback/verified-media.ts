@@ -14,3 +14,17 @@ export function appendMediaIdentityParams(params:URLSearchParams, media:MediaRec
   appendIpadIdentityParams(params,{titles:resolved.titles,year:resolved.year,type:resolved.type},searchYear);
   params.set('mediaId',media.id);
 }
+
+
+import { findRankedIpadResources, type IpadRouteDiscoveryOptions } from '@/core/resource/coordinator';
+
+/** Detail-page route decision: exhaustive bounded scan, then ONE main/standby result.
+ * Does not warm media or initialize a player; preload must run afterwards.
+ */
+export function findMediaRouteDecision(media: MediaRecord,
+  options: Omit<IpadRouteDiscoveryOptions, 'expected'>) {
+  const resolved = resolveMedia(media);
+  return findRankedIpadResources({ ...options, expected: {
+    titles: resolved.titles, year: resolved.year, type: resolved.type,
+  } });
+}
