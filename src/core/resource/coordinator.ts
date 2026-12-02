@@ -405,6 +405,8 @@ export interface IpadRouteDiscoveryOptions extends IpadResourceSearch {
   routeEvidence?: CinemaRouteEvidence;
   /** Bounded overall discovery, not an unbounded "all sources must respond" wait. */
   budgetMs?: number;
+  /** Notify detail-page preparation as soon as a real segment passes verification. */
+  onReady?: (resource: IpadRankedResource) => void;
 }
 const blankEvidence: CinemaRouteEvidence = {
   sourceHealth: {}, resourceHealth: {}, qualityMap: {},
@@ -569,6 +571,11 @@ export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions
             verdict: 'unavailable', reasons: ['playback-probe-definitive-failure'] });
           return;
         }
+        const ready: IpadRankedResource = { item, source, detail,
+          episodeCount: detail.episodes.length, episodeIndex,
+          segmentVerified: live?.ok === true && live.level === 'segment',
+          strictIdentityConfirmed: strict, liveProbe: live };
+        if (ready.segmentVerified && strict) options.onReady?.(ready);
         const multiPoint = await probeCinemaMediaPoints({
           url: episode, signal: AbortSignal.any([signal, AbortSignal.timeout(7000)]),
           maxSamples: 3,
