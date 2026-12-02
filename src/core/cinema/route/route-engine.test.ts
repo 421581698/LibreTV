@@ -18,8 +18,10 @@ describe('Cinema Route Engine V3.0.3',()=>{
   const ranked=rankCinemaRoutes(candidates,{sourceHealth:{
    poor:sample({stallsPerHour:11,fatalErrorsPerHour:3,throughputKbpsAvg:2000}),
    stable:sample()},resourceHealth:{},qualityMap:{}},{minimumHeight:1080},now);
-  expect(ranked.map(x=>x.candidate.sourceKey)).toEqual(['stable','poor','unknown']);
-  expect(ranked[2].score).toBeNull();
+  // A known bandwidth bottleneck must rank after a yet-unmeasured provider.
+  expect(ranked.map(x=>x.candidate.sourceKey)).toEqual(['stable','unknown','poor']);
+  expect(ranked[1].score).toBeNull();
+  expect(ranked[2].score).not.toBeNull();
  });
  it('protects a manual 1080p preference from known lower resolution',()=>{
   const ranked=rankCinemaRoutes([
