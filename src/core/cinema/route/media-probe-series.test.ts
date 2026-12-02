@@ -23,8 +23,8 @@ describe('bounded multi-point discovery sampling', () => {
     expect(result).toMatchObject({ status: 'sampled', sampleCount: 3,
       mediaKind: 'range', decoded: false });
     expect(fetcher).toHaveBeenCalledTimes(3);
-    expect(fetcher.mock.calls[0][1].headers.Range).toBe('bytes=0-65535');
-    expect(fetcher.mock.calls[1][1].headers.Range).toBe('bytes=524288-589823');
+    expect((fetcher.mock.calls[0][1]?.headers as Record<string, string>).Range).toBe('bytes=0-65535');
+    expect((fetcher.mock.calls[1][1]?.headers as Record<string, string>).Range).toBe('bytes=524288-589823');
   });
 
   it('stops after the first sample if the upstream ignores Range', async () => {
