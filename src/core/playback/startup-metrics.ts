@@ -8,7 +8,7 @@ export function markIpadPlayClick(): void {
 }
 
 /** Native decoded-frame callback. V3.0.4 stable-network target: <3s, not a guarantee. */
-export function observeIpadFirstFrame(video: HTMLVideoElement): () => void {
+export function observeIpadFirstFrame(video: HTMLVideoElement, onObserved?: (elapsedMs: number) => void): () => void {
   const start = clickedAt;
   if (start === null || typeof performance === 'undefined') return () => {};
   let disposed = false;
@@ -17,6 +17,7 @@ export function observeIpadFirstFrame(video: HTMLVideoElement): () => void {
     if (disposed || clickedAt !== start) return;
     clickedAt = null;
     const elapsedMs = Math.round(Math.max(0, performance.now() - start));
+    onObserved?.(elapsedMs);
     try {
       sessionStorage.setItem('libretv:ipad:last-first-frame-ms', String(elapsedMs));
       window.dispatchEvent(new CustomEvent('libretv:ipad-first-frame', {
