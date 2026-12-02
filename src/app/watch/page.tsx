@@ -41,7 +41,8 @@ import { requestNativeFullscreenWithFallback, type NativeFullscreenVideo } from 
 import { bindWatchPlaybackState, skipWatchPlayback, toggleWatchPlayback } from '@/lib/watch-playback-state';
 import { CinemaPlaybackController } from '@/core/cinema/cinema-controller';
 import { findVerifiedIpadResource, ipadResourceKey, type VerifiedIpadResource } from '@/core/resource/coordinator';
-import { primeIpadDecodedStandby, ipadDecodedStandbyReady, armIpadDecodedStandbyHandoff, releaseIpadDecodedStandbyOnRouteLeave } from '@/core/playback/decoded-standby';
+import { primeIpadDecodedStandby, ipadDecodedStandbyReady, armIpadDecodedStandbyHandoff, releaseIpadDecodedStandbyOnRouteLeave, cancelIpadDecodedStandby } from '@/core/playback/decoded-standby';
+import { canWarmCinemaStandby, cinemaBufferAhead } from '@/core/playback/standby-budget';
 import { beginCinemaHandoff } from '@/core/playback/handoff-evidence';
 import { cinemaRequiredHeight } from '@/core/cinema/route/preference';
 import { planCinemaColdFailover } from '@/core/cinema/route/failover';
@@ -1113,6 +1114,20 @@ function WatchContent() {
   const standbySearchAbortRef = useRef<AbortController | null>(null);
   const standbyDiscoveryStartedRef = useRef('');
   const standbyPrimeTimeRef = useRef(0);
+  // Hidden tabs may suspend media or throttle fetches; speculative decoders
+  // must release bandwidth immediately and can be retried only on return.
+  useEffect(() => {
+    if (!isIpadEditionPlayback) return;
+    const visibility = () => {
+      if (document.visibilityState === 'visible') return;
+      standbySearchAbortRef.current?.abort();
+      standbyDiscoveryStartedRef.current = '';
+      decodedAlternateRef.current = null;
+      cancelIpadDecodedStandby();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, [isIpadEditionPlayback]);
   useEffect(() => () => {
     standbySearchAbortRef.current?.abort();
     decodedAlternateRef.current = null;
@@ -1125,7 +1140,16 @@ function WatchContent() {
         !catalogueReturnId || cinemaMediaPending ||
         !Number.isSafeInteger(currentIndex) || currentIndex < 0 ||
         typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-    if (playerApiRef.current?.canAutoSwitchWithAudio?.() !== true) return;
+    const video = playerFrameRef.current?.querySelector('video');
+    const connection = typeof navigator === 'undefined' ? undefined :
+      (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (!video || !canWarmCinemaStandby({
+      playing: !video.paused && !video.ended, visible: document.visibilityState === 'visible',
+      saveData: connection?.saveData, effectiveType: connection?.effectiveType,
+      decodedHeight: video.videoHeight, position: video.currentTime,
+      bufferedAhead: cinemaBufferAhead(video),
+      audioCompatible: playerApiRef.current?.canAutoSwitchWithAudio?.() === true,
+    })) return;
     const fingerprint = JSON.stringify([sourceKey, vodId, currentIndex, currentUrl]);
     if (standbyDiscoveryStartedRef.current === fingerprint) return;
     standbyDiscoveryStartedRef.current = fingerprint;
@@ -1161,8 +1185,19 @@ function WatchContent() {
           position: startPosition, query: new URLSearchParams(searchParams.toString()),
         });
         if (!plan) return;
-        decodedAlternateRef.current = result;
-        primeIpadDecodedStandby(result.detail!.episodes[currentIndex], Math.max(0, watchClockRef.current.position));
+        // Source checks are not permission to steal bandwidth after a seek/stall.
+        const foreground = playerFrameRef.current?.querySelector('video');
+        if (foreground && canWarmCinemaStandby({
+          playing: !foreground.paused && !foreground.ended,
+          visible: document.visibilityState === 'visible',
+          saveData: connection?.saveData, effectiveType: connection?.effectiveType,
+          decodedHeight: foreground.videoHeight, position: foreground.currentTime,
+          bufferedAhead: cinemaBufferAhead(foreground),
+          audioCompatible: playerApiRef.current?.canAutoSwitchWithAudio?.() === true,
+        })) {
+          decodedAlternateRef.current = result;
+          primeIpadDecodedStandby(result.detail!.episodes[currentIndex], Math.max(0, foreground.currentTime));
+        }
       } finally {
         if (standbySearchAbortRef.current === controller) standbySearchAbortRef.current = null;
       }
@@ -1722,9 +1757,19 @@ function WatchContent() {
                   getRestorePosition={getRestorePosition}
                   onTimeUpdate={(position, duration, eventEpisodeKey) => {
                     if (!isCurrentPlaybackEvent(eventEpisodeKey)) return;
+                    if (isIpadEditionPlayback && !decodedAlternateRef.current) prepareCinemaAlternate();
                     const prepared = decodedAlternateRef.current;
-                    if (prepared?.detail && isIpadEditionPlayback &&
-                        performance.now() - standbyPrimeTimeRef.current > 8_000) {
+                    const foreground = playerFrameRef.current?.querySelector('video');
+                    if (prepared?.detail && isIpadEditionPlayback && foreground &&
+                        performance.now() - standbyPrimeTimeRef.current > 8_000 &&
+                        canWarmCinemaStandby({
+                          playing: !foreground.paused && !foreground.ended,
+                          visible: document.visibilityState === 'visible',
+                          saveData: (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+                          decodedHeight: foreground.videoHeight, position,
+                          bufferedAhead: cinemaBufferAhead(foreground),
+                          audioCompatible: playerApiRef.current?.canAutoSwitchWithAudio?.() === true,
+                        })) {
                       standbyPrimeTimeRef.current = performance.now();
                       primeIpadDecodedStandby(prepared.detail.episodes[currentIndex], position);
                     }
