@@ -1058,7 +1058,7 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
    Scoped to the two approved iPad interactions only. Never reparent the
    player/video: resizing its containing frame preserves the decoder and clock. */
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-frozen-split {
-  --cinema-frozen-panel-width: clamp(248px, 30%, 410px);
+  --cinema-frozen-panel-width: 30vw;
   background: #08090a;
 }
 .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-frozen-split .netflix-player-frame {
@@ -1066,9 +1066,10 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
   right: auto !important;
   top: 0 !important;
   bottom: 0 !important;
-  width: calc(100% - var(--cinema-frozen-panel-width)) !important;
+  width: 70vw !important;
+  min-width: 0 !important;
+  max-width: 70vw !important;
   height: 100% !important;
-  max-width: none !important;
   border-radius: 0 !important;
   background: #08090a;
 }
@@ -1095,7 +1096,7 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
   top: max(16px, env(safe-area-inset-top, 0px));
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
   right: max(16px, env(safe-area-inset-right, 0px));
-  width: calc(clamp(248px, 30vw, 410px) - 32px);
+  width: calc(30vw - 32px);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1365,10 +1366,10 @@ html:not(.dark) .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .netf
 }
 @media (max-width: 650px) {
   .ipad-edition[data-ipad-player="true"] .ipad-edition-watch.cinema-frozen-split {
-    --cinema-frozen-panel-width: min(75%, 295px);
+    --cinema-frozen-panel-width: 30vw;
   }
   .ipad-edition[data-ipad-player="true"] .ipad-edition-watch .cinema-frozen-panel {
-    width: calc(min(75vw, 295px) - 16px);
+    width: calc(30vw - 16px);
     right: 8px;
     top: 8px;
     bottom: 8px;
