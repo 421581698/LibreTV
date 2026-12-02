@@ -151,6 +151,40 @@ function WatchContent() {
   const [cinemaPanel, setCinemaPanel] = useState<'audio' | 'subtitles' | 'quality' | 'diagnostics' | null>(null);
   const [cinemaLocked, setCinemaLocked] = useState(false);
   const [cinemaMoreOpen, setCinemaMoreOpen] = useState(false);
+  const [cinemaMoreView, setCinemaMoreView] = useState<'more' | 'sources'>('more');
+  const [cinemaSkipSettings, setCinemaSkipSettings] = useState({
+    opening: store.autoSkipSegments,
+    ending: store.autoSkipSegments,
+  });
+  const [cinemaSkipLoaded, setCinemaSkipLoaded] = useState(false);
+  // Independent UI switches select recorded marks without changing the playback engine.
+  useEffect(() => {
+    if (!isIpadEditionPlayback) return;
+    try {
+      const saved = window.localStorage.getItem('libretv-ipad-cinema-skip-options');
+      if (saved) {
+        const data: unknown = JSON.parse(saved);
+        if (data && typeof data === 'object') {
+          const options = data as Record<string, unknown>;
+          setCinemaSkipSettings(previous => ({
+            opening: typeof options.opening === 'boolean' ? options.opening : previous.opening,
+            ending: typeof options.ending === 'boolean' ? options.ending : previous.ending,
+          }));
+        }
+      }
+    } catch {
+      // Storage can be disabled without affecting playback.
+    }
+    setCinemaSkipLoaded(true);
+  }, [isIpadEditionPlayback]);
+  useEffect(() => {
+    if (!isIpadEditionPlayback || !cinemaSkipLoaded) return;
+    try {
+      window.localStorage.setItem('libretv-ipad-cinema-skip-options', JSON.stringify(cinemaSkipSettings));
+    } catch {
+      // The controls remain usable for this session.
+    }
+  }, [isIpadEditionPlayback, cinemaSkipLoaded, cinemaSkipSettings]);
   const [cinemaRateOpen, setCinemaRateOpen] = useState(false);
   const [cinemaCastOpen, setCinemaCastOpen] = useState(false);
   const [showAutoNext, setShowAutoNext] = useState(false);
@@ -869,6 +903,21 @@ function WatchContent() {
     [videoTitle, skipMarkFallback]
   );
   const skipMark = store.skipMarks[markKey];
+  const cinemaPlayerSkipMark = useMemo(() => {
+    if (!isIpadEditionPlayback || !skipMark) return skipMark;
+    return {
+      ...skipMark,
+      segments: skipMark.segments.filter(segment =>
+        segment.type === 'opening' ? cinemaSkipSettings.opening :
+        segment.type === 'ending' ? cinemaSkipSettings.ending :
+        store.autoSkipSegments
+      ),
+    };
+  }, [isIpadEditionPlayback, skipMark, cinemaSkipSettings.opening, cinemaSkipSettings.ending, store.autoSkipSegments]);
+  const hasOpeningMark = skipMark?.enabled !== false && Boolean(skipMark?.segments.some(segment => segment.type === 'opening'));
+  const hasEndingMark = skipMark?.enabled !== false && Boolean(skipMark?.segments.some(segment => segment.type === 'ending'));
+  const cinemaSourceViewRef = useRef(false);
+  cinemaSourceViewRef.current = isIpadEditionPlayback && cinemaMoreOpen && cinemaMoreView === 'sources';
   const markedCount = skipMark?.segments.length ?? 0;
   // 中段两步态的起点：页面层持有，面板按钮与 Shift+S/E 共用同一份状态
   const [pendingStart, setPendingStart] = useState<number | null>(null);
@@ -1319,7 +1368,8 @@ function WatchContent() {
   }, [currentIndex, episodes.length, goEpisode, switchOpen, skipPanelOpen, showPlayerPanel, cinemaPanel, showAutoNext]);
   useEffect(() => {
     setCinemaPanel(null);
-    setCinemaMoreOpen(false);
+    // Preserve the inline source view through an explicitly selected source navigation.
+    if (!cinemaSourceViewRef.current) setCinemaMoreOpen(false);
     setCinemaRateOpen(false);
     setCinemaCastOpen(false);
     setCinemaLocked(false);
@@ -1435,7 +1485,7 @@ function WatchContent() {
     );
   }
   return (
-    <div ref={watchShellRef} className={`min-h-screen flex flex-col netflix-watch-shell${isIpadEditionPlayback ? ' ipad-edition-watch' : ''}${controlsVisible ? '' : ' cinema-controls-hidden'}${isScrubbing ? ' cinema-controls-scrubbing' : ''}${cinemaPanel || showPlayerPanel || cinemaMoreOpen || cinemaCastOpen || cinemaRateOpen ? ' cinema-panel-open' : ''}${cinemaLocked ? ' cinema-v4-locked' : ''}`}>
+    <div ref={watchShellRef} className={`min-h-screen flex flex-col netflix-watch-shell${isIpadEditionPlayback ? ' ipad-edition-watch' : ''}${controlsVisible ? '' : ' cinema-controls-hidden'}${isScrubbing ? ' cinema-controls-scrubbing' : ''}${cinemaPanel || showPlayerPanel || cinemaMoreOpen || cinemaCastOpen || cinemaRateOpen ? ' cinema-panel-open' : ''}${cinemaLocked ? ' cinema-v4-locked' : ''}${isIpadEditionPlayback && cinemaMoreOpen ? ' cinema-frozen-split' : ''}`}>
       <header className="watch-topbar netflix-watch-overlay-topbar">
         <div className="watch-topbar-inner">
           <div className="watch-topbar-left">
@@ -1480,15 +1530,13 @@ function WatchContent() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-5M8 16H3V4M8 20l4-5 4 5z" /></svg>
             </button>}
             {isIpadEditionPlayback && <div className="cinema-v10-more-wrap" data-cinema-menu-root="true">
-              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => { setCinemaCastOpen(false); setCinemaRateOpen(false); setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreOpen(open => !open); }}>
+              <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-label="更多播放操作" aria-expanded={cinemaMoreOpen} aria-controls="cinema-v10-more-menu" onClick={() => {
+                setCinemaCastOpen(false); setCinemaRateOpen(false); setCinemaPanel(null); setShowPlayerPanel(false);
+                if (!cinemaMoreOpen) setCinemaMoreView('more');
+                setCinemaMoreOpen(open => !open);
+              }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-              </button>
-              {cinemaMoreOpen && <button type="button" className="cinema-v10-more-dismiss" aria-label="关闭更多菜单" onClick={() => setCinemaMoreOpen(false)} />}
-              {cinemaMoreOpen && <div id="cinema-v10-more-menu" role="menu" className="cinema-v10-more-menu">
-                <button role="menuitem" type="button" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('sources');setShowPlayerPanel(true);}}>播放源</button>
-                <button role="menuitem" type="button" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setShowPlayerPanel(false);setCinemaPanel('audio');}}>音轨与字幕</button>
-                <button role="menuitem" type="button" onClick={() => {setCinemaRateOpen(false);setCinemaMoreOpen(false);setCinemaPanel(null);setSidebarTab('details');setShowPlayerPanel(true);}}>播放设置</button>
-              </div>}
+              </button>}
             </div>}
             {!isIpadEditionPlayback && <button type="button" data-friday-material="cinema" className="cinema-glass-control cinema-utility-control" aria-expanded={showPlayerPanel} aria-controls="netflix-watch-utility-panel" aria-label="选集与换源" onClick={() => { setCinemaPanel(null); setShowPlayerPanel((value) => !value); }}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
@@ -1496,6 +1544,76 @@ function WatchContent() {
           </div>
         </div>
       </header>
+      {isIpadEditionPlayback && cinemaMoreOpen && (
+        <aside id="cinema-v10-more-menu" className="cinema-frozen-panel" aria-label={cinemaMoreView === 'more' ? '更多' : '播放源'}>
+          <div className="cinema-frozen-heading">
+            {cinemaMoreView === 'more' ? (
+              <strong>更多</strong>
+            ) : (
+              <button type="button" className="cinema-frozen-back" onClick={() => setCinemaMoreView('more')} aria-label="返回更多菜单">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+                <span>播放源</span>
+              </button>
+            )}
+            <button type="button" className="cinema-frozen-close" aria-label="关闭更多菜单" onClick={() => setCinemaMoreOpen(false)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
+            </button>
+          </div>
+          {cinemaMoreView === 'more' ? (
+            <div className="cinema-frozen-body">
+              <div className="cinema-frozen-actions">
+                <button type="button" onClick={() => setCinemaMoreView('sources')}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.3" /><path d="m10 8 5 2.6-5 2.6zM6 21h12" /></svg>
+                  <span>播放源</span>
+                </button>
+                <button type="button" disabled={!currentUrl} onClick={downloadCurrentEpisode}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4" /></svg>
+                  <span>下载本集</span>
+                </button>
+              </div>
+              <div className="cinema-frozen-divider" />
+              <p className="cinema-frozen-label">片头片尾设置</p>
+              <div className="cinema-frozen-settings">
+                <label className="cinema-frozen-setting">
+                  <span>跳过片头</span>
+                  <input type="checkbox" role="switch" aria-label="跳过片头" checked={cinemaSkipSettings.opening && hasOpeningMark}
+                    disabled={!hasOpeningMark} title={hasOpeningMark ? '使用已记录的片头标记' : '尚未记录片头位置'}
+                    onChange={event => setCinemaSkipSettings(previous => ({ ...previous, opening: event.target.checked }))} />
+                  <span className="cinema-frozen-toggle" aria-hidden="true" />
+                </label>
+                <label className="cinema-frozen-setting">
+                  <span>跳过片尾</span>
+                  <input type="checkbox" role="switch" aria-label="跳过片尾" checked={cinemaSkipSettings.ending && hasEndingMark}
+                    disabled={!hasEndingMark} title={hasEndingMark ? '使用已记录的片尾标记' : '尚未记录片尾位置'}
+                    onChange={event => setCinemaSkipSettings(previous => ({ ...previous, ending: event.target.checked }))} />
+                  <span className="cinema-frozen-toggle" aria-hidden="true" />
+                </label>
+              </div>
+              <div className="cinema-frozen-settings cinema-frozen-autonext">
+                <label className="cinema-frozen-setting">
+                  <span>自动播放下一集</span>
+                  <input type="checkbox" role="switch" aria-label="自动播放下一集" checked={store.autoplayNext}
+                    onChange={event => store.updateSettings({ autoplayNext: event.target.checked })} />
+                  <span className="cinema-frozen-toggle" aria-hidden="true" />
+                </label>
+              </div>
+            </div>
+          ) : (
+            <SwitchSourceModal
+              inline
+              currentTitle={videoTitle}
+              currentSourceKey={sourceKey}
+              currentVodId={vodId}
+              currentIndex={currentIndex}
+              getCurrentPosition={() => {
+                const video = playerFrameRef.current?.querySelector('video');
+                return video && Number.isFinite(video.currentTime) ? video.currentTime : watchClock.position;
+              }}
+              onClose={() => setCinemaMoreView('more')}
+            />
+          )}
+        </aside>
+      )}
       <main className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-6 py-4 netflix-watch" data-content-type={hasEpisodeNavigation ? "series" : "movie"}>
         <div className="netflix-watch-grid">
           <section className="netflix-watch-primary min-w-0">
@@ -1529,8 +1647,8 @@ function WatchContent() {
                   mediaType={cinemaMediaGate.media.mediaType}
                   adFilter={store.adFilter}
                   autoplayNext={store.autoplayNext}
-                  skipMark={skipMark}
-                  autoSkipSegments={store.autoSkipSegments}
+                  skipMark={cinemaPlayerSkipMark}
+                  autoSkipSegments={isIpadEditionPlayback ? true : store.autoSkipSegments}
                   pendingStart={pendingStart}
                   onPendingStart={setPendingStart}
                   onPlayerApi={setCinemaPlayerApi}
@@ -1916,7 +2034,7 @@ function WatchContent() {
               onEpisodes={() => { setCinemaCastOpen(false); setCinemaRateOpen(false); setCinemaMoreOpen(false); setCinemaPanel(null); setSidebarTab('episodes'); setShowPlayerPanel(true); }}
               onAudioAndSubtitles={() => { setCinemaCastOpen(false); setCinemaRateOpen(false); setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => panel === 'audio' || panel === 'subtitles' ? null : toggleCinemaPanel(panel, 'audio')); }}
               onQuality={() => { setCinemaCastOpen(false); setCinemaRateOpen(false); setCinemaMoreOpen(false); setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'quality')); }}
-              onSources={() => { setCinemaCastOpen(false); setCinemaPanel(null); setSidebarTab('sources'); setShowPlayerPanel(true); }}
+              onSources={() => { setCinemaCastOpen(false); setCinemaRateOpen(false); setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreView('sources'); setCinemaMoreOpen(true); }}
               onDiagnostics={() => { setShowPlayerPanel(false); setCinemaPanel((panel) => toggleCinemaPanel(panel, 'diagnostics')); }}
               onFullscreen={requestWatchFullscreen}
               onScreenshot={() => {
