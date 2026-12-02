@@ -72,7 +72,7 @@ export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
       sustainable,
       decodedHeight:quality?.from==='play'?height:undefined,
       declaredHeight:quality?.from==='probe'?height:undefined,
-      observedPlayback:Boolean(quality?.from==='play'||candidate.mediaPlayable===true)};
+      observedPlayback:Boolean(h||candidate.mediaPlayable===true)};
   }).sort((a,b)=>{
     const bucket=(v:typeof a)=>v.candidate.apiVerified===false?0:
       v.compatibility==='insufficient'?1:v.compatibility==='unknown'?2:

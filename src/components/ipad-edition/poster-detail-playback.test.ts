@@ -55,10 +55,11 @@ describe('iPad Edition poster navigation and explicit playback', () => {
     expect(bangumiDetail.slice(startIndex)).toContain('findMediaResource(');
   });
 
-  it('both TMDB and Bangumi detail pages search only after the Start Playback button is tapped', () => {
+  it('TMDB scans providers on detail while Bangumi retains explicit play fallback', () => {
     const tmdbStart = tmdbDetail.indexOf('const startPlayback = async () => {');
     expect(tmdbDetail.slice(0, tmdbStart)).not.toContain('api.search(');
-    expect(tmdbDetail.slice(tmdbStart)).toContain('findMediaResource(');
+    expect(tmdbDetail.slice(0, tmdbStart)).toContain('findMediaRouteDecision(earlyMedia,');
+    expect(tmdbDetail.slice(tmdbStart)).toContain('findMediaRouteDecision(playbackMedia,');
     expect(read('src/core/resource/coordinator.ts')).toContain('api.search(term, usableSources, yellowFilter, { signal })');
     expect(read('src/core/playback/verified-media.ts')).toContain('findVerifiedIpadResource({');
     expect(tmdbDetail).toContain('▶ 开始播放');

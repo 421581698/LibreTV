@@ -233,7 +233,8 @@ describe('iPad Edition end-to-end cinema navigation contracts', () => {
     expect(detailRoute).toContain('<TmdbMovieDetailPage');
     expect(detailRoute).toContain('<BangumiSubjectDetailPage');
     expect(tmdbDetail).toContain('const startPlayback = async () => {');
-    expect(tmdbDetail).toContain('findMediaResource(');
+    expect(tmdbDetail).toContain('findMediaRouteDecision(earlyMedia,');
+    expect(tmdbDetail).toContain('findMediaRouteDecision(playbackMedia,');
     const core = readFileSync(resolve(process.cwd(), 'src/core/playback/verified-media.ts'), 'utf8');
     expect(core).toContain('findVerifiedIpadResource({');
     const coordinator = readFileSync(resolve(process.cwd(), 'src/core/resource/coordinator.ts'), 'utf8');

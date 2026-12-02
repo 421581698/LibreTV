@@ -857,12 +857,14 @@ describe('poster → metadata detail → explicit playback flow', () => {
     expect(tmdbDetail).toContain("fetch('/api/tmdb/details?'");
   });
 
-  it('does not query playback sources until the user taps Start Playback', () => {
+  it('starts bounded detail probes in the background and keeps playback explicit', () => {
     const startIndex = tmdbDetail.indexOf('const startPlayback = async () => {');
     const metadataSection = tmdbDetail.slice(0, startIndex);
     const playbackSection = tmdbDetail.slice(startIndex);
     expect(metadataSection).not.toContain('api.search(');
-    expect(playbackSection).toContain('findMediaResource(');
+    expect(metadataSection).toContain('findMediaRouteDecision(earlyMedia,');
+    expect(playbackSection).toContain('findMediaRouteDecision(playbackMedia,');
+    expect(metadataSection).toContain('registerIpadStandby(');
     expect(source('src/core/resource/coordinator.ts')).toContain('api.search(term, usableSources, yellowFilter, { signal })');
     expect(source('src/core/playback/verified-media.ts')).toContain('findVerifiedIpadResource({');
     expect(tmdbDetail).toContain('onClick={() => void startPlayback()}');
