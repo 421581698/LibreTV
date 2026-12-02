@@ -22,6 +22,7 @@ import { canPreserveCinemaRouteQuality, cinemaRequiredHeight, readCinemaRouteQua
 import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { matchesIpadMovieIdentity } from '@/core/identity/assess-media';
+import { appendIpadSourceSwitchMetadata } from '@/core/playback/source-switch-params';
 
 /**
  * 换源面板：跨源按标题搜索 → 匹配同名/同前缀资源 → 并发测速（详情接口耗时）→ 按速度排序展示。
@@ -40,6 +41,13 @@ interface Candidate {
 
 /** 候选条目的稳定标识：选中态必须绑它，绑数组下标会在测速结果重排后指错源 */
 const candidateKey = (c: Candidate) => `${c.source.key}_${c.result.vodId}`;
+
+/** Match the URL that WatchContent will actually use for the CMS detail. */
+const watchDetailSource = (candidate: Candidate): SourceConfig =>
+  candidate.source.key === 'friday-cms' && candidate.result.sourceUrl &&
+    validateSourceUrl(candidate.result.sourceUrl)
+    ? { ...candidate.source, url: candidate.result.sourceUrl }
+    : candidate.source;
 
 const isCurrentCandidate = (c: Candidate, sourceKey: string, vodId: string) =>
   c.source.key === sourceKey && String(c.result.vodId) === String(vodId);
@@ -141,11 +149,17 @@ export function SwitchSourceModal({
         const aliases = expectedIdentity.titles.slice(1);
         const terms = isIpadCinema ? getMovieSearchTerms(currentTitle, aliases).slice(0, 6) : [currentTitle];
         const allHits: SearchResultItem[] = [];
+        let completedSearches = 0;
         const searchTerm = async (term: string) => {
           if (controller.signal.aborted) return;
-          const { list } = await api.search(term, sources, store.yellowFilter, { signal: controller.signal });
-          if (cancelled) return;
-          allHits.push(...list);
+          try {
+            const { list } = await api.search(term, sources, store.yellowFilter, { signal: controller.signal });
+            if (cancelled) return;
+            completedSearches++;
+            allHits.push(...list);
+          } catch {
+            // A failed translation/provider request cannot cancel valid aliases.
+          }
         };
         if (isIpadCinema) {
           let nextTerm = 0;
@@ -155,7 +169,8 @@ export function SwitchSourceModal({
         } else {
           for (const term of terms) await searchTerm(term);
         }
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
+        if (terms.length && completedSearches === 0) throw new Error('播放源搜索暂时不可用，请稍后重试');
         const title = currentTitle.trim();
         const matched: Candidate[] = [];
         const seen = new Set<string>();
@@ -179,19 +194,27 @@ export function SwitchSourceModal({
         // These are metadata/identity probes, NOT real fragment bandwidth.
         // iPad: bounded two-worker detail checks avoid monopolizing playback.
         const verify = async (c: Candidate) => {
-          const r = await api.detailSpeed(c.result.vodId,
-            isIpadCinema && c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl)
-              ? { ...c.source, url: c.result.sourceUrl } : c.source,
-            controller.signal);
-          if (cancelled) return;
-          const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
-          c.ok = trusted;
-          c.ms = r.ms;
-          c.episodes = trusted ? (r.detail?.episodes.length ?? 0) : 0;
-          c.error = trusted ? undefined : r.ok ? '影片身份或年份不匹配' : r.error;
-          if (isIpadCinema) {
-            if (trusted && r.detail) queryClient.setQueryData(['detail', c.source.key, String(c.result.vodId), c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl) ? c.result.sourceUrl : c.source.url], r.detail);
-            setCandidates(prev => [...prev.filter(x => candidateKey(x) !== candidateKey(c)), { ...c }]);
+          const destination = isIpadCinema ? watchDetailSource(c) : c.source;
+          try {
+            const r = await api.detailSpeed(c.result.vodId, destination, controller.signal);
+            if (cancelled || controller.signal.aborted) return;
+            const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
+            c.ok = trusted;
+            c.ms = r.ms;
+            c.episodes = trusted ? (r.detail?.episodes.length ?? 0) : 0;
+            c.error = trusted ? undefined : r.ok ? '影片身份或年份不匹配' : r.error;
+            if (isIpadCinema && trusted && r.detail) {
+              queryClient.setQueryData(['detail', c.source.key, String(c.result.vodId), destination.url], r.detail);
+            }
+          } catch (error) {
+            if (cancelled || controller.signal.aborted) return;
+            c.ok = false;
+            c.episodes = 0;
+            c.error = error instanceof Error ? error.message : '线路核验暂时失败';
+          } finally {
+            if (isIpadCinema && !cancelled && !controller.signal.aborted) {
+              setCandidates(prev => [...prev.filter(x => candidateKey(x) !== candidateKey(c)), { ...c }]);
+            }
           }
         };
         if (isIpadCinema) {
@@ -335,7 +358,7 @@ export function SwitchSourceModal({
     retestAbortRef.current = controller;
     try {
       const r = await api.detailSpeed(c.result.vodId,
-              isIpadCinema && c.result.sourceUrl ? { ...c.source, url: c.result.sourceUrl } : c.source,
+              isIpadCinema ? watchDetailSource(c) : c.source,
               controller.signal);
       if (controller.signal.aborted) return;
       const trusted = r.ok && candidateMatchesIdentity(c, r.detail);
@@ -382,17 +405,12 @@ export function SwitchSourceModal({
       vodId: c.result.vodId,
       index: targetIndex,
       title: isIpadCinema ? currentTitle : c.result.name || currentTitle,
-      sourceUrl: isIpadCinema && c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl)
-        ? c.result.sourceUrl : c.source.url,
+      sourceUrl: isIpadCinema ? watchDetailSource(c).url : c.source.url,
       detail: c.source.detail,
     });
     if (isIpadCinema) {
       const metadata = new URLSearchParams();
-      for (const [key, value] of searchParams.entries()) {
-        if (key.startsWith('identity') && value) metadata.append(key, value);
-      }
-      if (c.result.year) metadata.set('identitySearchYear', c.result.year);
-      else metadata.delete('identitySearchYear');
+      appendIpadSourceSwitchMetadata(metadata, new URLSearchParams(searchParams.toString()), c.result.year);
       if (metadata.toString()) watchUrl += '&' + metadata.toString();
     }
     // Preserve time only when the same episode index survives the source switch.
