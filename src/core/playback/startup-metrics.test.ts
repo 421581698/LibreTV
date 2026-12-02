@@ -26,7 +26,8 @@ describe('decoded first-frame V3.0.4 KPI', () => {
     now = 2999;
     callback?.();
     expect(setItem).toHaveBeenCalledWith('libretv:ipad:last-first-frame-ms', '2899');
-    expect(observed).toHaveBeenCalledExactlyOnceWith(2899);
+    expect(observed).toHaveBeenCalledTimes(1);
+    expect(observed).toHaveBeenCalledWith(2899);
     expect(dispatchEvent.mock.calls[0][0].detail).toMatchObject({
       elapsedMs: 2899, withinTarget: true, measured: 'decoded-video-frame',
     });
