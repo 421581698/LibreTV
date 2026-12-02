@@ -20,11 +20,13 @@ describe('decoded first-frame V3.0.4 KPI', () => {
       cancelVideoFrameCallback: vi.fn(),
     } as unknown as HTMLVideoElement;
     markIpadPlayClick();
-    const cleanup = observeIpadFirstFrame(video);
+    const observed = vi.fn();
+    const cleanup = observeIpadFirstFrame(video, observed);
     expect(setItem).not.toHaveBeenCalled();
     now = 2999;
     callback?.();
     expect(setItem).toHaveBeenCalledWith('libretv:ipad:last-first-frame-ms', '2899');
+    expect(observed).toHaveBeenCalledExactlyOnceWith(2899);
     expect(dispatchEvent.mock.calls[0][0].detail).toMatchObject({
       elapsedMs: 2899, withinTarget: true, measured: 'decoded-video-frame',
     });
