@@ -749,6 +749,31 @@ function WatchContent() {
     return indexParam;
   }, [episodes, indexParam, isIpadEditionPlayback]);
 
+  const [cmsAssetBinding, setCmsAssetBinding] = useState<{
+    sourceKey: string;
+    vodId: string;
+    episodeIndex: number;
+    providerUrl: string;
+    playbackUrl: string;
+    resourceId: string;
+    assetId: string;
+    sha256: string;
+    mediaType: 'mp4' | 'hls';
+  } | null>(null);
+
+  const cmsLookupKey = (sourceKey.startsWith('custom_') || sourceKey === 'friday-cms') &&
+    sourceKey && vodId && source?.url && currentUrl && Number.isSafeInteger(currentIndex) && currentIndex >= 0
+    ? JSON.stringify([sourceKey, vodId, currentIndex, source.url, currentUrl]) : null;
+  const [settledCmsLookupKey, setSettledCmsLookupKey] = useState<string | null>(null);
+  const cmsLookupPending = cmsLookupKey !== null && settledCmsLookupKey !== cmsLookupKey;
+  // Source switching may require fetching the destination episode URL before
+  // the CMS registry lookup can even begin; retain the Cinema player throughout.
+  const cinemaMediaPending = isCinemaPlaybackTransitionPending({
+    isCinema: isIpadEditionPlayback,
+    cmsLookupPending,
+    detailLoading: detailQuery.isLoading,
+    currentUrl,
+  });
   // One independent, low-priority next-episode cache window. It never replaces
   // the active player, never guesses episode identity and yields to live HLS.
   const nextEpisodePrefetchKeyRef = useRef('');
@@ -789,31 +814,6 @@ function WatchContent() {
     episodes, currentIndex, currentUrl, sourceKey, vodId, watchClock.position,
     watchClock.duration, isPlaying, store.autoplayNext]);
 
-    const [cmsAssetBinding, setCmsAssetBinding] = useState<{
-    sourceKey: string;
-    vodId: string;
-    episodeIndex: number;
-    providerUrl: string;
-    playbackUrl: string;
-    resourceId: string;
-    assetId: string;
-    sha256: string;
-    mediaType: 'mp4' | 'hls';
-  } | null>(null);
-
-  const cmsLookupKey = (sourceKey.startsWith('custom_') || sourceKey === 'friday-cms') &&
-    sourceKey && vodId && source?.url && currentUrl && Number.isSafeInteger(currentIndex) && currentIndex >= 0
-    ? JSON.stringify([sourceKey, vodId, currentIndex, source.url, currentUrl]) : null;
-  const [settledCmsLookupKey, setSettledCmsLookupKey] = useState<string | null>(null);
-  const cmsLookupPending = cmsLookupKey !== null && settledCmsLookupKey !== cmsLookupKey;
-  // Source switching may require fetching the destination episode URL before
-  // the CMS registry lookup can even begin; retain the Cinema player throughout.
-  const cinemaMediaPending = isCinemaPlaybackTransitionPending({
-    isCinema: isIpadEditionPlayback,
-    cmsLookupPending,
-    detailLoading: detailQuery.isLoading,
-    currentUrl,
-  });
   useEffect(() => {
     setCmsAssetBinding(null);
     setSettledCmsLookupKey(null);
