@@ -370,7 +370,7 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
 }
 
 
-import { probeCinemaMediaPoints, type CinemaMultiPointResult } from '@/core/cinema/route/media-probe-series';
+import { probeCinemaMediaPoints, type CinemaMultiPointResult } from '@/core/cinema/route/media-probe';
 import { rankCinemaDiscoveryRoutes, type CinemaRouteEvidence } from '@/core/cinema/route/ranking';
 
 export interface IpadRankedResource extends VerifiedIpadResource {
