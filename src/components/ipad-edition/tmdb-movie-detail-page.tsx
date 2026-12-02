@@ -135,55 +135,59 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     router.prefetch('/ipad-edition/watch');
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
-    const promise = findMediaRouteDecision(earlyMedia, {
+    let resolveReady!: (match: IpadRankedResource | undefined) => void;
+    const promise = new Promise<IpadRankedResource | undefined>(resolve => { resolveReady = resolve; });
+    const entry: NonNullable<typeof preload.current> = { media: earlyMedia, sources, yellowFilter, controller, promise };
+    preload.current = entry;
+    let chosen: IpadRankedResource | undefined;
+    const prepare = (match: IpadRankedResource) => {
+      if (chosen || controller.signal.aborted) return;
+      chosen = match;
+      const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
+      const queryKey = ['detail', source.key, String(match.item.vodId), source.url];
+      const warmEpisode = (detail?: VideoDetail) => {
+        if (controller.signal.aborted) return;
+        const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
+        if (episode && validateSourceUrl(episode)) {
+          entry.episodeUrl = episode;
+          entry.resourceKey = match.source.key + ':' + match.item.vodId;
+          if (!warmIpadMedia(episode) && !startIpadStartupChannel(episode)) warmIpadHlsManifest(episode);
+        }
+      };
+      if (match.detail) {
+        queryClient.setQueryData(queryKey, match.detail);
+        warmEpisode(match.detail);
+      } else {
+        void queryClient.prefetchQuery({
+          queryKey, queryFn: ({ signal }) => api.detail(String(match.item.vodId), source, signal),
+          staleTime: 5 * 60_000,
+        }).then(() => warmEpisode(queryClient.getQueryData<VideoDetail>(queryKey)));
+      }
+      resolveReady(match);
+    };
+    controller.signal.addEventListener('abort', () => resolveReady(undefined), { once: true });
+    void findMediaRouteDecision(earlyMedia, {
       sources, yellowFilter, signal: controller.signal, budgetMs: 17_000,
       routeEvidence: { sourceHealth: playbackHealth, resourceHealth: playbackResourceHealth, qualityMap },
       rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
         Date.now(), playbackResourceHealth),
+      onReady: prepare,
     }).then((decision) => {
-      const match = decision.primary;
-      if (match && !controller.signal.aborted) {
-        // One completed scan owns both main and standby decisions.
-        // No independent backup search or media preload runs before selection.
-        const backup = decision.standby;
-        if (backup && registerIpadStandby(earlyMedia.id,
+      if (decision.primary) prepare(decision.primary);
+      const match = chosen;
+      const backup = decision.ranked.find(candidate => match && candidate.source.key !== match.source.key && candidate.strictIdentityConfirmed);
+      if (match && backup && !controller.signal.aborted && registerIpadStandby(earlyMedia.id,
           match.source.key + ':' + match.item.vodId, backup)) {
-          const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
-          if (backup.detail) queryClient.setQueryData(
-            ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
-          const backupEpisode = resolveIpadEpisodeUrl(backup.detail?.episodes ?? [], backup.episodeIndex);
-          if (backupEpisode) warmIpadHlsManifest(backupEpisode);
-        }
-        const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
-        const queryKey = ['detail', source.key, String(match.item.vodId), source.url];
-        const warmEpisode = (detail?: VideoDetail) => {
-          if (controller.signal.aborted) return;
-          const episode = resolveIpadEpisodeUrl(detail?.episodes ?? [], match.episodeIndex);
-          if (episode && validateSourceUrl(episode) && (warmIpadMedia(episode) || startIpadStartupChannel(episode) || warmIpadHlsManifest(episode))) {
-            const active = preload.current;
-            if (active?.controller === controller) {
-              active.episodeUrl = episode;
-              active.resourceKey = match.source.key + ':' + match.item.vodId;
-            }
-          }
-        };
-        if (match.detail) {
-          // The coordinator already fetched and verified this exact CMS detail.
-          // Hydrate the watch route without another network request.
-          queryClient.setQueryData(queryKey, match.detail);
-          warmEpisode(match.detail);
-        } else {
-          void queryClient.prefetchQuery({
-            queryKey,
-            queryFn: ({ signal }) => api.detail(String(match.item.vodId), source, signal),
-            staleTime: 5 * 60_000,
-          }).then(() => warmEpisode(queryClient.getQueryData<VideoDetail>(queryKey)));
-        }
+        const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
+        if (backup.detail) queryClient.setQueryData(
+          ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
+        const backupEpisode = resolveIpadEpisodeUrl(backup.detail?.episodes ?? [], backup.episodeIndex);
+        if (backupEpisode) warmIpadHlsManifest(backupEpisode);
       }
-      return match;
-    }).catch(() => undefined).finally(() => window.clearTimeout(timeout));
-    const entry = { media: earlyMedia, sources, yellowFilter, controller, promise };
-    preload.current = entry;
+    }).catch(() => {}).finally(() => {
+      resolveReady(chosen);
+      window.clearTimeout(timeout);
+    });
     return () => {
       controller.abort();
       window.clearTimeout(timeout);
