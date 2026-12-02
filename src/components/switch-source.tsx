@@ -23,6 +23,7 @@ import { getMovieSearchTerms, matchesMovieTitle } from '@/lib/movie-title-match'
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { matchesIpadMovieIdentity } from '@/core/identity/assess-media';
 import { appendIpadSourceSwitchMetadata } from '@/core/playback/source-switch-params';
+import { markIpadPlayClick } from '@/core/playback/startup-metrics';
 
 /**
  * 换源面板：跨源按标题搜索 → 匹配同名/同前缀资源 → 并发测速（详情接口耗时）→ 按速度排序展示。
@@ -431,6 +432,9 @@ export function SwitchSourceModal({
     const targetUrl = pathname === '/ipad-edition/watch'
       ? `/ipad-edition${watchUrl}`
       : watchUrl;
+    // Manual source-switch latency begins at the real user gesture.
+    // Only an observed decoded video frame can complete this metric.
+    if (isIpadCinema) markIpadPlayClick();
     router.push(position > 5 ? `${targetUrl}&position=${Math.floor(position)}` : targetUrl);
   };
 
