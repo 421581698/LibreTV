@@ -3,6 +3,8 @@
 import { assessIpadMovieIdentity } from '@/core/identity/assess-media';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { isDistinctIpadEpisode, resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
+import { selectIpadNextEpisodePrefetch } from '@/core/playback/next-episode-prefetch';
+import { getNextEpisodePrefetcher } from '@/lib/video-prefetcher';
 import { historyIdFor } from '@/lib/history-id';
 import { verifiedCatalogueId } from '@/core/state/catalogue-id';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -747,7 +749,47 @@ function WatchContent() {
     return indexParam;
   }, [episodes, indexParam, isIpadEditionPlayback]);
 
-  const [cmsAssetBinding, setCmsAssetBinding] = useState<{
+  // One independent, low-priority next-episode cache window. It never replaces
+  // the active player, never guesses episode identity and yields to live HLS.
+  const nextEpisodePrefetchKeyRef = useRef('');
+  useEffect(() => {
+    if (!isIpadEditionPlayback) return;
+    return () => {
+      getNextEpisodePrefetcher().stop();
+      nextEpisodePrefetchKeyRef.current = '';
+    };
+  }, [isIpadEditionPlayback, sourceKey, vodId, currentIndex, currentUrl]);
+  useEffect(() => {
+    if (!isIpadEditionPlayback) return;
+    const connection = typeof navigator === 'undefined' ? undefined :
+      (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const next = verified && identityAssessment?.status === 'verified' && !cinemaMediaPending
+      ? selectIpadNextEpisodePrefetch({
+        episodes, currentIndex, currentUrl,
+        position: watchClock.position, duration: watchClock.duration,
+        playing: isPlaying, autoplayNext: store.autoplayNext,
+        visible: typeof document !== 'undefined' && document.visibilityState === 'visible',
+        saveData: connection?.saveData, effectiveType: connection?.effectiveType,
+      })
+      : null;
+    if (!next) {
+      if (nextEpisodePrefetchKeyRef.current) {
+        nextEpisodePrefetchKeyRef.current = '';
+        getNextEpisodePrefetcher().stop();
+      }
+      return;
+    }
+    const key = sourceKey + ':' + vodId + ':' + next.index;
+    nextEpisodePrefetchKeyRef.current = key;
+    getNextEpisodePrefetcher().ensure({
+      m3u8Url: next.url, currentTime: 0, episodeKey: key,
+      horizonSeconds: 60, lookBehindSeconds: 0, concurrency: 1,
+    });
+  }, [isIpadEditionPlayback, verified, identityAssessment?.status, cinemaMediaPending,
+    episodes, currentIndex, currentUrl, sourceKey, vodId, watchClock.position,
+    watchClock.duration, isPlaying, store.autoplayNext]);
+
+    const [cmsAssetBinding, setCmsAssetBinding] = useState<{
     sourceKey: string;
     vodId: string;
     episodeIndex: number;
