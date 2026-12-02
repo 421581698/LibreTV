@@ -50,6 +50,7 @@ export function SwitchSourceModal({
   currentIndex,
   getCurrentPosition,
   onClose,
+  inline = false,
 }: {
   currentTitle: string;
   currentSourceKey: string;
@@ -57,6 +58,8 @@ export function SwitchSourceModal({
   currentIndex: number;
   getCurrentPosition?: () => number;
   onClose: () => void;
+  /** iPad frozen player: reuse search, verification and switching inside the right-hand panel. */
+  inline?: boolean;
 }) {
   const store = useAppStore();
   const router = useRouter();
@@ -91,7 +94,7 @@ export function SwitchSourceModal({
   const [tabEdges, setTabEdges] = useState({ left: false, right: false });
 
   // 打开时把焦点移入弹窗、Tab 圈闭在弹窗内、关闭后归还焦点
-  useFocusTrap(true, panelRef);
+  useFocusTrap(!inline, panelRef);
 
   const sources = useMemo(() => {
     // selectedKeys 可能含历史残留的重复 key：按 key 去重，避免同源重复搜索/测速与 React key 撞车
@@ -106,7 +109,8 @@ export function SwitchSourceModal({
   }, [store]);
 
   useEffect(() => {
-    // 弹窗打开期间锁定背景滚动；Esc 关闭（与其它弹窗一致）
+    // Only the classic modal owns body scroll and Escape; iPad is an in-place view.
+    if (inline) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
@@ -120,7 +124,7 @@ export function SwitchSourceModal({
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose]);
+  }, [onClose, inline]);
 
   useEffect(() => {
     // 关闭弹窗时中止在途请求：否则 N 个源的搜索 + N 个详情测速会继续占用网络与后端
@@ -356,7 +360,7 @@ export function SwitchSourceModal({
       return;
     }
     const targetIndex = currentIndex < c.episodes ? currentIndex : 0;
-    onClose(); // 先关闭面板，避免路由参数变化后弹窗残留旧数据
+    if (!inline) onClose(); // Inline iPad navigation retains the split source panel.
     let watchUrl = buildWatchUrl({
       sourceKey: c.source.key,
       vodId: c.result.vodId,
@@ -385,6 +389,50 @@ export function SwitchSourceModal({
       : watchUrl;
     router.push(position > 5 ? `${targetUrl}&position=${Math.floor(position)}` : targetUrl);
   };
+
+  if (inline && isIpadCinema) {
+    const currentSource = resolveSource(store, currentSourceKey);
+    return (
+      <div className="cinema-frozen-source-list" role="region" aria-label="真实播放资源列表">
+        <div className="cinema-frozen-current-source">
+          <span>当前播放源</span>
+          <strong>{currentSource?.name || currentSourceKey}</strong>
+        </div>
+        {phase !== 'done' ? (
+          <p role="status" className="cinema-frozen-source-status">
+            {phase === 'searching' ? '正在搜索已启用播放源…' : '正在核验资源与可用性…'}
+          </p>
+        ) : sorted.length === 0 ? (
+          <p role="status" className="cinema-frozen-source-status">没有找到身份匹配的其他播放资源</p>
+        ) : (
+          <div className="cinema-frozen-source-options">
+            {sorted.map(candidate => {
+              const current = isCurrentCandidate(candidate, currentSourceKey, currentVodId);
+              const verified = candidate.ok === true && Boolean(candidate.episodes && currentIndex < candidate.episodes);
+              return (
+                <button type="button" key={candidateKey(candidate)}
+                  className="cinema-frozen-source-option"
+                  aria-current={current ? 'true' : undefined}
+                  disabled={current || !verified}
+                  title={!verified && !current ? candidate.error || '资源未通过身份或可用性核验' : undefined}
+                  onClick={() => switchTo(candidate)}>
+                  <span className="cinema-frozen-source-name">{candidate.source.name}</span>
+                  <span className="cinema-frozen-source-meta">
+                    {current ? '当前使用' : verified ? '切换' : '不可用'}
+                  </span>
+                  {(current || verified) && (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      {current ? <path d="m5 12 4 4L19 6" /> : <path d="m9 5 7 7-7 7" />}
+                    </svg>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
