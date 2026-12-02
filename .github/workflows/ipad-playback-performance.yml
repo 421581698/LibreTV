@@ -6,6 +6,7 @@ on:
       - feature/libretv-ipad-edition-product
     paths:
       - 'scripts/ipad-playback-soak.mjs'
+      - 'scripts/ipad-instant-playback-smoke.mjs'
       - 'scripts/ipad-decoded-failover-smoke.mjs'
       - '.github/workflows/ipad-playback-performance.yml'
       - 'src/core/playback/**'
@@ -50,6 +51,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           ffmpeg -version
+      - name: Verify prebuffered native MP4 handoff with actual decoded Chrome frame
+        run: node scripts/ipad-instant-playback-smoke.mjs
       - name: Verify native predecoded standby with real Chrome frame and timed takeover
         run: node scripts/ipad-decoded-failover-smoke.mjs
       - name: Decode actual Chrome HLS with 503, jitter and heap samples
