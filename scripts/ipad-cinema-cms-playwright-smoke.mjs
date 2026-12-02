@@ -327,7 +327,7 @@ try {
   console.log(JSON.stringify({
     result: 'PASS', mode: 'synthetic Playwright Chromium',
     lookupCount, retainedDuringLookup, retainedAfterLookup,
-    noLegacyUi: true, advanced, cinemaViewportResults, historyPersisted: true,
+    noLegacyUi: true, frozenPanelGeometryRestored: true, frozenPanelVideoRetained: true, cinemaViewportResults, historyPersisted: true,
     favoriteAddedReloadedAndRemoved: true, historyPreservedAfterFavoriteFlow: true,
     realCmsStreamPlayback: 'NOT TESTED', physicalIpadSafari: 'NOT TESTED',
   }));
