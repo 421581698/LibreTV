@@ -2100,8 +2100,8 @@ jobs:
                 for (const panelState of ["closed", "open"]) {
                   if (panelState === "open") {
                     await page.getByRole("button", { name: "更多播放操作" }).click();
-                    await page.getByRole("menuitem", { name: "播放源", exact: true }).click();
-                    await page.locator(".netflix-watch-utility-panel.is-open").waitFor({ state: "visible", timeout: 10000 });
+                    await page.locator(".cinema-frozen-panel").getByRole("button", { name: "播放源", exact: true }).click();
+                    await page.getByRole("region", { name: "真实播放资源列表" }).waitFor({ state: "visible", timeout: 10000 });
                     // Measure the settled panel, including both fading control groups.
                     await page.waitForFunction(() =>
                       [".cinema-center-controls", ".watch-cinema-info"].every(selector => {
@@ -2109,22 +2109,22 @@ jobs:
                         return node && Number(getComputedStyle(node).opacity) <= 0.01;
                       }), undefined, { timeout: 3000 });
                   } else {
-                    await page.locator(".netflix-watch-utility-panel").waitFor({ state: "attached", timeout: 10000 });
+                    await page.locator(".cinema-frozen-panel").waitFor({ state: "detached", timeout: 10000 });
                   }
                   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
                   const metrics = await page.evaluate((expectedPanelState) => {
                     const selectors = {
                       shell: ".netflix-watch-shell",
                       topbar: ".netflix-watch-overlay-topbar",
-                      sourceControls: ".netflix-watch-utility-panel .netflix-source-card",
+                      sourceControls: ".cinema-frozen-panel .cinema-frozen-source-list",
                       qualityControls: ".netflix-player-frame .cinema-v4-quality-panel",
                       frame: ".netflix-player-frame",
                       player: ".netflix-player-frame .artplayer, .netflix-player-frame .art-video-player",
                       video: ".netflix-player-frame video",
                       centerControls: ".cinema-center-controls",
                       info: ".watch-cinema-info",
-                      utilityPanel: ".netflix-watch-utility-panel",
-                      panelClose: ".netflix-watch-panel-heading button",
+                      utilityPanel: ".cinema-frozen-panel",
+                      panelClose: ".cinema-frozen-close",
                       panelScrim: ".netflix-watch-panel-scrim",
                     };
                     const element = selector => document.querySelector(selector);
@@ -2164,6 +2164,11 @@ jobs:
                       },
                       videoWithinFrame: video ? within(videoRect,frame) : null,
                       frameCoversViewport: Boolean(frame && frame.x <= 1 && frame.y <= 1 && frame.right >= innerWidth - 1 && frame.bottom >= innerHeight - 1),
+                      frameMatchesMode: Boolean(frame && (panelOpen
+                        ? Math.abs(frame.width / innerWidth - (innerWidth <= 650
+                            ? 1 - Math.min(.75, 295 / innerWidth)
+                            : 1 - Math.min(410, Math.max(248, .30 * innerWidth)) / innerWidth)) <= .03
+                        : frame.x <= 1 && frame.y <= 1 && frame.right >= innerWidth - 1 && frame.bottom >= innerHeight - 1)),
                       infoWithinViewport: within(boxes.info,{x:0,y:0,right:innerWidth,bottom:innerHeight}),
                       topbarWithinViewport: within(boxes.topbar,{x:0,y:0,right:innerWidth,bottom:innerHeight}),
                       panelWithinViewport: panelOpen ? within(boxes.utilityPanel,{x:0,y:0,right:innerWidth,bottom:innerHeight}) : null,
@@ -2172,12 +2177,15 @@ jobs:
                   }, panelState);
                   const failed = !response?.ok() ||
                     !metrics.boxes.shell || !metrics.boxes.topbar || !metrics.boxes.frame ||
-                    !metrics.boxes.centerControls || !metrics.boxes.info || !metrics.boxes.utilityPanel ||
-                    !metrics.frameCoversViewport || !metrics.infoWithinViewport || !metrics.topbarWithinViewport ||
+                    !metrics.boxes.centerControls || !metrics.boxes.info ||
+                    !metrics.frameMatchesMode || !metrics.infoWithinViewport || !metrics.topbarWithinViewport ||
                     metrics.overlaps.infoWithCenterControls || metrics.overlaps.topbarWithInfo ||
                     (metrics.videoWithinFrame === false) ||
                     (panelState === "closed" && (!metrics.visibility.info || !metrics.visibility.centerControls || metrics.visibility.utilityPanel)) ||
-                    (panelState === "open" && (!metrics.boxes.sourceControls || metrics.overlaps.topbarWithSourceControls || !metrics.visibility.sourceControls || metrics.visibility.qualityControls || !metrics.visibility.utilityPanel || metrics.visibility.info || metrics.visibility.centerControls || !metrics.visibility.panelClose || !metrics.visibility.panelScrim || !metrics.panelWithinViewport)) ||
+                    (panelState === "open" && (!metrics.boxes.utilityPanel || !metrics.boxes.sourceControls ||
+                      !metrics.visibility.sourceControls || metrics.visibility.qualityControls ||
+                      !metrics.visibility.utilityPanel || metrics.visibility.info || metrics.visibility.centerControls ||
+                      !metrics.visibility.panelClose || metrics.visibility.panelScrim || !metrics.panelWithinViewport)) ||
                     errors.length > 0;
                   const name = viewport.name + "-" + colorScheme + "-panel-" + panelState;
                   await page.screenshot({
@@ -2189,52 +2197,18 @@ jobs:
                   console.log(JSON.stringify(results.at(-1)));
                   if (failed) failures += 1;
                   if (panelState === "open") {
-                    await page.locator(".netflix-watch-panel-heading button").click();
-                    await page.waitForFunction(() => !document.querySelector(".netflix-watch-utility-panel")?.classList.contains("is-open"), undefined, { timeout: 5000 });
-                    await page.waitForFunction(() => {
-                      const panel = document.querySelector('.netflix-watch-utility-panel');
-                      const close = panel?.querySelector('.netflix-watch-panel-heading button');
-                      if (!panel || panel.classList.contains('is-open')) return false;
-                      if (!close) return true;
-                      let opacity = 1;
-                      for (let node = close; node instanceof HTMLElement; node = node.parentElement) {
-                        const style = getComputedStyle(node);
-                        if (style.display === 'none' || style.visibility === 'hidden') return true;
-                        opacity *= Number.parseFloat(style.opacity || '1');
-                      }
-                      const rect = close.getBoundingClientRect();
-                      return opacity <= 0.01 || rect.width <= 0 || rect.height <= 0;
-                    }, undefined, { timeout: 5000, polling: 50 });
-                    const closeButtonDismissed = await page.evaluate(() => {
-                      const panel = document.querySelector('.netflix-watch-utility-panel');
-                      const close = panel?.querySelector('.netflix-watch-panel-heading button');
-                      if (!panel || panel.classList.contains('is-open')) return false;
-                      if (!close) return true;
-                      let opacity = 1;
-                      for (let node = close; node instanceof HTMLElement; node = node.parentElement) {
-                        const style = getComputedStyle(node);
-                        if (style.display === 'none' || style.visibility === 'hidden') return true;
-                        opacity *= Number.parseFloat(style.opacity || '1');
-                      }
-                      const rect = close.getBoundingClientRect();
-                      return opacity <= 0.01 || rect.width <= 0 || rect.height <= 0;
-                    });
-                    if (!closeButtonDismissed) failures += 1;
-
+                    await page.getByRole("button", { name: "关闭更多菜单" }).click();
+                    await page.locator(".cinema-frozen-panel").waitFor({ state: "detached", timeout: 5000 });
+                    const closeButtonDismissed = await page.locator(".cinema-frozen-panel").count() === 0;
+                    // Frozen screenshot has no scrim; verify Escape closes it instead.
                     await page.getByRole("button", { name: "更多播放操作" }).click();
-                    await page.getByRole("menuitem", { name: "播放源", exact: true }).click();
-                    await page.locator(".netflix-watch-utility-panel.is-open").waitFor({ state: "visible", timeout: 10000 });
-                    // The compact panel can cover the old fixed tap point. Tap the exposed backdrop below it.
-                    const scrim = page.locator(".netflix-watch-panel-scrim");
-                    const panelBox = await page.locator(".netflix-watch-utility-panel.is-open").boundingBox();
-                    const scrimBox = await scrim.boundingBox();
-                    if (!panelBox || !scrimBox) throw new Error("Missing open panel or backdrop");
-                    const panelBottom = panelBox.y + panelBox.height - scrimBox.y;
-                    await scrim.click({ position: { x: scrimBox.width / 2, y: (panelBottom + scrimBox.height) / 2 } });
-                    await page.waitForFunction(() => !document.querySelector(".netflix-watch-utility-panel")?.classList.contains("is-open"), undefined, { timeout: 5000 });
-                    const scrimDismissed = await page.locator(".netflix-watch-utility-panel").evaluate(node => !node.classList.contains("is-open"));
-                    if (!scrimDismissed) failures += 1;
-                    console.log(JSON.stringify({ name: name + "-dismissal", closeButtonDismissed, scrimDismissed }));
+                    await page.locator(".cinema-frozen-panel").getByRole("button", { name: "播放源", exact: true }).click();
+                    await page.getByRole("region", { name: "真实播放资源列表" }).waitFor({ state: "visible", timeout: 10000 });
+                    await page.keyboard.press("Escape");
+                    await page.locator(".cinema-frozen-panel").waitFor({ state: "detached", timeout: 5000 });
+                    const escapeDismissed = await page.locator(".cinema-frozen-panel").count() === 0;
+                    if (!closeButtonDismissed || !escapeDismissed) failures += 1;
+                    console.log(JSON.stringify({ name: name + "-dismissal", closeButtonDismissed, escapeDismissed }));
                   }
                 }
                 await context.close();
