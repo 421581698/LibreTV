@@ -368,3 +368,255 @@ async function findFastStartIpadResource(options: IpadResourceSearch): Promise<V
     signal.removeEventListener('abort', wake);
   }
 }
+
+
+import { probeCinemaMediaPoints, type CinemaMultiPointResult } from '@/core/cinema/route/media-probe-series';
+import { rankCinemaDiscoveryRoutes, type CinemaRouteEvidence } from '@/core/cinema/route/ranking';
+
+export interface IpadRankedResource extends VerifiedIpadResource {
+  /** Live API probe is reachability/segment response, not decoded playback. */
+  liveProbe?: LiveProbeResult;
+  /** CORS-gated multi-point network observations; no claimed decoded pixels. */
+  multiPoint?: CinemaMultiPointResult;
+  /** Strict metadata consistency is required before autonomous failover. */
+  strictIdentityConfirmed: boolean;
+}
+export type IpadSourceScanState = 'verified' | 'no-match' | 'unverified' | 'unavailable' | 'unknown';
+export interface IpadRouteSourceScan {
+  sourceKey: string;
+  state: IpadSourceScanState;
+  /** Search attempted even if there were no matching titles. */
+  searched: boolean;
+  candidates: number;
+  inspected: number;
+}
+export interface IpadRouteDecision {
+  primary?: IpadRankedResource;
+  standby?: IpadRankedResource;
+  ranked: IpadRankedResource[];
+  sources: IpadRouteSourceScan[];
+  inspected: number;
+  /** True only if every enabled source's search returned before the deadline. */
+  searchComplete: boolean;
+  timedOut: boolean;
+}
+
+export interface IpadRouteDiscoveryOptions extends IpadResourceSearch {
+  routeEvidence?: CinemaRouteEvidence;
+  /** Bounded overall discovery, not an unbounded "all sources must respond" wait. */
+  budgetMs?: number;
+}
+const blankEvidence: CinemaRouteEvidence = {
+  sourceHealth: {}, resourceHealth: {}, qualityMap: {},
+};
+
+/**
+ * Detail-only exhaustive, bounded source discovery. Unlike fastStart, never
+ * returns the first playable candidate. Every enabled provider participates in
+ * aggregated alias searches; candidates are inspected fairly by provider.
+ * Unknown / timed-out sources remain explicit in the report. Preloading is
+ * NOT started here: the caller receives one final immutable main/standby choice.
+ */
+export async function findRankedIpadResources(options: IpadRouteDiscoveryOptions): Promise<IpadRouteDecision> {
+  const usable = options.sources.filter(s => validateSourceUrl(s.url));
+  const records = new Map<string, {
+    searched: boolean; failed: boolean; candidates: number; inspected: number;
+  }>(usable.map(s => [s.key, { searched: false, failed: false, candidates: 0, inspected: 0 }]));
+  const result: IpadRouteDecision = { ranked: [], sources: [], inspected: 0,
+    searchComplete: false, timedOut: false };
+  if (options.signal.aborted || !usable.length ||
+    !options.expected.titles.some(t => t.trim())) return result;
+  const budgetMs = Math.max(1000, Math.min(20000, options.budgetMs ?? 17000));
+  const deadline = new AbortController();
+  const timeout = setTimeout(() => deadline.abort(), budgetMs);
+  const signal = AbortSignal.any([options.signal, deadline.signal]);
+  const terms = getMovieSearchTerms(options.expected.titles[0] || '',
+    options.expected.titles.slice(1));
+  const bySource = new Map(usable.map(s => [s.key, s]));
+  const seen = new Map<string, { item: SearchResultItem; source: SourceConfig }>();
+  const rejected = getRejectedIpadResourceKeys(ipadIdentityKey(options.expected));
+  const allDiagnostics: IpadResourceDiagnostic[] = [];
+  const diagnose = (record: IpadResourceDiagnostic) => {
+    allDiagnostics.push(record);
+    recordIpadResourceVerdict(record, ipadIdentityKey(options.expected));
+    options.onDiagnostic?.(record);
+  };
+  const ingest = (items: SearchResultItem[]) => {
+    for (const item of items) {
+      const source = bySource.get(item.sourceKey);
+      if (!source || !item.vodId) continue;
+      const key = ipadResourceKey(source.key, String(item.vodId));
+      if (seen.has(key) || rejected.has(key) || options.excluded?.has(key)) continue;
+      seen.set(key, { item, source });
+    }
+  };
+  let nextTerm = 0;
+  let finishedTerms = 0;
+  const search = async () => {
+    while (!signal.aborted && nextTerm < terms.length) {
+      const term = terms[nextTerm++];
+      try {
+        const response = await api.search(term, usable, options.yellowFilter, {
+          signal,
+          onSource: outcome => {
+            const record = records.get(outcome.sourceKey);
+            if (record) { record.searched = true; record.failed = !outcome.ok; }
+            if (outcome.ok) ingest(outcome.list);
+          },
+        });
+        if (signal.aborted) break;
+        ingest(response.list);
+        for (const item of response.list) {
+          const record = records.get(item.sourceKey);
+          if (record) record.searched = true;
+        }
+        for (const failure of response.failures ?? []) {
+          const record = records.get(failure.sourceKey);
+          if (record) { record.searched = true; record.failed = true; }
+        }
+        finishedTerms++;
+      } catch {
+        if (signal.aborted) break;
+        // Aggregated error does not prove that any individual provider is dead.
+        finishedTerms++;
+      }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, terms.length) }, search));
+    if (signal.aborted) {
+      result.timedOut = deadline.signal.aborted && !options.signal.aborted;
+      result.sources = usable.map(s => ({ sourceKey: s.key, state: 'unknown',
+        searched: Boolean(records.get(s.key)?.searched), candidates: 0, inspected: 0 }));
+      return result;
+    }
+    result.searchComplete = finishedTerms === terms.length &&
+      [...records.values()].every(r => r.searched);
+    const rankedHints = Array.from(seen.values());
+    const ordered = options.rank ? options.rank(rankedHints.map(x => x.item)) :
+      rankedHints.map(x => x.item);
+    const priority = new Map(ordered.map((item, index) =>
+      [ipadResourceKey(item.sourceKey, String(item.vodId)), index]));
+    const exact = (item: SearchResultItem) => options.expected.titles.some(
+      title => title.trim() && matchesMovieTitle(title, item.name));
+    const queues = new Map<string, Array<{ item: SearchResultItem; source: SourceConfig }>>();
+    for (const source of usable) queues.set(source.key, []);
+    for (const entry of rankedHints) queues.get(entry.source.key)?.push(entry);
+    for (const queue of queues.values()) {
+      queue.sort((a, b) => Number(exact(b.item)) - Number(exact(a.item)) ||
+        (priority.get(ipadResourceKey(a.item.sourceKey, String(a.item.vodId))) ?? 9999) -
+        (priority.get(ipadResourceKey(b.item.sourceKey, String(b.item.vodId))) ?? 9999));
+      // Limit repeated aliases from a single CMS while covering each provider.
+      queue.splice(3);
+    }
+    for (const source of usable) records.get(source.key)!.candidates = queues.get(source.key)!.length;
+    const scheduled: Array<{ item: SearchResultItem; source: SourceConfig }> = [];
+    for (let pass = 0; pass < 3; pass++) for (const source of usable) {
+      const entry = queues.get(source.key)?.[pass];
+      if (entry) scheduled.push(entry);
+    }
+    const cap = Math.min(96, Math.max(1, options.maxDetails ?? Math.max(12, usable.length * 3)));
+    const selected = scheduled.slice(0, cap);
+    let next = 0;
+    const matches: IpadRankedResource[] = [];
+    const verify = async ({ item, source }: { item: SearchResultItem; source: SourceConfig }) => {
+      const record = records.get(source.key)!;
+      record.inspected++;
+      result.inspected++;
+      const sourceUrl = item.sourceUrl || source.url;
+      if (!validateSourceUrl(sourceUrl)) return;
+      try {
+        const detail = await api.detail(String(item.vodId), { ...source, url: sourceUrl },
+          AbortSignal.any([signal, AbortSignal.timeout(3200)]));
+        if (signal.aborted) return;
+        const assessment = decideEvidence([{ kind: 'catalogue', expected: options.expected,
+          candidate: { title: detail.videoInfo?.title || '',
+            originalTitle: detail.videoInfo?.originalTitle,
+            years: [detail.videoInfo?.year, item.year],
+            typeNames: [detail.videoInfo?.typeName, item.typeName] } }]);
+        const episodeIndex = resolveIpadCrossSourceEpisodeIndex(
+          detail.episodes ?? [], detail.episodeItems,
+          Math.max(0, (options.requiredEpisodeCount ?? 1) - 1),
+          options.requiredEpisodeLabel);
+        const episode = resolveIpadEpisodeUrl(detail.episodes ?? [], episodeIndex);
+        const strict = assessment.playableByIdentityPolicy && assessment.reasons.length === 0;
+        const allowed = assessment.playableByIdentityPolicy &&
+          (options.strictIdentity !== true || strict);
+        if (!allowed || !episode || !validateSourceUrl(episode)) {
+          diagnose({ sourceKey: source.key, vodId: String(item.vodId),
+            verdict: episode ? 'rejected' : 'unavailable',
+            reasons: episode ? assessment.reasons : ['missing-or-invalid-episode-url'] });
+          return;
+        }
+        // Existing protected SSRF-safe API is authoritative for reachability.
+        // Optional browser CORS sampling is independent and may remain unknown.
+        let live: LiveProbeResult | undefined;
+        try {
+          const response = await api.liveProbe([episode],
+            AbortSignal.any([signal, AbortSignal.timeout(2600)]));
+          live = response.results.find(v => v.url === episode);
+        } catch { /* Server/network timeout is inconclusive. */ }
+        if (signal.aborted) return;
+        if (hasDefinitivePlaybackFailure(live)) {
+          diagnose({ sourceKey: source.key, vodId: String(item.vodId),
+            verdict: 'unavailable', reasons: ['playback-probe-definitive-failure'] });
+          return;
+        }
+        const multiPoint = await probeCinemaMediaPoints({
+          url: episode, signal: AbortSignal.any([signal, AbortSignal.timeout(7000)]),
+          maxSamples: 3,
+        });
+        if (signal.aborted) return;
+        const match: IpadRankedResource = { item, source, detail,
+          episodeCount: detail.episodes.length, episodeIndex,
+          segmentVerified: live?.ok === true && live.level === 'segment',
+          strictIdentityConfirmed: strict, liveProbe: live, multiPoint };
+        matches.push(match);
+        diagnose({ sourceKey: source.key, vodId: String(item.vodId),
+          verdict: assessment.identity, reasons: assessment.reasons });
+      } catch {
+        if (!signal.aborted) diagnose({ sourceKey: source.key,
+          vodId: String(item.vodId), verdict: 'unavailable',
+          reasons: ['detail-or-probe-failed'] });
+      }
+    };
+    const worker = async () => {
+      while (!signal.aborted && next < selected.length) {
+        const entry = selected[next++];
+        await verify(entry);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, selected.length) }, worker));
+    const ranked = rankCinemaDiscoveryRoutes(matches.map(m => ({
+      ...m, sourceKey: m.source.key, vodId: String(m.item.vodId),
+    })), options.routeEvidence ?? blankEvidence).map(x => x.candidate);
+    const primary = ranked[0];
+    const hostname = (item: IpadRankedResource) => {
+      try {
+        return new URL(resolveIpadEpisodeUrl(item.detail?.episodes ?? [],
+          item.episodeIndex)).hostname;
+      } catch { return ''; }
+    };
+    const standbyCandidates = ranked.filter(r => primary && r.source.key !== primary.source.key &&
+      r.strictIdentityConfirmed);
+    const standby = standbyCandidates.find(r => primary && hostname(r) !== hostname(primary)) ??
+      standbyCandidates[0];
+    result.primary = primary;
+    result.standby = standby;
+    result.ranked = ranked;
+    result.timedOut = deadline.signal.aborted && !options.signal.aborted;
+    result.sources = usable.map(s => {
+      const r = records.get(s.key)!;
+      const verified = ranked.some(m => m.source.key === s.key);
+      const hasCandidate = r.candidates > 0;
+      const state: IpadSourceScanState = verified ? 'verified' :
+        !r.searched || (result.timedOut && r.inspected < r.candidates) ? 'unknown' :
+        hasCandidate ? 'unverified' : r.failed ? 'unavailable' : 'no-match';
+      return { sourceKey: s.key, state, searched: r.searched,
+        candidates: r.candidates, inspected: r.inspected };
+    });
+    return result;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
