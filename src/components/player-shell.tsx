@@ -13,7 +13,7 @@ import { takeIpadDecodedStandby } from '@/core/playback/decoded-standby';
 import { peekCinemaHandoff, confirmCinemaHandoff } from '@/core/playback/handoff-evidence';
 import { getIpadStartupBufferPolicy, cancelIpadStartupChannel } from '@/core/playback/startup-channel-manager';
 import { getCinemaStreamingScheduler } from '@/core/playback/streaming-scheduler';
-import { resolveStableBuffer, SameRouteRecovery, matchesPinnedLevel } from '@/core/playback/stability-policy';
+import { resolveStableBuffer, SameRouteRecovery, CinemaAutoQualityGuard, matchesPinnedLevel } from '@/core/playback/stability-policy';
 import { observeIpadFirstFrame } from '@/core/playback/startup-metrics';
 import { selectHlsAudioTrack } from '@/lib/hls-audio-track-control';
 import { convertCinemaSrtToVtt, inspectNativeCinemaSubtitleTracks } from '@/core/cinema/av/subtitle-compatibility';
@@ -826,9 +826,11 @@ export function PlayerShell({
     if (height > 0) propsRef.current.onQuality?.(height);
   };
 
+  const sameRouteRecoveryRef = useRef<SameRouteRecovery | null>(null);
   const playbackIdentityRef = useRef({ sourceKey, resourceKey, onPlaybackSample });
   const playbackMetricsRef = useRef({
     startedAt: Date.now(), firstFragmentMs: undefined as number | undefined,
+    firstDecodedFrameMs: undefined as number | undefined, waitingSince: 0, rebufferMs: 0,
     totalBytes: 0, totalDownloadMs: 0, totalMediaSeconds: 0,
     videoBytes: 0, videoDownloadMs: 0, videoMediaSeconds: 0,
     selectedRenditionIndex: undefined as number | undefined,
@@ -844,7 +846,8 @@ export function PlayerShell({
     setObservedThroughputKbps(0);
     playbackIdentityRef.current = { sourceKey: propsRef.current.sourceKey, resourceKey: propsRef.current.resourceKey, onPlaybackSample: propsRef.current.onPlaybackSample };
     playbackMetricsRef.current = {
-      startedAt: Date.now(), firstFragmentMs: undefined, totalBytes: 0,
+      startedAt: Date.now(), firstFragmentMs: undefined,
+      firstDecodedFrameMs: undefined, waitingSince: 0, rebufferMs: 0, totalBytes: 0,
       totalDownloadMs: 0, totalMediaSeconds: 0, videoBytes: 0,
       videoDownloadMs: 0, videoMediaSeconds: 0,
       selectedRenditionIndex: undefined, selectedRenditionHeight: undefined,
@@ -864,7 +867,10 @@ export function PlayerShell({
       sourceKey: identity.sourceKey,
       resourceKey: identity.resourceKey,
       timestamp: Date.now(),
-      startupMs: metrics.firstFragmentMs,
+      // Decode proof, not a first fragment or a potentially audio-only playing event.
+      startupMs: metrics.firstDecodedFrameMs,
+      firstFragmentMs: metrics.firstFragmentMs,
+      rebufferMs: metrics.rebufferMs + (metrics.waitingSince ? Math.max(0, Date.now() - metrics.waitingSince) : 0),
       throughputKbps: metrics.videoDownloadMs > 0 ? metrics.videoBytes * 8 / metrics.videoDownloadMs : undefined,
       mediaBitrateKbps: metrics.videoMediaSeconds > 0 ? metrics.videoBytes * 8 / metrics.videoMediaSeconds / 1000 : undefined,
       selectedRenditionIndex: metrics.selectedRenditionIndex,
@@ -1393,6 +1399,14 @@ export function PlayerShell({
     armMetadataWatchdog(video, mediaUrl);
     const hls = new Hls(buildHlsConfig());
     const stability = new SameRouteRecovery();
+    const autoGuard = new CinemaAutoQualityGuard();
+    sameRouteRecoveryRef.current = stability;
+    let sameRouteRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    let exhaustedReported = false;
+    hls.on(Hls.Events.DESTROYING, () => {
+      if (sameRouteRetryTimer) clearTimeout(sameRouteRetryTimer);
+      if (sameRouteRecoveryRef.current === stability) sameRouteRecoveryRef.current = null;
+    });
     const ipadStability = window.location.pathname.startsWith('/ipad-edition/watch');
     let sameRoutePending = false;
     if (nativeAudioFallback) restoredRef.current = false;
@@ -1408,6 +1422,7 @@ export function PlayerShell({
     const handleQualityPreferenceChange = () => {
       const preference = readQualityPreference(cinemaMode);
       setQualityPreference(preference);
+      autoGuard.reset();
       unsustainableFragmentsRef.current = 0;
       sustainableFragmentsRef.current = 0;
       setNetworkQualityWarning('');
@@ -1606,6 +1621,22 @@ export function PlayerShell({
               const limits = resolveStableBuffer(mediaBitrateKbps, throughputKbps / mediaBitrateKbps, hls.config.maxBufferSize);
               hls.config.maxBufferLength = limits.maxBufferLength;
               hls.config.maxMaxBufferLength = limits.maxMaxBufferLength;
+              if (preference === 'auto' && hls.levels.length > 1) {
+                const ranges = video.buffered;
+                let bufferedAheadSeconds = 0;
+                for (let i = 0; i < ranges.length; i++) {
+                  if (ranges.start(i) <= video.currentTime && video.currentTime <= ranges.end(i)) {
+                    bufferedAheadSeconds = Math.max(0, ranges.end(i) - video.currentTime);
+                    break;
+                  }
+                }
+                const change = autoGuard.observe({
+                  levels: hls.levels.map(level => ({ bitrate: level.bitrate })),
+                  throughputKbps, renditionKbps: mediaBitrateKbps,
+                  bufferedAheadSeconds, waiting: playbackMetricsRef.current.waiting,
+                });
+                if (change !== null && isCurrentHls()) hls.autoLevelCapping = change;
+              }
             }
             if (mediaBitrateKbps > 0 && throughputKbps < mediaBitrateKbps * 1.25) {
               unsustainableFragmentsRef.current += 1;
@@ -1680,18 +1711,24 @@ export function PlayerShell({
       }
       if (!data.fatal) return;
       if (ipadStability && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        playbackMetricsRef.current.fatalErrors += 1;
         if (sameRoutePending) return;
         const delay = stability.next();
         if (delay !== null) {
           sameRoutePending = true;
           playbackMetricsRef.current.recoveries += 1;
           showHint('网络中断，正在原线路重试，保持所选画质');
-          setTimeout(() => {
+          sameRouteRetryTimer = setTimeout(() => {
+            sameRouteRetryTimer = null;
             sameRoutePending = false;
             if (isCurrentHls()) hls.startLoad(video.currentTime);
           }, delay);
-        } else {
-          showHint('原线路重试已达上限，请手动重试或选择线路');
+        } else if (!exhaustedReported) {
+          exhaustedReported = true;
+          showHint('原线路重试已达上限，正在检查已验证的备用线路');
+          // Parent revalidates identity, episode, audio, quality and authorization.
+          // Exhaustion can initiate bounded failover, never an unchecked redirect.
+          propsRef.current.onRequestSwitchSource?.('ipad-network-exhausted');
         }
         return;
       }
@@ -1963,7 +2000,10 @@ export function PlayerShell({
         });
       }
     }
-    const cancelFirstFrameObservation = cinemaMode ? observeIpadFirstFrame(art.video) : () => {};
+    const cancelFirstFrameObservation = cinemaMode ? observeIpadFirstFrame(art.video, (elapsedMs) => {
+      const metrics = playbackMetricsRef.current;
+      if (metrics.firstDecodedFrameMs === undefined) metrics.firstDecodedFrameMs = elapsedMs;
+    }) : () => {};
     experimentalAudioSessionRef.current = new ExperimentalAudioSession(art.video);
     // Keep the page timeline correct even before playback starts and after a
     // seek while paused. Browsers are not required to emit timeupdate for
@@ -2137,7 +2177,11 @@ export function PlayerShell({
       experimentalHlsControllerRef.current?.onResume();
       const metrics = playbackMetricsRef.current;
       if (metrics.firstFragmentMs === undefined) metrics.firstFragmentMs = Date.now() - metrics.startedAt;
-      if (metrics.waiting) metrics.recoveries += 1;
+      if (metrics.waiting) {
+        metrics.recoveries += 1;
+        if (metrics.waitingSince) metrics.rebufferMs += Math.max(0, Date.now() - metrics.waitingSince);
+        metrics.waitingSince = 0;
+      }
       metrics.waiting = false;
       if (stallRecoveryTimerRef.current) clearTimeout(stallRecoveryTimerRef.current);
       stallRecoveryTimerRef.current = null;
@@ -2222,6 +2266,7 @@ export function PlayerShell({
     art.on('video:timeupdate', () => {
       const metrics = playbackMetricsRef.current;
       const position = art.currentTime;
+      if (cinemaMode && !art.video?.paused) sameRouteRecoveryRef.current?.progressed(position);
       if (metrics.lastTickAt > 0 && position > metrics.lastPosition && position - metrics.lastPosition <= 2.5) {
         metrics.playedSeconds += position - metrics.lastPosition;
       }
@@ -2322,6 +2367,7 @@ export function PlayerShell({
       if (!art.video?.paused && !metrics.waiting) {
         metrics.stalls += 1;
         metrics.waiting = true;
+        metrics.waitingSince = Date.now();
       }
       // 已经正常播放后持续缓冲 12 秒：第一阶段只记录 stalled/degraded 并上报，
       // 不自动切源（策略由 resolveStallAction 决定，默认 observe-only）。
@@ -2583,6 +2629,7 @@ export function PlayerShell({
       experimentalAudioSessionRef.current = null;
       hlsRef.current?.destroy();
       hlsRef.current = null;
+      sameRouteRecoveryRef.current = null;
       recoveryRef.current?.dispose();
       getVideoPrefetcher().stop();
       if (window.location.pathname.startsWith('/ipad-edition/watch')) getCinemaStreamingScheduler().dispose();
