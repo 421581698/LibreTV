@@ -2165,9 +2165,9 @@ jobs:
                       videoWithinFrame: video ? within(videoRect,frame) : null,
                       frameCoversViewport: Boolean(frame && frame.x <= 1 && frame.y <= 1 && frame.right >= innerWidth - 1 && frame.bottom >= innerHeight - 1),
                       frameMatchesMode: Boolean(frame && (panelOpen
-                        ? Math.abs(frame.width / innerWidth - (innerWidth <= 650
-                            ? 1 - Math.min(.75, 295 / innerWidth)
-                            : 1 - Math.min(410, Math.max(248, .30 * innerWidth)) / innerWidth)) <= .03
+                        ? Math.abs(frame.width / innerWidth - .70) <= .03 &&
+                          frame.x <= 1 && frame.y <= 1 && frame.bottom >= innerHeight - 1 &&
+                          Boolean(boxes.utilityPanel && boxes.utilityPanel.x >= frame.right - 2)
                         : frame.x <= 1 && frame.y <= 1 && frame.right >= innerWidth - 1 && frame.bottom >= innerHeight - 1)),
                       infoWithinViewport: within(boxes.info,{x:0,y:0,right:innerWidth,bottom:innerHeight}),
                       topbarWithinViewport: within(boxes.topbar,{x:0,y:0,right:innerWidth,bottom:innerHeight}),
