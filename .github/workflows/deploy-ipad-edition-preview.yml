@@ -219,6 +219,7 @@ jobs:
           command -v ffmpeg >/dev/null || { echo "::error::FFmpeg required for real-media fixtures"; exit 1; }
           node scripts/ipad-instant-playback-smoke.mjs | tee artifacts/ipad-visual-audit/performance/native-decoded-handoff.txt
           node scripts/ipad-playback-soak.mjs | tee artifacts/ipad-visual-audit/performance/bounded-recovery-soak.txt
+          cp artifacts/ipad-performance/soak-0.5m.json artifacts/ipad-visual-audit/performance/soak-0.5m.json
       - name: Preview E2E three live Cinema effects and startup animations
         if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
         timeout-minutes: 8
