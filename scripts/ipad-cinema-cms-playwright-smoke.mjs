@@ -179,11 +179,23 @@ try {
   await frozen.getByRole('button', { name: '下载本集' }).waitFor({ state: 'visible' });
   await frozen.getByRole('button', { name: '关闭更多菜单' }).click();
   await frozen.waitFor({ state: 'detached' });
-  const frameAfterMore = await page.locator('.netflix-player-frame').boundingBox();
-  if (!frameAfterMore || Math.abs(frameAfterMore.width - frameBeforeMore.width) > 2 ||
-      !await page.evaluate(() =>
-        document.querySelector('.netflix-player-frame video')?.dataset.cmsGateIdentity === 'original-video-element'
-      )) throw new Error('Closing frozen panel did not restore original video geometry/instance');
+  // Wait for the rendered frame to settle, not just for the panel DOM to detach.
+  // Keep the original identity assertion; a replacement must still fail.
+  try {
+    await page.waitForFunction(({ width, height, x, y }) => {
+      const frame = document.querySelector('.netflix-player-frame');
+      const rect = frame?.getBoundingClientRect();
+      return rect && Math.abs(rect.width - width) <= 2 &&
+        Math.abs(rect.height - height) <= 2 && Math.abs(rect.x - x) <= 2 &&
+        Math.abs(rect.y - y) <= 2;
+    }, frameBeforeMore, { timeout: 3000 });
+  } catch {
+    throw new Error('Closing frozen panel did not restore geometry: ' +
+      JSON.stringify({ before: frameBeforeMore, after: await page.locator('.netflix-player-frame').boundingBox() }));
+  }
+  if (!await page.evaluate(() =>
+    document.querySelector('.netflix-player-frame video')?.dataset.cmsGateIdentity === 'original-video-element'
+  )) throw new Error('Closing frozen panel replaced the original video element');
 
   // Actual rendered Cinema AV UI geometry across landscape, portrait and Split View.
   // AV remains unchanged by the new More / Sources split. Chromium is not Safari.
