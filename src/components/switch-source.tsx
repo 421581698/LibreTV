@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/client-api';
 import type { SourceConfig, SearchResultItem } from '@/lib/types';
 import { buildWatchUrl, cn, validateSourceUrl } from '@/lib/utils';
@@ -62,6 +63,7 @@ export function SwitchSourceModal({
   inline?: boolean;
 }) {
   const store = useAppStore();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -134,16 +136,26 @@ export function SwitchSourceModal({
     (async () => {
       // 1) 并行搜索所有选中源
       setPhase('searching');
+      setCandidates([]);
       try {
         const aliases = expectedIdentity.titles.slice(1);
         const terms = isIpadCinema ? getMovieSearchTerms(currentTitle, aliases).slice(0, 6) : [currentTitle];
         const allHits: SearchResultItem[] = [];
-        for (const term of terms) {
+        const searchTerm = async (term: string) => {
           if (controller.signal.aborted) return;
           const { list } = await api.search(term, sources, store.yellowFilter, { signal: controller.signal });
           if (cancelled) return;
           allHits.push(...list);
+        };
+        if (isIpadCinema) {
+          let nextTerm = 0;
+          await Promise.all(Array.from({ length: Math.min(2, terms.length) }, async () => {
+            while (!controller.signal.aborted && nextTerm < terms.length) await searchTerm(terms[nextTerm++]);
+          }));
+        } else {
+          for (const term of terms) await searchTerm(term);
         }
+        if (cancelled) return;
         const title = currentTitle.trim();
         const matched: Candidate[] = [];
         const seen = new Set<string>();
@@ -177,6 +189,10 @@ export function SwitchSourceModal({
           c.ms = r.ms;
           c.episodes = trusted ? (r.detail?.episodes.length ?? 0) : 0;
           c.error = trusted ? undefined : r.ok ? '影片身份或年份不匹配' : r.error;
+          if (isIpadCinema) {
+            if (trusted && r.detail) queryClient.setQueryData(['detail', c.source.key, String(c.result.vodId), c.result.sourceUrl && validateSourceUrl(c.result.sourceUrl) ? c.result.sourceUrl : c.source.url], r.detail);
+            setCandidates(prev => [...prev.filter(x => candidateKey(x) !== candidateKey(c)), { ...c }]);
+          }
         };
         if (isIpadCinema) {
           let next = 0;
@@ -398,7 +414,7 @@ export function SwitchSourceModal({
           <span>当前播放源</span>
           <strong>{currentSource?.name || currentSourceKey}</strong>
         </div>
-        {phase !== 'done' ? (
+        {phase !== 'done' && sorted.length === 0 ? (
           <p role="status" className="cinema-frozen-source-status">
             {phase === 'searching' ? '正在搜索已启用播放源…' : '正在核验资源与可用性…'}
           </p>
