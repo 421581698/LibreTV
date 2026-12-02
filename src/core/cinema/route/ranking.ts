@@ -38,14 +38,14 @@ function evidenceFor(sourceKey:string,resourceId:string,data:CinemaRouteEvidence
   return local??(recent(data.sourceHealth[sourceKey],now)?data.sourceHealth[sourceKey]:undefined);
 }
 function score(e:PlaybackHealthEntry):number {
-  const stability=clamp(1-(e.stallsPerHour??6)/12)*.65+clamp(1-(e.fatalErrorsPerHour??2)/4)*.35;
-  const speed=e.throughputKbpsAvg&&e.mediaBitrateKbpsAvg
-    ?clamp(e.throughputKbpsAvg/(e.mediaBitrateKbpsAvg*1.5)):.5;
-  const resolution=e.heightMax?clamp(e.heightMax/2160):.5;
-  const startup=e.startupMsAvg?clamp(1-e.startupMsAvg/15000):.5;
-  const history=clamp(e.playedSeconds/1800);
-  const av=.5; // unknown Dolby/HDR support is neutral, never claimed verified
-  return Math.round((stability*.35+speed*.30+resolution*.20+startup*.05+history*.05+av*.05)*100);
+  // Bottleneck quality: a healthy bitrate cannot compensate for repeated
+  // stalls, and zero stalls cannot compensate for insufficient bandwidth.
+  const stalls=clamp(1-(e.stallsPerHour??6)/12);
+  const errors=clamp(1-(e.fatalErrorsPerHour??2)/4);
+  const headroom=e.throughputKbpsAvg&&e.mediaBitrateKbpsAvg &&
+    Number.isFinite(e.throughputKbpsAvg)&&Number.isFinite(e.mediaBitrateKbpsAvg)
+    ?clamp(e.throughputKbpsAvg/(e.mediaBitrateKbpsAvg*1.5)):undefined;
+  return Math.round(Math.min(stalls,errors,headroom??1)*100);
 }
 /** Real video observations win over API timing; no automatic switching side effects. */
 export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
@@ -64,16 +64,28 @@ export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
       requirement.minimumHeight<=0?'supported':
       height===undefined?'unknown':
       height>=requirement.minimumHeight?'supported':'insufficient';
+    const throughput=h?.throughputKbpsAvg;
+    const bitrate=h?.mediaBitrateKbpsAvg;
+    const sustainable=h&&throughput&&bitrate&&Number.isFinite(throughput)&&Number.isFinite(bitrate)
+      ?throughput>=bitrate*1.5:null;
     return {candidate,index,score:h?score(h):null,compatibility,
-      observedPlayback:Boolean(h||candidate.mediaPlayable===true)};
+      sustainable,
+      decodedHeight:quality?.from==='play'?height:undefined,
+      declaredHeight:quality?.from==='probe'?height:undefined,
+      observedPlayback:Boolean(quality?.from==='play'||candidate.mediaPlayable===true)};
   }).sort((a,b)=>{
     const bucket=(v:typeof a)=>v.candidate.apiVerified===false?0:
       v.compatibility==='insufficient'?1:v.compatibility==='unknown'?2:
       v.observedPlayback?4:3;
+    const sustainRank=(v:typeof a)=>v.sustainable===true?2:v.sustainable===null?1:0;
     return bucket(b)-bucket(a)||
-      (b.score===null?0:1)-(a.score===null?0:1)||
-      (b.score??0)-(a.score??0)||a.index-b.index;
-  }).map(({index:_index,...entry})=>entry);
+      sustainRank(b)-sustainRank(a)||
+      Number(Boolean(b.decodedHeight))-Number(Boolean(a.decodedHeight))||
+      (b.decodedHeight??0)-(a.decodedHeight??0)||
+      (b.declaredHeight??0)-(a.declaredHeight??0)||
+      (b.score??-1)-(a.score??-1)||a.index-b.index;
+  }).map(({index:_index,sustainable:_sustainable,
+    decodedHeight:_decodedHeight,declaredHeight:_declaredHeight,...entry})=>entry);
 }
 
 
