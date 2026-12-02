@@ -206,6 +206,21 @@ try {
   await beginAudit('Big Buck Bunny Preview Chrome');
   const openFilm = await verifyPlaying('Cinema licensed open short film Big Buck Bunny decode');
   performanceBaseline.push(await endAudit());
+  // A running clock can advance on audio alone. Require a browser-confirmed
+  // decoded video frame for each public HLS scenario, not merely 'playing'.
+  const frameSamples = performanceBaseline.map(metric => metric?.firstFrameMs);
+  if (frameSamples.some(ms => !Number.isFinite(ms) || ms < 0))
+    throw new Error('Missing real decoded first-frame evidence in public HLS playback');
+  const playbackKpi = {
+    decodedFirstFrameMs: frameSamples,
+    maxDecodedFirstFrameMs: Math.max(...frameSamples),
+    observedStalls: performanceBaseline.reduce((total, metric) => total + (metric?.stalls ?? 0), 0),
+    observedRebufferMs: performanceBaseline.reduce((total, metric) => total + (metric?.totalStallMs ?? 0), 0),
+    actualDecodedFrames: performanceBaseline.map(metric => metric?.decodedFrameDelta ?? null),
+    testScope: 'three real public HLS media in Preview Chromium; not iPad Safari',
+  };
+  if (playbackKpi.actualDecodedFrames.some(frames => frames !== null && frames <= 0))
+    throw new Error('Actual decoded video frame count did not advance');
   if (failures.length) throw new Error('Preview browser page errors: '+failures.join('; '));
   // Some legal-source requests may be mediated by the application's same-origin proxy;
   // successful decoded frames and an advancing timeline, not direct CDN URLs,
@@ -214,7 +229,7 @@ try {
   await page.screenshot({path:'artifacts/ipad-visual-audit/real-media/chromium-real-hls.png'});
   const result = {result:'PASS',mode:'Preview Chromium real public HLS playback',
     streamKinds:['Apple fMP4','Mux AES-128','Blender Big Buck Bunny CC BY 3.0'],first,second,openFilm,requestedOrigins:[...fetched],
-    performanceBaseline, measurementLimits: 'Preview Chrome, optional JS heap and cache probes; not physical iPad or long soak',
+    performanceBaseline, playbackKpi, measurementLimits: 'Preview Chrome, optional JS heap and cache probes; not physical iPad or long soak',
     cmsFilmIdentityVerified:false,licensedOpenFilmPlayback:true,commercialCmsFilmPlayback:false,physicalIpadSafari:false};
   await fs.writeFile('artifacts/ipad-visual-audit/real-media/report.json',JSON.stringify(result,null,2));
   console.log(JSON.stringify(result));
