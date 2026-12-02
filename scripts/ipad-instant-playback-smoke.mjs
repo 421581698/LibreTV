@@ -9,7 +9,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+const require = createRequire(process.env.RUNNER_TEMP
+  ? join(process.env.RUNNER_TEMP, 'ipad-audit', 'package.json')
+  : resolve('package.json'));
+const { chromium } = require('playwright');
 
 const dir = await mkdtemp(join(tmpdir(), 'ipad-first-frame-'));
 let server;
