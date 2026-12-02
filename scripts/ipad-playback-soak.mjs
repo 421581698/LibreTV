@@ -5,7 +5,11 @@ import { mkdtemp, readFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+const require = createRequire(process.env.RUNNER_TEMP
+  ? join(process.env.RUNNER_TEMP, 'ipad-audit', 'package.json')
+  : resolve('package.json'));
+const { chromium } = require('playwright');
 
 const minutes = Number(process.env.IPAD_SOAK_MINUTES ?? '0.5');
 if (!Number.isFinite(minutes) || minutes < 0.25 || minutes > 240) {
@@ -155,8 +159,8 @@ try {
   report.error=error instanceof Error?error.message:String(error);
   process.exitCode=1;
 } finally {
-  await mkdir('artifacts/ipad-performance',{recursive:true});
-  await writeFile('artifacts/ipad-performance/soak-'+minutes+'m.json',JSON.stringify(report,null,2));
+  await mkdir('artifacts/ipad-visual-audit/performance',{recursive:true});
+  await writeFile('artifacts/ipad-visual-audit/performance/soak-'+minutes+'m.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({status:report.status,minutes,firstFrameMs:report.firstFrameMs,
     frames:report.frames,stallsPerHour:report.stallsPerHour,memory:report.memory,error:report.error}));
   if(browser)await browser.close();
