@@ -216,7 +216,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts/ipad-visual-audit/performance
-          command -v ffmpeg >/dev/null || { echo "::error::FFmpeg required for real-media fixtures"; exit 1; }
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
           node scripts/ipad-instant-playback-smoke.mjs | tee artifacts/ipad-visual-audit/performance/native-decoded-handoff.txt
           node scripts/ipad-playback-soak.mjs | tee artifacts/ipad-visual-audit/performance/bounded-recovery-soak.txt
           cp artifacts/ipad-performance/soak-0.5m.json artifacts/ipad-visual-audit/performance/soak-0.5m.json
