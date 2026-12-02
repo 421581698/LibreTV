@@ -35,6 +35,27 @@ describe('playback telemetry', () => {
     expect(JSON.stringify(health)).not.toContain('https://');
   });
 
+  it('stores decoded-frame startup independently of first fragment and uses measured rebuffer time', () => {
+    const now = 30_000;
+    const stable = mergePlaybackHealth({}, [
+      { sourceKey: 'stable', resourceKey: 'stable:1:0', timestamp: now,
+        startupMs: 400, firstFragmentMs: 80, rebufferMs: 0, playedSeconds: 120 },
+      { sourceKey: 'stable', resourceKey: 'stable:1:0', timestamp: now,
+        startupMs: 500, firstFragmentMs: 100, rebufferMs: 0, playedSeconds: 120 },
+    ], now);
+    const weak = mergePlaybackHealth({}, [
+      { sourceKey: 'weak', resourceKey: 'weak:1:0', timestamp: now,
+        startupMs: 400, firstFragmentMs: 80, rebufferMs: 16_000, playedSeconds: 120 },
+      { sourceKey: 'weak', resourceKey: 'weak:1:0', timestamp: now,
+        startupMs: 500, firstFragmentMs: 100, rebufferMs: 16_000, playedSeconds: 120 },
+    ], now);
+    expect(stable.stable.startupMsAvg).toBe(450);
+    expect(stable.stable.rebufferRatio).toBe(0);
+    expect(weak.weak.rebufferRatio).toBeCloseTo(32 / 240, 6);
+    expect(scorePlaybackHealth(stable.stable, now)).toBeGreaterThan(scorePlaybackHealth(weak.weak, now)!);
+    expect(JSON.stringify(weak)).not.toContain('https://');
+  });
+
   it('expires stale samples and rejects future-dated observations', () => {
     const now = 8 * 24 * 60 * 60 * 1000;
     const health = mergePlaybackHealth({}, [
