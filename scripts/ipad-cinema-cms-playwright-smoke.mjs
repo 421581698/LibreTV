@@ -139,27 +139,54 @@ try {
   if (await page.getByTestId('cinema-native-fallback').count()) throw new Error('Unexpected native fallback');
   if (errors.length) throw new Error('Browser errors: ' + errors.join('; '));
 
-  // Source selection is intentionally no longer a bottom toolbar button.
-  // Exercise the real top-right source menu; never weaken this regression gate.
+  // Frozen 70/30 player source panel replaces the old popup and Details tab.
+  // Verify actual media-element identity and screenshot-locked controls.
+  const frameBeforeMore = await page.locator('.netflix-player-frame').boundingBox();
   await page.getByRole('button', { name: '更多播放操作' }).click();
-  await page.getByRole('menuitem', { name: '播放源' }).click();
-  await page.getByRole('tab', { name: '详情' }).click();
-  await page.locator('.cinema-v4-advanced-actions').waitFor({ state: 'visible', timeout: 10000 });
-  const advanced = await page.locator('.cinema-v4-advanced-actions').evaluate(node => ({
-    download: [...node.querySelectorAll('button')].some(button => button.textContent?.includes('下载本集')),
-    skip: [...node.querySelectorAll('button')].some(button => button.textContent?.includes('跳过片段标记')),
-    autoplay: Boolean(node.querySelector('input[type=checkbox]')),
-  }));
-  if (!Object.values(advanced).every(Boolean)) throw new Error('Advanced features missing: ' + JSON.stringify(advanced));
+  const frozen = page.locator('.cinema-frozen-panel');
+  await frozen.waitFor({ state: 'visible', timeout: 10000 });
+  if (await frozen.getByRole('button', { name: '播放源', exact: true }).count() !== 1 ||
+      await frozen.getByRole('button', { name: '下载本集' }).count() !== 1 ||
+      await frozen.getByRole('switch', { name: '跳过片头' }).count() !== 1 ||
+      await frozen.getByRole('switch', { name: '跳过片尾' }).count() !== 1 ||
+      await frozen.getByRole('switch', { name: '自动播放下一集' }).count() !== 1) {
+    throw new Error('Frozen more panel does not match the approved feature groups');
+  }
+  if (!await frozen.getByRole('switch', { name: '跳过片头' }).isDisabled() ||
+      !await frozen.getByRole('switch', { name: '跳过片尾' }).isDisabled()) {
+    throw new Error('Unmarked intro/outro may not claim to perform real skips');
+  }
+  const frameWithMore = await page.locator('.netflix-player-frame').boundingBox();
+  const moreBox = await frozen.boundingBox();
+  if (!frameBeforeMore || !frameWithMore || !moreBox ||
+      Math.abs(frameWithMore.width / page.viewportSize().width - .70) > .04 ||
+      moreBox.x < frameWithMore.x + frameWithMore.width - 2 ||
+      frameWithMore.width >= frameBeforeMore.width - 20) {
+    throw new Error('Frozen 70/30 split geometry invalid: ' + JSON.stringify({ frameBeforeMore, frameWithMore, moreBox }));
+  }
   await fs.mkdir('artifacts/ipad-visual-audit/cms-playback', { recursive: true });
-  await page.screenshot({
-    path: 'artifacts/ipad-visual-audit/cms-playback/cms-episode-switch.png',
-    animations: 'disabled',
-  });
+  await page.screenshot({ path: 'artifacts/ipad-visual-audit/cms-playback/frozen-more-landscape.png', animations: 'disabled' });
+  await frozen.getByRole('button', { name: '播放源', exact: true }).click();
+  await frozen.getByRole('region', { name: '真实播放资源列表' }).waitFor({ state: 'visible', timeout: 10000 });
+  if (await page.locator('.fixed[role="dialog"]').count()) {
+    throw new Error('Switching source navigation stacked another dialog');
+  }
+  if (!await page.evaluate(() =>
+    document.querySelector('.netflix-player-frame video')?.dataset.cmsGateIdentity === 'original-video-element'
+  )) throw new Error('Opening source panel replaced the actual media element');
+  await page.screenshot({ path: 'artifacts/ipad-visual-audit/cms-playback/frozen-sources-landscape.png', animations: 'disabled' });
+  await frozen.getByRole('button', { name: '返回更多菜单' }).click();
+  await frozen.getByRole('button', { name: '下载本集' }).waitFor({ state: 'visible' });
+  await frozen.getByRole('button', { name: '关闭更多菜单' }).click();
+  await frozen.waitFor({ state: 'detached' });
+  const frameAfterMore = await page.locator('.netflix-player-frame').boundingBox();
+  if (!frameAfterMore || Math.abs(frameAfterMore.width - frameBeforeMore.width) > 2 ||
+      !await page.evaluate(() =>
+        document.querySelector('.netflix-player-frame video')?.dataset.cmsGateIdentity === 'original-video-element'
+      )) throw new Error('Closing frozen panel did not restore original video geometry/instance');
 
-  // Actual rendered Cinema UI geometry across landscape, portrait and Split View.
-  // Chromium viewport simulation is not physical Safari acceptance.
-  await page.getByRole('button', { name: '关闭选集与换源面板' }).evaluate(button => button.click());
+  // Actual rendered Cinema AV UI geometry across landscape, portrait and Split View.
+  // AV remains unchanged by the new More / Sources split. Chromium is not Safari.
   const cinemaViewportResults = [];
   for (const viewport of [
     { name: 'landscape', width: 1194, height: 834 },
