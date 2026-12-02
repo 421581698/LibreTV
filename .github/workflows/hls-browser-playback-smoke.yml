@@ -39,7 +39,9 @@ permissions:
 jobs:
   chromium-hls-playback:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Browser runtimes and OS media dependencies can take >12m to install on cold hosted runners.
+    # Preserve every browser/playback smoke gate; allow adequate time for test execution.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
