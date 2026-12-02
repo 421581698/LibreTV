@@ -16,7 +16,7 @@ describe('bounded multi-point discovery sampling', () => {
   });
 
   it('samples three independent MP4 ranges rather than relying on 64 KiB once', async () => {
-    const fetcher = vi.fn(async () =>
+    const fetcher = vi.fn(async (_input: URL, _init?: RequestInit) =>
       new Response(new Uint8Array(8192), { status: 206 }));
     vi.stubGlobal('fetch', fetcher);
     const result = await probeCinemaMediaPoints({ url: 'https://video.example/film.mp4' });
