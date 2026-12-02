@@ -370,8 +370,18 @@ export function SwitchSourceModal({
             : x
         )
       );
+      if (trusted && isIpadCinema && r.detail) {
+        queryClient.setQueryData(
+          ['detail', c.source.key, String(c.result.vodId), watchDetailSource(c).url], r.detail);
+      }
       // 重测成功说明源只是刚才抖了一下：强制补一次画质，否则会撞上失败冷却（2 分钟内不再探）
       if (trusted) retry([c.result]);
+    } catch (error) {
+      if (!controller.signal.aborted) setCandidates(prev => prev.map(item =>
+        candidateKey(item) === key
+          ? { ...item, ok: false, episodes: 0,
+              error: error instanceof Error ? error.message : '线路重测失败' }
+          : item));
     } finally {
       if (retestAbortRef.current === controller) {
         retestAbortRef.current = null;
