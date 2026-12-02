@@ -13,7 +13,12 @@ export interface PlaybackSample {
   /** Stable local identifier such as sourceKey:vodId; never a media URL. */
   resourceKey: string;
   timestamp: number;
+  /** Click-to-first decoded video frame, never playlist or audio-only readiness. */
   startupMs?: number;
+  /** First actual fragment load is a separate network metric, not a decoded frame. */
+  firstFragmentMs?: number;
+  /** Total observed video waiting time during the sample. */
+  rebufferMs?: number;
   throughputKbps?: number;
   mediaBitrateKbps?: number;
   /** Selected HLS playlist rendition, distinct from the decoded video dimensions. */
@@ -39,6 +44,7 @@ export interface PlaybackHealthEntry {
   sampleCount: number;
   lastSampleAt: number;
   startupMsAvg?: number;
+  rebufferRatio?: number;
   throughputKbpsAvg?: number;
   mediaBitrateKbpsAvg?: number;
   heightMax?: number;
@@ -108,6 +114,9 @@ export function mergePlaybackHealth(
       resourceKey: sample.resourceKey,
       timestamp: sample.timestamp,
       startupMs: finitePositive(sample.startupMs),
+      firstFragmentMs: finitePositive(sample.firstFragmentMs),
+      rebufferMs: typeof sample.rebufferMs === 'number' && Number.isFinite(sample.rebufferMs)
+        ? Math.max(0, Math.min(sample.rebufferMs, 86_400_000)) : undefined,
       throughputKbps: finitePositive(sample.throughputKbps),
       mediaBitrateKbps: finitePositive(sample.mediaBitrateKbps),
       selectedRenditionIndex: typeof sample.selectedRenditionIndex === 'number' && Number.isInteger(sample.selectedRenditionIndex) && sample.selectedRenditionIndex >= 0 ? sample.selectedRenditionIndex : undefined,
@@ -132,6 +141,8 @@ export function mergePlaybackHealth(
     };
     const totalPlayed = samples.reduce((sum, item) => sum + (item.playedSeconds ?? 0), 0);
     const totalStalls = samples.reduce((sum, item) => sum + (item.stalls ?? 0), 0);
+    const totalRebufferMs = samples.reduce((sum, item) => sum + (item.rebufferMs ?? 0), 0);
+    const observedRebuffer = samples.some(item => item.rebufferMs !== undefined);
     const totalFatal = samples.reduce((sum, item) => sum + (item.fatalErrors ?? 0), 0);
     const maxHeight = samples.reduce((max, item) => Math.max(max, item.height ?? 0), 0);
 
@@ -143,6 +154,8 @@ export function mergePlaybackHealth(
       mediaBitrateKbpsAvg: average('mediaBitrateKbps'),
       heightMax: maxHeight || undefined,
       stallsPerHour: totalPlayed > 0 ? totalStalls * 3600 / totalPlayed : undefined,
+      rebufferRatio: observedRebuffer && totalPlayed > 0
+        ? Math.min(1, totalRebufferMs / (totalPlayed * 1000)) : undefined,
       fatalErrorsPerHour: totalPlayed > 0 ? totalFatal * 3600 / totalPlayed : undefined,
       recoveryCount: samples.reduce((sum, item) => sum + (item.recoveries ?? 0), 0),
       playedSeconds: totalPlayed,
@@ -168,6 +181,9 @@ export function scorePlaybackHealth(entry: PlaybackHealthEntry | undefined, now 
   const stalls = entry.stallsPerHour === undefined
     ? 0.5
     : Math.max(0, Math.min(1, 1 - entry.stallsPerHour / 12));
+  const rebufferSmoothness = entry.rebufferRatio === undefined ? stalls
+    : Math.max(0, Math.min(1, 1 - entry.rebufferRatio * 4));
+  const smoothness = stalls * 0.7 + rebufferSmoothness * 0.3;
   const errors = entry.fatalErrorsPerHour === undefined
     ? 0.5
     : Math.max(0, Math.min(1, 1 - entry.fatalErrorsPerHour / 4));
@@ -176,7 +192,7 @@ export function scorePlaybackHealth(entry: PlaybackHealthEntry | undefined, now 
     ? Math.max(0, Math.min(1, entry.throughputKbpsAvg / (entry.mediaBitrateKbpsAvg * 1.35)))
     : 0.5;
 
-  return Math.round((startup * 0.15 + stalls * 0.3 + errors * 0.2 + recovery * 0.1 + bitrate * 0.25) * 100);
+  return Math.round((startup * 0.15 + smoothness * 0.3 + errors * 0.2 + recovery * 0.1 + bitrate * 0.25) * 100);
 }
 
 /** Rank only sources with sufficient playback evidence; ties and unknowns stay stable. */
