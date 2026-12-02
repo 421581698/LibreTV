@@ -10,7 +10,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-const require = createRequire(process.env.RUNNER_TEMP
+import { existsSync } from 'node:fs';
+const previewPlaywright = process.env.RUNNER_TEMP
+  ? join(process.env.RUNNER_TEMP, 'ipad-audit', 'node_modules', 'playwright', 'package.json') : '';
+const require = createRequire(previewPlaywright && existsSync(previewPlaywright)
   ? join(process.env.RUNNER_TEMP, 'ipad-audit', 'package.json')
   : resolve('package.json'));
 const { chromium } = require('playwright');
