@@ -16,7 +16,8 @@ import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { fromTmdbMedia, type TmdbCatalogue } from '@/core/adapters/tmdb';
 import { resolveMedia } from '@/core/media/resolve-media';
 import { syncCatalogueFavoriteTitle } from '@/core/state/refresh-favorite-title';
-import { findMediaResource, appendMediaIdentityParams } from '@/core/playback/verified-media';
+import { findMediaRouteDecision, appendMediaIdentityParams } from '@/core/playback/verified-media';
+import type { IpadRankedResource } from '@/core/resource/coordinator';
 import { resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';
 import { warmIpadMedia, warmIpadHlsManifest, releaseIpadHlsWarmOnDetailLeave, beginIpadWarmPlayback, armIpadWarmHandoff, releaseIpadWarmMediaOnDetailLeave } from '@/core/playback/instant-session';
 import { startIpadStartupChannel, armIpadStartupChannelHandoff, releaseIpadStartupChannelOnDetailLeave, registerIpadStandby } from '@/core/playback/startup-channel-manager';
@@ -76,7 +77,7 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
   const [saving, setSaving] = useState(false);
   const personRequest = useRef<AbortController | null>(null);
   const playbackRequest = useRef<AbortController | null>(null);
-  const preload = useRef<{ media: NonNullable<typeof media>; sources: SourceConfig[]; yellowFilter: typeof yellowFilter; controller: AbortController; promise: ReturnType<typeof findMediaResource>; episodeUrl?: string; resourceKey?: string } | null>(null);
+  const preload = useRef<{ media: NonNullable<typeof media>; sources: SourceConfig[]; yellowFilter: typeof yellowFilter; controller: AbortController; promise: Promise<IpadRankedResource | undefined>; episodeUrl?: string; resourceKey?: string } | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => () => {
     personRequest.current?.abort();
@@ -134,33 +135,24 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     router.prefetch('/ipad-edition/watch');
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
-    const promise = findMediaResource(earlyMedia, {
-      sources, yellowFilter, signal: controller.signal, fastStart: true,
+    const promise = findMediaRouteDecision(earlyMedia, {
+      sources, yellowFilter, signal: controller.signal, budgetMs: 17_000,
+      routeEvidence: { sourceHealth: playbackHealth, resourceHealth: playbackResourceHealth, qualityMap },
       rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
         Date.now(), playbackResourceHealth),
-    }).then((match) => {
+    }).then((decision) => {
+      const match = decision.primary;
       if (match && !controller.signal.aborted) {
-        // One identity-verified secondary provider is prepared in the background.
-        // This never holds up the primary Play action or downloads a second video.
-        const standbySources = sources.filter((candidate) => candidate.key !== match.source.key).slice(0, 3);
-        if (standbySources.length) {
-          void findMediaResource(earlyMedia, {
-            sources: standbySources, yellowFilter,
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
-            fastStart: true, maxDetails: 5,
-            rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
-              Date.now(), playbackResourceHealth),
-          }).then((backup) => {
-            if (controller.signal.aborted || !backup ||
-                !registerIpadStandby(earlyMedia.id, match.source.key + ':' + match.item.vodId, backup)) return;
-            const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
-            if (backup.detail) queryClient.setQueryData(
-              ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
-            // A small backup playlist warms its connection without a second
-            // decoder or duplicate media-segment download.
-            const backupEpisode = resolveIpadEpisodeUrl(backup.detail?.episodes ?? [], backup.episodeIndex);
-            if (backupEpisode) warmIpadHlsManifest(backupEpisode);
-          }).catch(() => {});
+        // One completed scan owns both main and standby decisions.
+        // No independent backup search or media preload runs before selection.
+        const backup = decision.standby;
+        if (backup && registerIpadStandby(earlyMedia.id,
+          match.source.key + ':' + match.item.vodId, backup)) {
+          const backupSource = { ...backup.source, url: backup.item.sourceUrl || backup.source.url };
+          if (backup.detail) queryClient.setQueryData(
+            ['detail', backupSource.key, String(backup.item.vodId), backupSource.url], backup.detail);
+          const backupEpisode = resolveIpadEpisodeUrl(backup.detail?.episodes ?? [], backup.episodeIndex);
+          if (backupEpisode) warmIpadHlsManifest(backupEpisode);
         }
         const source = { ...match.source, url: match.item.sourceUrl || match.source.url };
         const queryKey = ['detail', source.key, String(match.item.vodId), source.url];
@@ -236,11 +228,12 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
       let match = warm && warm.media.id === playbackMedia.id && warm.sources === sources && warm.yellowFilter === yellowFilter && !warm.controller.signal.aborted
         ? await warm.promise : undefined;
       if (controller.signal.aborted) return;
-      if (!match) match = await findMediaResource(playbackMedia, {
-        sources, yellowFilter, signal: controller.signal, fastStart: true,
+      if (!match) match = (await findMediaRouteDecision(playbackMedia, {
+        sources, yellowFilter, signal: controller.signal, budgetMs: 17_000,
+        routeEvidence: { sourceHealth: playbackHealth, resourceHealth: playbackResourceHealth, qualityMap },
         rank: (items) => rankMovieCandidatesByQuality(items, qualityMap, playbackHealth,
           Date.now(), playbackResourceHealth),
-      });
+      })).primary;
       if (controller.signal.aborted) return;
       if (!match) throw new Error('没有通过身份核验的播放资源；已自动排查可用来源。');
       setPlaybackStatus('已自动核验影片并选择可播放资源。');
