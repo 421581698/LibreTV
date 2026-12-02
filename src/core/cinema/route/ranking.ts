@@ -90,7 +90,7 @@ export function rankCinemaRoutes<T extends CinemaRouteCandidate>(
 
 
 import type { LiveProbeResult } from '@/lib/client-api';
-import type { CinemaMultiPointResult } from './media-probe-series';
+import type { CinemaMultiPointResult } from './media-probe';
 
 export interface CinemaDiscoveryCandidate extends CinemaRouteCandidate {
   readonly segmentVerified?: boolean;
