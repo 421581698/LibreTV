@@ -786,6 +786,17 @@ function WatchContent() {
   }, [isIpadEditionPlayback, sourceKey, vodId, currentIndex, currentUrl]);
   useEffect(() => {
     if (!isIpadEditionPlayback) return;
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible' && nextEpisodePrefetchKeyRef.current) {
+        nextEpisodePrefetchKeyRef.current = '';
+        getNextEpisodePrefetcher().stop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isIpadEditionPlayback]);
+  useEffect(() => {
+    if (!isIpadEditionPlayback) return;
     const connection = typeof navigator === 'undefined' ? undefined :
       (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     const next = verified && identityAssessment?.status === 'verified' && !cinemaMediaPending
@@ -805,6 +816,8 @@ function WatchContent() {
       return;
     }
     const key = sourceKey + ':' + vodId + ':' + next.index;
+    // A failed or unavailable manifest must not be retried every timeupdate.
+    if (nextEpisodePrefetchKeyRef.current === key) return;
     nextEpisodePrefetchKeyRef.current = key;
     getNextEpisodePrefetcher().ensure({
       m3u8Url: next.url, currentTime: 0, episodeKey: key,
