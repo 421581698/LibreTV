@@ -1633,7 +1633,7 @@ function WatchContent() {
                     onProgress={(position, duration) => handleProgress(position, duration, cinemaMediaGate.media.episodeKey)}
                     onEnded={() => handleEnded(cinemaMediaGate.media.episodeKey)}
                     getRestorePosition={getRestorePosition}
-                    onSwitch={() => { setCinemaPanel(null); setSidebarTab('sources'); setShowPlayerPanel(true); }}
+                    onSwitch={() => { setCinemaPanel(null); setShowPlayerPanel(false); setCinemaMoreView('sources'); setCinemaMoreOpen(true); }}
                     panel={cinemaPanel} onClosePanel={() => setCinemaPanel(null)} />
                 ) : undefined}>
                 <PlayerShell
