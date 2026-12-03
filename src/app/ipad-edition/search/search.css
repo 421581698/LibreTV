@@ -339,3 +339,21 @@ html[data-friday-material-setting="solid"] .ipad-edition .ipad-edition__search-p
 .ipad-edition .ipad-edition__search-page .ipad-edition__result-card:focus-visible {
   outline-color: var(--ipad-accent) !important;
 }
+
+/* Phone website only: compact Apple TV-inspired search chrome. */
+.ipad-edition .ipad-edition__search-page[data-phone-search="true"] { padding-top: max(16px, env(safe-area-inset-top)) !important; row-gap: 16px; }
+.ipad-edition .ipad-edition__search-page[data-phone-search="true"] > .ipad-edition__page-heading { padding-top: 0; }
+.ipad-edition__search-page[data-phone-search="true"] .ipad-edition__page-heading > p,
+.ipad-edition__search-page[data-phone-search="true"] .ipad-edition__category-area > .ipad-edition__section-heading,
+.ipad-edition__search-page[data-phone-search="true"] .ipad-edition__eyebrow { display: none; }
+.ipad-edition .ipad-edition__search-page[data-phone-search="true"] .ipad-edition__page-heading h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.025em; margin: 0; }
+html body .ipad-edition .ipad-edition__search-page[data-phone-search="true"] > .ipad-edition__search-form[data-friday-material] {
+ position: sticky; top: max(8px, env(safe-area-inset-top)); z-index: 20; width: 100%; max-width: none; min-height: 44px; height: 44px; padding: 0 10px 0 14px; gap: 8px; border: 0 !important; box-shadow: none !important; background: var(--ipad-surface-solid, #1c1c1e) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+html body .ipad-edition .ipad-edition__search-page[data-phone-search="true"][data-search-scrolled="true"] > .ipad-edition__search-form[data-friday-material] { background: color-mix(in srgb, var(--ipad-surface-solid, #1c1c1e) 65%, transparent) !important; backdrop-filter: blur(12px) saturate(115%) !important; -webkit-backdrop-filter: blur(12px) saturate(115%) !important; }
+.ipad-edition .ipad-edition__search-page[data-phone-search="true"] .ipad-edition__search-form input { font-size: 16px; min-height: 44px; flex: 1; }
+.ipad-edition .ipad-edition__search-page[data-phone-search="true"] .ipad-edition__search-form button { min-height: 44px; padding-inline: 8px; background: transparent !important; }
+.ipad-edition__search-page[data-phone-search="true"] .ipad-search-submit:disabled { display: none; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+ html body .ipad-edition .ipad-edition__search-page[data-phone-search="true"][data-search-scrolled="true"] > .ipad-edition__search-form[data-friday-material] { background: var(--ipad-surface-solid, Canvas) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
