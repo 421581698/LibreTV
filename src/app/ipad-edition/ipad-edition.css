@@ -524,7 +524,7 @@
 }/* iPad Edition owns its top Liquid Glass navigation. The shared mobile dock is
    portaled directly under body, so hiding descendants of .ipad-edition is not
    sufficient; explicitly exclude that portal on this route. */
-html:has(.ipad-edition) body > nav.v4-mobile-tabbar {
+html:has(.ipad-edition) body > nav.v4-mobile-tabbar:not(.friday-ipad-mobile-dock) {
   display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;
