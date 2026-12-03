@@ -152,7 +152,7 @@ async function checkDraggableNavigation() {
         width: shape.width, height: shape.height, left: shape.left, viewport: innerWidth };
     });
     const alpha = color => {
-      const values = color.match(/[\\d.]+/g) ?? [];
+      const values = color.match(/[\d.]+/g) ?? [];
       return values.length >= 4 ? Number(values[3]) : 1;
     };
     assert(Math.abs(alpha(material.background) - .01) < .002, 'Desktop fill must remain 1%');
