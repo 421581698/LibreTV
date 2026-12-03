@@ -412,6 +412,7 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
     translate: none !important;
     overflow: hidden !important;
     isolation: isolate !important;
+    animation: none !important; /* The outer dock does not move when its inner lens is dragged. */
   }
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .liquid-glass-engine-slot,
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-v12-canvas-wrap,
