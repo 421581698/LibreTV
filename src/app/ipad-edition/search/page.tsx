@@ -8,9 +8,12 @@ import { useFridayGlass } from '@/components/friday/FridayGlassProvider';
 import { api } from '@/lib/client-api';
 import { resolveSource, useAppStore } from '@/lib/store';
 import { validateSourceUrl } from '@/lib/utils';
-import type { SearchResultItem } from '@/lib/types';
+import { useIpadEditionPosterNavigation } from '@/components/ipad-edition/useIpadEditionPosterNavigation';
+import type { DoubanItem, SearchResultItem } from '@/lib/types';
 import { fromCmsSearchResult } from '@/lib/poster';
 import { appendIpadIdentityParams } from '@/core/playback/route-identity';
+
+const phoneGenres = [['动作',28],['剧情',18],['儿童与家庭',10751],['喜剧',35],['爱情',10749],['科幻',878],['动画',16],['悬疑惊悚',53],['纪录片',99],['冒险',12],['奇幻',14],['恐怖',27]] as const;
 
 function IpadSearchContent() {
   const { preferences } = useFridayGlass();
@@ -21,6 +24,30 @@ function IpadSearchContent() {
   const [phone, setPhone] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const composing = useRef(false);
+  const [genreItems, setGenreItems] = useState<Record<number, DoubanItem[]>>({});
+  const [genre, setGenre] = useState<number | null>(null);
+  const [genreLoading, setGenreLoading] = useState(false);
+  const { openPoster, error: posterError } = useIpadEditionPosterNavigation();
+  useEffect(() => {
+    if (!phone) return;
+    const controller = new AbortController();
+    setGenreLoading(true);
+    void (async () => {
+      for (let i = 0; i < phoneGenres.length; i += 3) {
+        if (controller.signal.aborted) return;
+        await Promise.all(phoneGenres.slice(i, i + 3).map(async ([, id]) => {
+          try {
+            const response = await fetch('/api/tmdb/discover?type=movie&region=GLOBAL&genre=' + id, { signal: controller.signal });
+            if (!response.ok) return;
+            const data = await response.json() as { items?: DoubanItem[] };
+            if (!controller.signal.aborted && Array.isArray(data.items)) setGenreItems(prev => ({ ...prev, [id]: data.items! }));
+          } catch { /* Missing artwork remains a labeled fallback. */ }
+        }));
+      }
+      if (!controller.signal.aborted) setGenreLoading(false);
+    })();
+    return () => controller.abort();
+  }, [phone]);
   useEffect(() => {
     setPhone(/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent));
     const update = () => setScrolled(window.scrollY > 48 || (document.scrollingElement?.scrollTop ?? 0) > 48);
@@ -56,6 +83,7 @@ function IpadSearchContent() {
   const runSearch = async (term: string) => {
     const value = term.trim().slice(0, 50);
     setQuery(value);
+    setGenre(null);
     activeController.current?.abort();
     const currentRequest = ++requestId.current;
     activeController.current = null;
@@ -181,7 +209,11 @@ function IpadSearchContent() {
         {query ? <button type="button" onClick={() => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(''); setResults([]); setError(''); setWarning(''); setHasSearched(false); router.replace('/ipad-edition/search'); }} aria-label="清空搜索">{phone ? "×" : "清空"}</button> : null}
         <button type="submit" className="ipad-search-submit" disabled={loading || !query.trim()}>{loading ? '搜索中…' : '搜索'}</button>
       </form>
-      {!query.trim() ? (
+      {!query.trim() && phone ? (
+        <section className="phone-genre-area" aria-label="影视分类">
+          {genre === null ? <div className="phone-genre-grid">{phoneGenres.map(([label, id]) => <button key={id} type="button" onClick={() => setGenre(id)}>{genreItems[id]?.[0]?.cover && <PosterRenderer variant="poster" url={genreItems[id][0].cover} mode={imageProxyMode} customProxy={customImageProxy} alt="" />}<strong>{label}</strong></button>)}</div> : <><button type="button" className="phone-genre-back" onClick={() => setGenre(null)}>‹ 全部分类</button><h2>{phoneGenres.find(([, id]) => id === genre)?.[0]}</h2><div className="phone-genre-grid">{(genreItems[genre] ?? []).map(item => <button type="button" key={item.id} onClick={() => openPoster(item)} aria-label={item.title}><PosterRenderer variant="poster" url={item.cover} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title} /><strong>{item.title}</strong></button>)}</div>{!genreItems[genre]?.length && <p role="status">{genreLoading ? '加载中…' : '分类暂不可用，请稍后刷新重试。'}</p>}{posterError && <p role="alert">{posterError}</p>}</>}
+        </section>
+      ) : !query.trim() ? (
         <section className="ipad-edition__category-area">
           <div className="ipad-edition__section-heading"><div><p className="ipad-edition__eyebrow">BROWSE BY GENRE</p><h2>热门分类</h2></div></div>
           <div className="ipad-edition__category-grid">{categories.map(([label, term]) => <button key={label} type="button" data-friday-material={preferences.material} onClick={() => void runSearch(term)}><span>{label}</span><small>探索相关影片</small><b aria-hidden="true">↗</b></button>)}</div>
