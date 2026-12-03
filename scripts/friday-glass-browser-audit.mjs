@@ -65,7 +65,7 @@ async function checkAppearance(viewport, colorScheme) {
         }
       });
       assert.equal(await button.getAttribute('aria-expanded'), 'true', 'Content height changes must preserve the open sidebar');
-      assert.equal(await capsule.locator('.friday-glass-selection').evaluate((el) => el.getAnimations().length), 0);
+      assert.equal(await capsule.locator('.friday-drag-selection__lens').evaluate((el) => el.getAnimations().length), 0);
       await page.keyboard.press('Escape');
       await sidebar.waitFor({ state: 'hidden' });
     }
@@ -104,12 +104,12 @@ async function checkMotion() {
   try {
     await page.goto(new URL('/ipad-edition/search', candidate).href);
     const capsule = page.locator('.ipad-nav__topbar-inner');
-    const marker = capsule.locator('.friday-glass-selection');
+    const marker = capsule.locator('.friday-drag-selection__lens');
     await marker.waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.fridayMotion === 'full');
     // Capture the animation before its short lifetime elapses, even on a busy runner.
     const motion = await capsule.evaluate((element) => new Promise((resolve) => {
-      const highlight = element.querySelector('.friday-glass-selection');
+      const highlight = element.querySelector('.friday-drag-selection__lens');
       const intervals = [];
       let previous;
       const observe = (timestamp) => {
@@ -131,6 +131,70 @@ async function checkMotion() {
     results.push({ route: '/ipad-edition/search', motion });
   } finally {
     await page.close();
+  }
+}
+
+/** A direct pointer drag follows the lens and activates only after release. */
+async function checkDraggableNavigation() {
+  const desktop = await browser.newPage({ viewport: { width: 1194, height: 834 }, reducedMotion: 'no-preference' });
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await desktop.goto(new URL('/ipad-edition', candidate).href);
+    const bar = desktop.locator('.ipad-nav__topbar-inner');
+    const lens = bar.locator('.friday-drag-selection__lens');
+    await lens.waitFor();
+    const material = await bar.evaluate(element => {
+      const css = getComputedStyle(element);
+      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter, width: element.getBoundingClientRect().width };
+    });
+    assert(material.background.includes('0.01'), 'Desktop navigation must retain the 1% material');
+    assert(material.blur.includes('blur(1px)') && material.blur.includes('115%'), 'Desktop blur/saturation differ from locked 1px/115%');
+    const r = await bar.boundingBox();
+    assert(r);
+    const center = (index) => r.x + (index + .5) * (r.width / 4);
+    const y = r.y + r.height / 2;
+    await desktop.mouse.move(center(1), y);
+    await desktop.mouse.down();
+    for (let i = 1; i <= 6; i++) await desktop.mouse.move(center(1) + (center(2) - center(1)) * (i / 6), y);
+    const during = await lens.evaluate(el => Number.parseFloat(el.style.left));
+    assert(during > 37.5 && during < 62.6, 'Desktop highlight must follow the pointer before release');
+    assert.equal(new URL(desktop.url()).pathname, '/ipad-edition', 'Dragging cannot navigate before release');
+    await desktop.mouse.up();
+    await desktop.waitForURL('**/ipad-edition/search');
+    const snapped = await lens.evaluate(el => Number.parseFloat(el.style.left));
+    assert(Math.abs(snapped - 62.5) < .1, 'Desktop selected lens must snap to search center');
+
+    await mobile.goto(new URL('/', candidate).href);
+    const dock = mobile.locator('body > nav.v4-mobile-tabbar');
+    await dock.waitFor({ state: 'visible' });
+    const mobileLens = dock.locator('.friday-drag-selection__lens');
+    await mobileLens.waitFor();
+    const mobileStyle = await dock.evaluate(element => {
+      const css = getComputedStyle(element);
+      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter, width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height };
+    });
+    assert(mobileStyle.background.includes('0.06'), 'Mobile navigation must retain the 6% material');
+    assert(mobileStyle.blur.includes('blur(4px)') && mobileStyle.blur.includes('105%'), 'Mobile blur/saturation differ from locked 4px/105%');
+    assert(Math.abs(mobileStyle.height - 58) < 1, 'Mobile dock must be 58px tall');
+    const m = await dock.boundingBox();
+    assert(m);
+    const fromX = m.x + m.width / 8, toX = m.x + m.width * 3 / 8, my = m.y + m.height / 2;
+    const touch = await mobile.context().newCDPSession(mobile);
+    try {
+      const point = (x) => ({ x, y: my, id: 1 });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(fromX)] });
+      for (let i = 1; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(fromX + (toX - fromX) * i / 6)] });
+      assert.equal(new URL(mobile.url()).pathname, '/', 'Mobile drag cannot navigate before release');
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await mobile.waitForURL('**/search');
+      assert.equal(await mobileLens.evaluate(el => Math.round(Number.parseFloat(el.style.left) * 10) / 10), 37.5);
+    } finally {
+      await touch.detach();
+    }
+    results.push({ route: 'Friday draggable navigation', desktop: material, mobile: mobileStyle, desktopSnap: snapped });
+  } finally {
+    await desktop.close();
+    await mobile.close();
   }
 }
 
@@ -274,6 +338,7 @@ try {
     }
   }
   await checkMotion();
+  await checkDraggableNavigation();
   await checkV12GlassLab();
   if (mediaPath) {
     const body = await fs.readFile(mediaPath);
