@@ -574,3 +574,6 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
 
 html body > nav.friday-ipad-mobile-dock { z-index: 1000 !important; visibility: visible !important; }
 @media (prefers-reduced-transparency: reduce) { html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] { background: Canvas !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } }
+
+/* Confirmed mobile selection color; frozen material values unchanged. */
+html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] > a.is-active { color: #64D2FF !important; }
