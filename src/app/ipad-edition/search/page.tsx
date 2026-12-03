@@ -18,6 +18,16 @@ function IpadSearchContent() {
   const router = useRouter();
   const initial = params.get('q') ?? '';
   const [query, setQuery] = useState(initial);
+  const [phone, setPhone] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const composing = useRef(false);
+  useEffect(() => {
+    setPhone(/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent));
+    const update = () => setScrolled(window.scrollY > 48 || (document.scrollingElement?.scrollTop ?? 0) > 48);
+    window.addEventListener('scroll', update, true);
+    update();
+    return () => window.removeEventListener('scroll', update, true);
+  }, []);
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -154,22 +164,22 @@ function IpadSearchContent() {
   ];
 
   return (
-    <div className="ipad-edition__page ipad-edition__search-page">
+    <div className="ipad-edition__page ipad-edition__search-page" data-phone-search={phone ? "true" : undefined} data-search-scrolled={scrolled ? "true" : "false"}>
       <header className="ipad-edition__page-heading">
         <p className="ipad-edition__eyebrow">DISCOVER SOMETHING NEW</p>
-        <h1>搜索与发现</h1>
+        <h1>{phone ? "搜索" : "搜索与发现"}</h1>
         <p>跨已启用的点播源搜索电影、剧集与动画。</p>
       </header>
-      <form className="ipad-edition__search-form" data-friday-material={preferences.material} onSubmit={(event) => { event.preventDefault(); void runSearch(query); }}>
+      <form className="ipad-edition__search-form" data-friday-material={preferences.material} onSubmit={(event) => { event.preventDefault(); if (!composing.current) { void runSearch(query); if (phone && document.activeElement instanceof HTMLElement) document.activeElement.blur(); } }}>
         <span aria-hidden="true">
           <svg viewBox="0 0 24 24">
             <circle cx="10.8" cy="10.8" r="6.7" />
             <path d="m15.8 15.8 4.2 4.2" />
           </svg>
         </span>
-        <input value={query} maxLength={50} onChange={(event) => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(event.target.value); setHasSearched(false); setResults([]); setError(''); setWarning(''); if (!event.target.value.trim() && initial) { ownUrlUpdate.current = ''; router.replace('/ipad-edition/search', { scroll: false }); } }} placeholder="搜索片名、演员或关键词…" aria-label="搜索影视内容" />
-        {query ? <button type="button" onClick={() => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(''); setResults([]); setError(''); setWarning(''); setHasSearched(false); router.replace('/ipad-edition/search'); }}>清空</button> : null}
-        <button type="submit" disabled={loading || !query.trim()}>{loading ? '搜索中…' : '搜索'}</button>
+        <input value={query} maxLength={50} onChange={(event) => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(event.target.value); setHasSearched(false); setResults([]); setError(''); setWarning(''); if (!event.target.value.trim() && initial) { ownUrlUpdate.current = ''; router.replace('/ipad-edition/search', { scroll: false }); } }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} enterKeyHint="search" placeholder={phone ? "节目、电影等" : "搜索片名、演员或关键词…"} aria-label="搜索影视内容" />
+        {query ? <button type="button" onClick={() => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(''); setResults([]); setError(''); setWarning(''); setHasSearched(false); router.replace('/ipad-edition/search'); }} aria-label="清空搜索">{phone ? "×" : "清空"}</button> : null}
+        <button type="submit" className="ipad-search-submit" disabled={loading || !query.trim()}>{loading ? '搜索中…' : '搜索'}</button>
       </form>
       {!query.trim() ? (
         <section className="ipad-edition__category-area">
