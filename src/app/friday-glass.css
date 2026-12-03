@@ -381,7 +381,7 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
   .friday-drag-selection__lens { transition: none !important; }
 }
 @media (max-width: 700px) {
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
     position: fixed !important;
     inset: auto auto max(8px, env(safe-area-inset-bottom, 0px)) 50% !important;
     top: auto !important;
@@ -413,14 +413,14 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
     overflow: hidden !important;
     isolation: isolate !important;
   }
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .liquid-glass-engine-slot,
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-v12-canvas-wrap,
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]::before,
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]::after {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .liquid-glass-engine-slot,
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-v12-canvas-wrap,
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]::before,
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]::after {
     display: none !important;
   }
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a,
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a.is-active {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a,
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a.is-active {
     position: relative !important;
     z-index: 2 !important;
     display: flex !important;
@@ -442,26 +442,26 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
     color: #fff !important;
     transform: none !important;
   }
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > svg {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > svg {
     width: 20px !important;
     height: 20px !important;
     stroke: currentColor !important;
     fill: none !important;
     filter: none !important;
   }
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > span {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > span {
     color: inherit !important;
     font-size: 10px !important;
     line-height: 1.1 !important;
   }
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > i { display: none !important; }
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] .friday-drag-selection__lens {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > i { display: none !important; }
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] .friday-drag-selection__lens {
     background: rgba(255, 255, 255, .22);
     border: 1px solid rgba(255, 255, 255, .02);
   }
 }
 @media (max-width: 700px) and (prefers-reduced-transparency: reduce) {
-  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
     background: Canvas !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
