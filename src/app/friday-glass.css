@@ -421,7 +421,9 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
     display: none !important;
   }
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a,
-  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a.is-active {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a.is-active,
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a:hover,
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a:active {
     position: relative !important;
     z-index: 2 !important;
     display: flex !important;
