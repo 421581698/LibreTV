@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
+import { FridayDraggableSelection } from '@/components/friday/FridayDraggableSelection';
 
 const tabs = [
   { href: '/', label: '首页', icon: 'home' },
@@ -46,6 +47,7 @@ export function MobileTabBar() {
       className="v4-mobile-tabbar"
       aria-label="底部导航"
     >
+      <FridayDraggableSelection activeIndex={Math.max(0, tabs.findIndex((tab) => tab.href === activeTab))} destinations={tabs} />
       {tabs.map((tab) => {
         const active = tab.href === activeTab;
         return (

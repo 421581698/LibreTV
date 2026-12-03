@@ -1,0 +1,79 @@
+'use client';
+
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useRouter } from 'next/navigation';
+
+type Destination = { href?: string; onSelect?: () => void };
+
+interface FridayDraggableSelectionProps {
+  activeIndex: number;
+  destinations: readonly Destination[];
+  className?: string;
+}
+
+/** Pointer-following Friday lens: no navigation until release, then snap to one target. */
+export function FridayDraggableSelection({ activeIndex, destinations, className = '' }: FridayDraggableSelectionProps) {
+  const router = useRouter();
+  const count = destinations.length;
+  const selected = Math.max(0, Math.min(count - 1, activeIndex));
+  const [position, setPosition] = useState(selected);
+  const current = useRef(selected);
+  const gesture = useRef<{ pointerId: number; startX: number; startPosition: number; moved: boolean } | null>(null);
+
+  useEffect(() => {
+    if (gesture.current) return;
+    current.current = selected;
+    setPosition(selected);
+  }, [selected]);
+
+  const show = (next: number) => {
+    const clamped = Math.max(0, Math.min(count - 1, next));
+    current.current = clamped;
+    setPosition(clamped);
+  };
+
+  const start = (event: PointerEvent<HTMLSpanElement>) => {
+    if (event.button !== 0 || !event.isPrimary || !count) return;
+    gesture.current = { pointerId: event.pointerId, startX: event.clientX, startPosition: current.current, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const move = (event: PointerEvent<HTMLSpanElement>) => {
+    const state = gesture.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    const bar = event.currentTarget.parentElement;
+    const width = bar?.getBoundingClientRect().width ?? 0;
+    if (!width) return;
+    const delta = event.clientX - state.startX;
+    if (Math.abs(delta) > 7) state.moved = true;
+    if (state.moved) show(state.startPosition + delta / width * count);
+  };
+
+  const finish = (event: PointerEvent<HTMLSpanElement>, cancelled: boolean) => {
+    const state = gesture.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    gesture.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    const targetIndex = cancelled || !state.moved ? selected : Math.round(current.current);
+    show(targetIndex);
+    if (cancelled || !state.moved) return;
+    const target = destinations[targetIndex];
+    if (target?.onSelect) target.onSelect();
+    else if (target?.href) router.push(target.href);
+  };
+
+  if (count !== 4) return null;
+  return (
+    <span className={`friday-drag-selection ${className}`.trim()} aria-hidden="true">
+      <span
+        className="friday-drag-selection__lens"
+        data-dragging={gesture.current ? 'true' : 'false'}
+        style={{ left: `${(position + 0.5) / count * 100}%` }}
+        onPointerDown={start}
+        onPointerMove={move}
+        onPointerUp={(event) => finish(event, false)}
+        onPointerCancel={(event) => finish(event, true)}
+      />
+    </span>
+  );
+}

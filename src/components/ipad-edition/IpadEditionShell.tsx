@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { FridayGlassSelection } from '@/components/friday/FridayGlassSelection';
+import { FridayDraggableSelection } from '@/components/friday/FridayDraggableSelection';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
 import { attachEnvironmentEngine } from '@/lib/ipad-edition/environment-engine';
 import { resolveIpadNavigationLayout } from '@/lib/ipad-edition/container';
@@ -192,6 +192,14 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
   const activeHref = allNavigation.find((item) => item.href !== '/ipad-edition' && pathname.startsWith(item.href))?.href
     ?? (pathname === '/ipad-edition' ? '/ipad-edition' : '');
 
+  const glassDestinations = [
+    { onSelect: () => setSidebarOpen((open) => !open) },
+    { href: '/ipad-edition' },
+    { href: '/ipad-edition/search' },
+    { href: '/ipad-edition/library' },
+  ];
+  const glassIndex = sidebarOpen ? 0 : activeHref === '/ipad-edition/search' ? 2 : activeHref === '/ipad-edition/library' ? 3 : 1;
+
   return (
     <div
       ref={environmentRootRef}
@@ -292,7 +300,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
         {!isChromeHidden && (
           <header className="ipad-nav__topbar">
             <LiquidGlassSurface as="div" disableEngine variant="dock" cornerRadius={999} className="ipad-nav__topbar-inner">
-              <FridayGlassSelection selection={sidebarOpen ? 'sidebar' : activeHref} />
+              <FridayDraggableSelection activeIndex={glassIndex} destinations={glassDestinations} />
               <button
                 ref={menuButtonRef}
                 className={`ipad-nav__capsule-action ipad-nav__menu-button${sidebarOpen ? ' is-active' : ''}`}

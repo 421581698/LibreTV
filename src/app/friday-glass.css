@@ -349,3 +349,121 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
   }
   html .friday-v12-canvas-wrap { display: none !important; }
 }
+
+
+/* Frozen Friday mobile navigation: separate from the desktop/iPad four-icon capsule.
+   Only the existing bottom dock is affected. Other Friday surfaces are unchanged. */
+.friday-drag-selection {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.friday-drag-selection__lens {
+  position: absolute;
+  top: 50%;
+  width: calc(25% - 4px);
+  height: calc(100% - 6px);
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, .11);
+  border: 1px solid rgba(255, 255, 255, .24);
+  box-shadow: none;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: left 280ms cubic-bezier(.2, .8, .2, 1);
+}
+.friday-drag-selection__lens[data-dragging="true"] { transition: none; cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) {
+  .friday-drag-selection__lens { transition: none !important; }
+}
+@media (max-width: 700px) {
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
+    position: fixed !important;
+    inset: auto auto max(8px, env(safe-area-inset-bottom, 0px)) 50% !important;
+    top: auto !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    align-items: center !important;
+    gap: 0 !important;
+    width: 96% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 58px !important;
+    min-height: 58px !important;
+    max-height: 58px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 1px solid rgba(255, 255, 255, .02) !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, .06) !important;
+    background-color: rgba(255, 255, 255, .06) !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: blur(4px) saturate(105%) !important;
+    backdrop-filter: blur(4px) saturate(105%) !important;
+    box-shadow: none !important;
+    transform: translateX(-50%) !important;
+    translate: none !important;
+    overflow: hidden !important;
+    isolation: isolate !important;
+  }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .liquid-glass-engine-slot,
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-v12-canvas-wrap,
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]::before,
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]::after {
+    display: none !important;
+  }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a,
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a.is-active {
+    position: relative !important;
+    z-index: 2 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    transform: none !important;
+  }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > svg {
+    width: 20px !important;
+    height: 20px !important;
+    stroke: currentColor !important;
+    fill: none !important;
+    filter: none !important;
+  }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > span {
+    color: inherit !important;
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+  }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > i { display: none !important; }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] .friday-drag-selection__lens {
+    background: rgba(255, 255, 255, .22);
+    border: 1px solid rgba(255, 255, 255, .02);
+  }
+}
+@media (max-width: 700px) and (prefers-reduced-transparency: reduce) {
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
+    background: Canvas !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
