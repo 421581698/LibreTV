@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
 import { combineRegionalTrending, type TrendingCandidate } from '@/lib/ipad-edition/home-trending';
+import { fetchLicensedRankings, rankWithLicensedSignals } from '@/lib/ipad-edition/licensed-douban-rankings';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,7 @@ interface HomeTrendingResponse {
   movies: ReturnType<typeof combineRegionalTrending>;
   series: ReturnType<typeof combineRegionalTrending>;
   source: 'tmdb';
+  rankingSource: 'tmdb' | 'licensed-douban-tmdb';
   updatedAt: string;
   stale: boolean;
 }
@@ -80,7 +82,23 @@ async function fetchCurrentRankings(): Promise<HomeTrendingResponse> {
     candidates(get(2), imageBase, true), candidates(get(3), imageBase, true),
   );
   if (!movies.length && !series.length) throw new Error('TMDB_TRENDING_EMPTY');
-  return { movies, series, source: 'tmdb', updatedAt: new Date().toISOString(), stale: false };
+
+  // An explicitly licensed, fresh, externally normalized Douban ranking can
+  // promote exact-matched TMDB titles. When absent or invalid, we retain the
+  // real TMDB trend ranking and never claim a Douban score.
+  const licensed = await fetchLicensedRankings().catch(() => null);
+  const licensedMatches = licensed
+    ? movies.some((item) => licensed.movies.some((rank) => rank.tmdbId === item.id)) ||
+      series.some((item) => licensed.series.some((rank) => rank.tmdbId === item.id))
+    : false;
+  return {
+    movies: licensed ? rankWithLicensedSignals(movies, licensed.movies) : movies,
+    series: licensed ? rankWithLicensedSignals(series, licensed.series) : series,
+    source: 'tmdb',
+    rankingSource: licensedMatches ? 'licensed-douban-tmdb' : 'tmdb',
+    updatedAt: new Date().toISOString(),
+    stale: false,
+  };
 }
 
 export async function GET(req: Request) {
