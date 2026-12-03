@@ -97,7 +97,9 @@ export async function GET(req: Request) {
 
   const tag = ['热门', '最新', '高分'].includes(params.get('tag') || '') ? params.get('tag')! : '热门';
   const page = Math.min(500, Math.max(1, Number.parseInt(params.get('page') || '1', 10) || 1));
-  const cacheKey = `tmdb:discover:${mediaType}:${country}:${region || 'origin'}:${tag}:${page}`;
+  const genre = params.get('genre') || '';
+  if (genre && !/^\d{1,5}$/.test(genre)) return NextResponse.json({ error: '分类无效' }, { status: 400 });
+  const cacheKey = `tmdb:discover:${mediaType}:${country}:${region || 'origin'}:${tag}:${page}${genre ? ':' + genre : ''}`;
   const cached = getCache<{ items: unknown[]; page: number; totalPages: number; country: string; mediaType: string }>(cacheKey);
   if (cached) return NextResponse.json(cached, { headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' } });
 
@@ -109,6 +111,7 @@ export async function GET(req: Request) {
       sort_by: region && region !== 'GLOBAL' && mediaType === 'movie' ? 'primary_release_date.desc' : sortForTag(tag, mediaType),
       page: String(page),
       include_adult: 'false',
+      ...(genre ? { with_genres: genre } : {}),
     };
     if (tag === '高分') query['vote_count.gte'] = '100';
     if (region && region !== 'GLOBAL' && mediaType === 'movie') {
