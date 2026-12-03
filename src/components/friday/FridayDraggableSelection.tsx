@@ -17,6 +17,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
   const count = destinations.length;
   const selected = Math.max(0, Math.min(count - 1, activeIndex));
   const [position, setPosition] = useState(selected);
+  const [dragging, setDragging] = useState(false);
   const current = useRef(selected);
   const gesture = useRef<{ pointerId: number; startX: number; startPosition: number; moved: boolean } | null>(null);
 
@@ -35,6 +36,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
   const start = (event: PointerEvent<HTMLSpanElement>) => {
     if (event.button !== 0 || !event.isPrimary || !count) return;
     gesture.current = { pointerId: event.pointerId, startX: event.clientX, startPosition: current.current, moved: false };
+    setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -53,6 +55,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     const state = gesture.current;
     if (!state || state.pointerId !== event.pointerId) return;
     gesture.current = null;
+    setDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     const targetIndex = cancelled || !state.moved ? selected : Math.round(current.current);
     show(targetIndex);
@@ -69,7 +72,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     <span className={`friday-drag-selection ${className}`.trim()} aria-hidden="true">
       <span
         className="friday-drag-selection__lens"
-        data-dragging={gesture.current ? 'true' : 'false'}
+        data-dragging={dragging ? 'true' : 'false'}
         style={{ left: `${(position + 0.5) / count * 100}%` }}
         onPointerDown={start}
         onPointerMove={move}
