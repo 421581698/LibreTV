@@ -718,23 +718,36 @@ jobs:
                   const navigationRadius = Number.parseFloat(navigationStyle?.borderTopLeftRadius ?? '0');
                   const navigationBackdropFilter = navigationStyle?.backdropFilter ?? 'none';
                   const navigationWebkitBackdropFilter = navigationStyle?.webkitBackdropFilter ?? 'none';
+                  const alpha = Number(navigationBackground.match(/rgba?\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)?.[1] ?? 1);
+                  const navigationRect = navigationSurface?.getBoundingClientRect();
+                  const selectedIcon = navigationSurface?.querySelector('.ipad-nav__capsule-action.is-active');
+                  const selectedIconColor = selectedIcon ? getComputedStyle(selectedIcon).color : '';
+                  // The approved top dock stays transparent across both color schemes.
+                  // Validate real material numbers rather than requiring opaque theme tint.
+                  const filter = navigationBackdropFilter !== 'none' ? navigationBackdropFilter : navigationWebkitBackdropFilter;
                   const theme = {
                     navigationPresent: Boolean(navigationSurface),
                     navigationBackground,
                     navigationBackgroundLuminance,
+                    navigationAlpha: alpha,
                     navigationBorder: navigationStyle?.borderTopColor ?? '',
                     navigationRadius,
                     navigationBackdropFilter,
                     navigationWebkitBackdropFilter,
                     navColor,
                     navTextLuminance,
-                    validForRequestedScheme: scheme === 'light'
-                      ? navigationBackgroundLuminance !== null && navigationBackgroundLuminance > 0.72 &&
-                        navTextLuminance !== null && navTextLuminance < 0.3
-                      : navigationBackgroundLuminance !== null && navigationBackgroundLuminance < 0.08 &&
-                        navTextLuminance !== null && navTextLuminance > 0.7,
-                    navigationBlurValid: navigationBackdropFilter.includes('blur(') || navigationWebkitBackdropFilter.includes('blur('),
-                    navigationGeometryValid: navigationRadius >= 14 && Boolean(navigationStyle?.borderTopColor),
+                    selectedIconColor,
+                    validForRequestedScheme: Math.abs(alpha - .01) < .002 &&
+                      navTextLuminance !== null && navTextLuminance > .7 &&
+                      /100,\s*210,\s*255/.test(selectedIconColor),
+                    navigationBlurValid: filter.includes('blur(1px)') &&
+                      (filter.includes('115%') || filter.includes('1.15')),
+                    navigationGeometryValid: navigationRadius >= 20 &&
+                      Boolean(navigationStyle?.borderTopColor) &&
+                      Boolean(navigationRect) &&
+                      Math.abs(navigationRect.height - 45) <= 1 &&
+                      Math.abs(navigationRect.width - innerWidth * .73) <= 2 &&
+                      Math.abs(navigationRect.left + navigationRect.width / 2 - innerWidth / 2) <= 2,
                   };
                   const slots = Array.from(document.querySelectorAll('[data-ipad-poster-slot]'));
                   const posterChecks = slots.map(slot => {
@@ -936,16 +949,16 @@ jobs:
                 } else {
                   const light = themeBaselines[themeKey];
                   metrics.themeDifference = light ? {
-                    navigationBackgroundChanged: light.navigationBackground !== metrics.theme.navigationBackground,
-                    navigationColorChanged: light.navColor !== metrics.theme.navColor,
+                    navigationBackgroundLocked: light.navigationBackground === metrics.theme.navigationBackground,
+                    navigationColorLocked: light.navColor === metrics.theme.navColor,
                     navigationBlurPresentInBothThemes: light.navigationBlurValid && metrics.theme.navigationBlurValid,
                   } : null;
                   metrics.themePairValid = Boolean(light && light.validForRequestedScheme && metrics.theme.validForRequestedScheme &&
                     light.navigationPresent && metrics.theme.navigationPresent &&
                     light.navigationBlurValid && metrics.theme.navigationBlurValid &&
                     light.navigationGeometryValid && metrics.theme.navigationGeometryValid &&
-                    metrics.themeDifference.navigationBackgroundChanged &&
-                    metrics.themeDifference.navigationColorChanged &&
+                    metrics.themeDifference.navigationBackgroundLocked &&
+                    metrics.themeDifference.navigationColorLocked &&
                     metrics.themeDifference.navigationBlurPresentInBothThemes);
                 }
                 // Force every poster slot through a real paint/decode cycle before the
