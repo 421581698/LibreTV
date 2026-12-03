@@ -16,13 +16,6 @@ const HERO_SIZE = 5;
 const LATEST_RELEASE_RAIL_SIZE = 30;
 const SECONDARY_RAIL_ROOT_MARGIN = '220px 0px';
 
-async function fetchRegionalMovieSearch(query: string, region: 'US' | 'CN', signal?: AbortSignal): Promise<{ items: DoubanItem[] }> {
-  const params = new URLSearchParams({ query, region });
-  const response = await fetch('/api/tmdb/search?' + params.toString(), { signal });
-  if (!response.ok) throw new Error('TMDB 影片检索暂时不可用');
-  return response.json() as Promise<{ items: DoubanItem[] }>;
-}
-
 function mergeLatestRegionalReleases(usItems: DoubanItem[], cnItems: DoubanItem[]): DoubanItem[] {
   const byId = new Map<string, DoubanItem>();
   for (const item of [...usItems, ...cnItems]) {
@@ -140,33 +133,6 @@ export function IpadEditionHome() {
     enabled: releasesVisible,
   });
 
-  // Exact-title lookups keep notable recent releases from being omitted when
-  // TMDB's popularity/release-date discovery page is crowded.
-  const spiderManUS = useQuery({
-    queryKey: ['ipad-edition-release-title', 'spider-man-brand-new-day', 'US'],
-    queryFn: ({ signal }) => fetchRegionalMovieSearch('Spider-Man: Brand New Day', 'US', signal),
-    staleTime: 60 * 60_000,
-    enabled: releasesVisible,
-  });
-  const spiderManCN = useQuery({
-    queryKey: ['ipad-edition-release-title', 'spider-man-brand-new-day', 'CN'],
-    queryFn: ({ signal }) => fetchRegionalMovieSearch('Spider-Man: Brand New Day', 'CN', signal),
-    staleTime: 60 * 60_000,
-    enabled: releasesVisible,
-  });
-  const odysseyUS = useQuery({
-    queryKey: ['ipad-edition-release-title', 'the-odyssey', 'US'],
-    queryFn: ({ signal }) => fetchRegionalMovieSearch('The Odyssey', 'US', signal),
-    staleTime: 60 * 60_000,
-    enabled: releasesVisible,
-  });
-  const odysseyCN = useQuery({
-    queryKey: ['ipad-edition-release-title', 'the-odyssey', 'CN'],
-    queryFn: ({ signal }) => fetchRegionalMovieSearch('The Odyssey', 'CN', signal),
-    staleTime: 60 * 60_000,
-    enabled: releasesVisible,
-  });
-
   const calendar = useQuery({
     queryKey: ['ipad-edition-bangumi-calendar'],
     queryFn: ({ signal }) => api.bangumiCalendar(signal),
@@ -185,18 +151,8 @@ export function IpadEditionHome() {
   }, [trending.data, featured.data]);
 
   const latestItems = useMemo(
-    () => mergeLatestRegionalReleases(
-      [
-        ...(latestUS.data?.items ?? []),
-        ...(latestCN.data?.items ?? []),
-        ...(spiderManUS.data?.items ?? []),
-        ...(spiderManCN.data?.items ?? []),
-        ...(odysseyUS.data?.items ?? []),
-        ...(odysseyCN.data?.items ?? []),
-      ],
-      [],
-    ),
-    [latestUS.data, latestCN.data, spiderManUS.data, spiderManCN.data, odysseyUS.data, odysseyCN.data],
+    () => mergeLatestRegionalReleases(latestUS.data?.items ?? [], latestCN.data?.items ?? []),
+    [latestUS.data, latestCN.data],
   );
 
   const heroItems = useMemo(() => movieItems.slice(0, HERO_SIZE), [movieItems]);
@@ -290,7 +246,7 @@ export function IpadEditionHome() {
       <div ref={secondaryRoot} data-ipad-rail-priority="deferred" />
       {renderRail('ipad-popular-series', '热门剧集', (trending.data?.series.length ? trending.data.series : (series.data?.items ?? [])).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), (!secondaryVisible || trending.isLoading || series.isLoading), trending.isError && series.isError, async () => { await Promise.all([trending.refetch(), series.refetch()]); })}
       <div ref={releasesRoot} data-ipad-rail-priority="releases" />
-      {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, !releasesVisible || latestUS.isLoading || latestCN.isLoading || spiderManUS.isLoading || spiderManCN.isLoading || odysseyUS.isLoading || odysseyCN.isLoading, latestUS.isError && latestCN.isError && spiderManUS.isError && spiderManCN.isError && odysseyUS.isError && odysseyCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch(), spiderManUS.refetch(), spiderManCN.refetch(), odysseyUS.refetch(), odysseyCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
+      {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, !releasesVisible || latestUS.isLoading || latestCN.isLoading, latestUS.isError && latestCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
 
       <section className="ipad-edition__rail-section" id="ipad-anime-calendar" aria-labelledby="ipad-anime-title">
         <div className="ipad-edition__section-heading">
