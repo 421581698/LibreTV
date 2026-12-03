@@ -353,10 +353,12 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
 
 /* Frozen Friday mobile navigation: separate from the desktop/iPad four-icon capsule.
    Only the existing bottom dock is affected. Other Friday surfaces are unchanged. */
-.friday-drag-selection {
-  position: absolute;
+.liquid-glass > .friday-drag-selection {
+  /* Override generic direct-child positioning without creating a stacking
+     context: the lens stays behind icons and the handle receives pointers. */
+  position: absolute !important;
   inset: 0;
-  z-index: auto;
+  z-index: auto !important;
   pointer-events: none;
 }
 .friday-drag-selection__lens {
