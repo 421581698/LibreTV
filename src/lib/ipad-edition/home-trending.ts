@@ -14,8 +14,8 @@ export function rankTrendingCandidates(items: TrendingCandidate[]): TrendingCand
     .map((item, index) => ({
       item,
       score: (items.length - index) * 10 +
-        Math.min(10, Math.max(0, Number(item.rating) || 0)) * 1.4 +
-        Math.log10(Math.max(0, item.voteCount ?? 0) + 1) * 2,
+        Math.min(10, Math.max(0, Number(item.rating) || 0)) * 2 +
+        Math.log10(Math.max(0, item.voteCount ?? 0) + 1) * 3,
     }))
     .sort((a, b) => b.score - a.score)
     .map(({ item }) => item);
