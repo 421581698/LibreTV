@@ -56,7 +56,9 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     const targetIndex = cancelled || !state.moved ? selected : Math.round(current.current);
     show(targetIndex);
-    if (cancelled || !state.moved) return;
+    if (cancelled) return;
+    // A tap on the lens must preserve the active button action (notably close drawer).
+    if (!state.moved && !destinations[targetIndex]?.onSelect) return;
     const target = destinations[targetIndex];
     if (target?.onSelect) target.onSelect();
     else if (target?.href) router.push(target.href);
