@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { MobileTabBar } from '@/components/home/header/MobileTabBar';
 import { FridayDraggableSelection } from '@/components/friday/FridayDraggableSelection';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
 import { attachEnvironmentEngine } from '@/lib/ipad-edition/environment-engine';
@@ -73,6 +74,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cinemaScrolled, setCinemaScrolled] = useState(false);
   const [wideLayout, setWideLayout] = useState(false);
+  const [mobileWebsite, setMobileWebsite] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const environmentRootRef = useRef<HTMLDivElement | null>(null);
   const wideLayoutRef = useRef(false);
@@ -100,6 +102,9 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
     const root = environmentRootRef.current;
     if (!root) return;
     const updateLayout = () => {
+      // Safari desktop requests normally advertise Macintosh rather than iPhone.
+      // Do not use viewport width alone: desktop mode on a phone stays desktop.
+      setMobileWebsite(/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent));
       const expanded = resolveIpadNavigationLayout(root.getBoundingClientRect().width) === 'expanded';
       // Content and artwork can change the observed height after the drawer opens.
       // Only crossing the width breakpoint should reset navigation state.
@@ -297,7 +302,8 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
       )}
 
       <main className="ipad-edition__main">
-        {!isChromeHidden && (
+        {!isChromeHidden && mobileWebsite && <MobileTabBar ipadEdition />}
+        {!isChromeHidden && !mobileWebsite && (
           <header className="ipad-nav__topbar">
             <LiquidGlassSurface as="div" disableEngine variant="dock" cornerRadius={999} className="ipad-nav__topbar-inner">
               <FridayDraggableSelection activeIndex={glassIndex} destinations={glassDestinations} />
