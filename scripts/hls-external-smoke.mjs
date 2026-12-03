@@ -6,7 +6,11 @@
 const streams = {
   appleFmp4: 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8',
   muxAes128: 'https://test-streams.mux.dev/dai-discontinuity-deltatre/manifest.m3u8',
-  unifiedLive: 'https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8',
+  liveCandidates: [
+    'https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8',
+    'https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8',
+    'https://demo.unified-streaming.com/k8s/live/stable/scte35.isml/.m3u8',
+  ],
 };
 
 const timeoutMs = 10000;
@@ -95,8 +99,8 @@ async function verifyAes() {
   await seg.body?.cancel();
   pass('Mux DAI AES-128', 'AES-128 declaration, 16-byte key and encrypted media segment reachable (decryption is not asserted)');
 }
-async function verifyLive() {
-  const media = await resolveMedia(streams.unifiedLive);
+async function verifyLiveCandidate(url) {
+  const media = await resolveMedia(url);
   if (media.text.includes('#EXT-X-ENDLIST')) throw new Error('Expected a sliding live playlist, found ENDLIST');
   if (!/^#EXT-X-MEDIA-SEQUENCE:/m.test(media.text)) throw new Error('Live media sequence missing');
   const segments = media.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
@@ -104,7 +108,20 @@ async function verifyLive() {
   const latest = absolute(segments[segments.length - 1], media.finalUrl);
   const response = await get(latest, true);
   await response.body?.cancel();
-  pass('Unified Streaming Live', 'Sliding window and latest segment reachable');
+  pass('External HLS Live', `Sliding window and latest segment reachable: ${url}`);
+}
+
+async function verifyLive() {
+  const failures = [];
+  for (const url of streams.liveCandidates) {
+    try { await verifyLiveCandidate(url); return; }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(message);
+      console.warn('LIVE CANDIDATE FAILED: ' + url + ': ' + message);
+    }
+  }
+  throw new Error('All external live candidates failed: ' + failures.join('; '));
 }
 
 for (const [name, run] of Object.entries({ appleFmp4: verifyApple, muxAes128: verifyAes, unifiedLive: verifyLive })) {
