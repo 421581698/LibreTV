@@ -219,6 +219,29 @@ async function checkDraggableNavigation() {
   }
 }
 
+async function checkUnifiedIpadNavigation() {
+  for (const phone of [true, false]) {
+    const page = await browser.newPage({
+      viewport: { width: 440, height: 956 },
+      hasTouch: true,
+      userAgent: phone ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1' : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15',
+    });
+    try {
+      for (const suffix of ['', '/search', '/settings', '/library']) {
+        await page.goto(new URL('/ipad-edition' + suffix, candidate).href);
+        const dock = page.locator(phone ? 'nav.friday-ipad-mobile-dock' : '.ipad-nav__topbar-inner');
+        await dock.waitFor({ state: 'visible' });
+        assert.equal(await dock.count(), 1);
+        assert.equal(await page.locator(phone ? '.ipad-nav__topbar-inner' : 'nav.friday-ipad-mobile-dock').count(), 0);
+        const style = await dock.evaluate(el => ({ pointer: getComputedStyle(el).pointerEvents, height: el.getBoundingClientRect().height }));
+        assert.notEqual(style.pointer, 'none', 'Navigation must accept input on every route');
+        assert(Math.abs(style.height - (phone ? 58 : 45)) < 1, 'Frozen navigation height must match on every route');
+        if (phone) assert.equal(await dock.locator('a[aria-current="page"]').getAttribute('href'), '/ipad-edition' + suffix);
+      }
+    } finally { await page.close(); }
+  }
+}
+
 async function checkPlayback(url, body, verifyTouchSeek = false) {
   const page = await browser.newPage({ viewport: { width: 1194, height: 834 }, hasTouch: true });
   try {
@@ -360,6 +383,7 @@ try {
   }
   await checkMotion();
   await checkDraggableNavigation();
+  await checkUnifiedIpadNavigation();
   await checkV12GlassLab();
   if (mediaPath) {
     const body = await fs.readFile(mediaPath);
