@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
 
+const { fetchMock, posterMock } = vi.hoisted(() => ({
+  fetchMock: vi.fn(),
+  posterMock: vi.fn(),
+}));
 vi.mock('@/lib/api-guard', () => ({ guardRequest: vi.fn(() => null) }));
 vi.mock('@/lib/tmdb', () => ({
-  fetchTmdbJson: vi.fn(),
-  getTmdbPosterBase: vi.fn(),
+  fetchTmdbJson: fetchMock,
+  getTmdbPosterBase: posterMock,
 }));
-
-const fetchMock = vi.mocked(fetchTmdbJson);
-const posterMock = vi.mocked(getTmdbPosterBase);
 
 async function loadRoute() {
   // Module cache and in-flight request state must reset per scenario.
