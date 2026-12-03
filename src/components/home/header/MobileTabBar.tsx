@@ -21,8 +21,10 @@ function TabIcon({ name, active }: { name: (typeof tabs)[number]['icon']; active
   return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 21c.6-4 3.1-6 7.5-6s6.9 2 7.5 6" /></svg>;
 }
 
-export function MobileTabBar() {
-  const pathname = usePathname();
+export function MobileTabBar({ ipadEdition = false }: { ipadEdition?: boolean } = {}) {
+  const actualPathname = usePathname();
+  const pathname = ipadEdition ? (actualPathname || '/ipad-edition').replace(/^\/ipad-edition(?=\/|$)/, '').replace(/^\/library(?=\/|$)/, '/me') || '/' : actualPathname;
+  const destinations = ipadEdition ? tabs.map(tab => ({ ...tab, href: tab.href === '/' ? '/ipad-edition' : '/ipad-edition' + (tab.href === '/me' ? '/library' : tab.href) })) : tabs;
   const normalized = !pathname || pathname === '/' ? '/' : pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   const activeTab =
     normalized === '/' || normalized === '/detail' || normalized.startsWith('/detail/') ||
@@ -44,14 +46,14 @@ export function MobileTabBar() {
       interactive
       variant="dock"
       ambientTone={isHomepage ? 'dark' : undefined}
-      className="v4-mobile-tabbar"
+      className={`v4-mobile-tabbar${ipadEdition ? ' friday-ipad-mobile-dock' : ''}`}
       aria-label="底部导航"
     >
-      <FridayDraggableSelection activeIndex={Math.max(0, tabs.findIndex((tab) => tab.href === activeTab))} destinations={tabs} />
-      {tabs.map((tab) => {
+      <FridayDraggableSelection activeIndex={Math.max(0, tabs.findIndex((tab) => tab.href === activeTab))} destinations={destinations} />
+      {tabs.map((tab, index) => {
         const active = tab.href === activeTab;
         return (
-          <Link key={tab.href} href={tab.href} className={active ? 'is-active' : ''} aria-current={active ? 'page' : undefined}>
+          <Link key={tab.href} href={destinations[index].href} className={active ? 'is-active' : ''} aria-current={active ? 'page' : undefined}>
             <TabIcon name={tab.icon} active={active} />
             <span>{tab.label}</span>
             {active && <i aria-hidden="true" />}
