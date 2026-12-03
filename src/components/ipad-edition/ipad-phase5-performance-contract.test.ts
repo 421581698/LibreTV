@@ -8,11 +8,14 @@ const shell = readFileSync(resolve(process.cwd(), 'src/components/ipad-edition/I
 const optics = readFileSync(resolve(process.cwd(), 'src/components/friday/FridayNativeOptics.tsx'), 'utf8');
 
 describe('P5 iPad homepage and Friday no-regression contracts', () => {
-  it('keeps the hero query first and stages non-critical content, without changing visible labels', () => {
+  it('keeps the current trending query primary and stages non-critical content, without changing visible labels', () => {
+    expect(home).toContain("queryKey: ['ipad-edition-home-trending']");
     expect(home).toContain("queryKey: ['ipad-edition-home-featured', 'GLOBAL']");
+    expect(home).not.toContain('fetchRegionalMovieSearch');
     expect(home).toContain('enabled: secondaryVisible');
     expect(home).toContain('enabled: releasesVisible');
-    expect((home.match(/enabled: releasesVisible/g) ?? []).length).toBe(6);
+    // The live US and CN regional rails replace four hard-coded title queries.
+    expect((home.match(/enabled: releasesVisible/g) ?? []).length).toBe(2);
     expect(home).toContain("renderRail('ipad-popular-movies', '今日热门'");
     expect(home).toContain("renderRail('ipad-popular-series', '热门剧集'");
     expect(home).toContain("renderRail('ipad-new-releases', '美国 · 中国最新上映'");
