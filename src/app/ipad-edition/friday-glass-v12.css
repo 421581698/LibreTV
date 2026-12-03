@@ -91,6 +91,10 @@ html[data-friday-playback="protected"] .ipad-edition[data-ipad-player="true"] .l
   height: 45px !important;
   transform: translateX(-50%) !important;
 }
+.ipad-edition[data-ipad-edition="true"][data-ipad-home="true"] .ipad-nav__topbar-inner.liquid-glass,
+.ipad-edition[data-ipad-edition="true"][data-ipad-home="true"][data-environment="dark"] .ipad-nav__topbar-inner.liquid-glass,
+.ipad-edition[data-ipad-edition="true"][data-ipad-home="true"][data-ipad-scrolled="true"] .ipad-nav__topbar-inner.liquid-glass,
+.ipad-edition[data-ipad-edition="true"][data-ipad-home="true"][data-environment="dark"][data-ipad-scrolled="true"] .ipad-nav__topbar-inner.liquid-glass,
 .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner.liquid-glass {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
