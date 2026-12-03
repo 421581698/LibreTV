@@ -356,12 +356,13 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
 .friday-drag-selection {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: auto;
   pointer-events: none;
 }
 .friday-drag-selection__lens {
   position: absolute;
   top: 50%;
+  z-index: 1;
   width: calc(25% - 4px);
   height: calc(100% - 6px);
   transform: translate(-50%, -50%);
@@ -370,15 +371,29 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
   background: rgba(255, 255, 255, .11);
   border: 1px solid rgba(255, 255, 255, .24);
   box-shadow: none;
+  pointer-events: none;
+  transition: left 280ms cubic-bezier(.2, .8, .2, 1);
+}
+.friday-drag-selection__handle {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  width: calc(25% - 4px);
+  height: calc(100% - 6px);
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: transparent;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
   cursor: grab;
   transition: left 280ms cubic-bezier(.2, .8, .2, 1);
 }
-.friday-drag-selection__lens[data-dragging="true"] { transition: none; cursor: grabbing; }
+.friday-drag-selection__lens[data-dragging="true"],
+.friday-drag-selection__handle[data-dragging="true"] { transition: none; }
+.friday-drag-selection__handle[data-dragging="true"] { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
-  .friday-drag-selection__lens { transition: none !important; }
+  .friday-drag-selection__lens, .friday-drag-selection__handle { transition: none !important; }
 }
 @media (max-width: 700px) {
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {

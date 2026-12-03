@@ -74,6 +74,11 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
         className="friday-drag-selection__lens"
         data-dragging={dragging ? 'true' : 'false'}
         style={{ left: `${(position + 0.5) / count * 100}%` }}
+      />
+      <span
+        className="friday-drag-selection__handle"
+        data-dragging={dragging ? 'true' : 'false'}
+        style={{ left: `${(position + 0.5) / count * 100}%` }}
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={(event) => finish(event, false)}
