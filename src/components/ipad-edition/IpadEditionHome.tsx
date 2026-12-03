@@ -46,6 +46,20 @@ function mergeLatestRegionalReleases(usItems: DoubanItem[], cnItems: DoubanItem[
   );
 }
 
+interface HomeTrendingResponse {
+  movies: DoubanItem[];
+  series: DoubanItem[];
+  source: 'tmdb';
+  updatedAt: string;
+  stale: boolean;
+}
+
+async function fetchHomeTrending(signal?: AbortSignal): Promise<HomeTrendingResponse> {
+  const response = await fetch('/api/ipad-edition/trending', { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('当前热榜暂时不可用');
+  return response.json() as Promise<HomeTrendingResponse>;
+}
+
 export function IpadEditionHome() {
   const [activeHero, setActiveHero] = useState(0);
   // The first featured query is critical. Defer below-fold requests until the
@@ -84,17 +98,32 @@ export function IpadEditionHome() {
   const customImageProxy = useAppStore((s) => s.customImageProxy);
   const { openPoster, pendingTitle, error } = useIpadEditionPosterNavigation();
 
+  // Automatic background polling: keep previously fetched posters visible
+  // while refreshing the rankings. TMDB remains the poster/metadata provider.
+  const trending = useQuery({
+    queryKey: ['ipad-edition-home-trending'],
+    queryFn: ({ signal }) => fetchHomeTrending(signal),
+    staleTime: 15 * 60_000,
+    refetchInterval: 15 * 60_000,
+    refetchOnWindowFocus: true,
+    placeholderData: (previous) => previous,
+    retry: 1,
+  });
+
+  // Existing TMDB discovery remains a fallback for failed or empty ranking
+  // categories; it is not presented as a verified Douban ranking.
   const featured = useQuery({
     queryKey: ['ipad-edition-home-featured', 'GLOBAL'],
     queryFn: ({ signal }) => api.tmdbDiscover('movie', '热门', 1, signal, 'GLOBAL'),
     staleTime: 5 * 60_000,
+    enabled: trending.isError || Boolean(trending.data && !trending.data.movies.length),
   });
 
   const series = useQuery({
     queryKey: ['ipad-edition-series', 'GLOBAL'],
     queryFn: ({ signal }) => api.tmdbDiscover('tv', '热门', 1, signal, 'GLOBAL'),
     staleTime: 5 * 60_000,
-    enabled: secondaryVisible,
+    enabled: secondaryVisible && (trending.isError || Boolean(trending.data && !trending.data.series.length)),
   });
 
   const latestCN = useQuery({
@@ -147,13 +176,13 @@ export function IpadEditionHome() {
 
   const movieItems = useMemo(() => {
     const seen = new Set<string>();
-    return (featured.data?.items ?? []).filter((item) => {
+    return (trending.data?.movies.length ? trending.data.movies : (featured.data?.items ?? [])).filter((item) => {
       const key = item.id || item.title;
       if (!item.title?.trim() || !item.cover?.trim() || seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  }, [featured.data]);
+  }, [trending.data, featured.data]);
 
   const latestItems = useMemo(
     () => mergeLatestRegionalReleases(
@@ -243,10 +272,10 @@ export function IpadEditionHome() {
         <section className="ipad-edition__cinema-hero ipad-edition__cinema-hero--empty" aria-label="精选影片">
           <div className="ipad-edition__cinema-hero-copy" role="status">
             <p className="ipad-edition__cinema-hero-kicker">LIBRETV · 精选推荐</p>
-            <h1>{featured.isLoading ? '正在为你准备影院' : '精选内容暂不可用'}</h1>
-            <p>{featured.isLoading ? '正在获取全球热门影视…' : 'TMDB 推荐服务暂时不可用，请稍后重试。'}</p>
-            {!featured.isLoading ? (
-              <button type="button" onClick={() => void featured.refetch()}>重新加载</button>
+            <h1>{trending.isLoading || featured.isLoading ? '正在为你准备影院' : '精选内容暂不可用'}</h1>
+            <p>{trending.isLoading || featured.isLoading ? '正在获取近期热门影视…' : '热门推荐暂时不可用，请稍后重试。'}</p>
+            {!trending.isLoading && !featured.isLoading ? (
+              <button type="button" onClick={() => { void trending.refetch(); void featured.refetch(); }}>重新加载</button>
             ) : null}
           </div>
         </section>
@@ -254,12 +283,12 @@ export function IpadEditionHome() {
 
       {error ? <p className="ipad-edition__rail-message" role="alert">{error}</p> : null}
 
-      {renderRail('ipad-popular-movies', '今日热门', movieItems, featured.isLoading, featured.isError, featured.refetch)}
+      {renderRail('ipad-popular-movies', '今日热门', movieItems, trending.isLoading || featured.isLoading, trending.isError && featured.isError, async () => { await Promise.all([trending.refetch(), featured.refetch()]); })}
 
       <IpadEditionContinueWatching />
 
       <div ref={secondaryRoot} data-ipad-rail-priority="deferred" />
-      {renderRail('ipad-popular-series', '热门剧集', (series.data?.items ?? []).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), (!secondaryVisible || series.isLoading), series.isError, series.refetch)}
+      {renderRail('ipad-popular-series', '热门剧集', (trending.data?.series.length ? trending.data.series : (series.data?.items ?? [])).filter((item, index, list) => Boolean(item.id && item.title?.trim() && item.cover?.trim()) && list.findIndex((candidate) => candidate.id === item.id) === index), (!secondaryVisible || trending.isLoading || series.isLoading), trending.isError && series.isError, async () => { await Promise.all([trending.refetch(), series.refetch()]); })}
       <div ref={releasesRoot} data-ipad-rail-priority="releases" />
       {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, !releasesVisible || latestUS.isLoading || latestCN.isLoading || spiderManUS.isLoading || spiderManCN.isLoading || odysseyUS.isLoading || odysseyCN.isLoading, latestUS.isError && latestCN.isError && spiderManUS.isError && spiderManCN.isError && odysseyUS.isError && odysseyCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch(), spiderManUS.refetch(), spiderManCN.refetch(), odysseyUS.refetch(), odysseyCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
 
