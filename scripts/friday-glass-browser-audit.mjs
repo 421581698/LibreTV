@@ -145,10 +145,23 @@ async function checkDraggableNavigation() {
     await lens.waitFor();
     const material = await bar.evaluate(element => {
       const css = getComputedStyle(element);
-      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter, width: element.getBoundingClientRect().width };
+      const lens = element.querySelector('.friday-drag-selection__lens');
+      const shape = element.getBoundingClientRect();
+      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter,
+        border: css.borderTopColor, lens: lens ? getComputedStyle(lens).backgroundColor : '',
+        width: shape.width, height: shape.height, left: shape.left, viewport: innerWidth };
     });
-    assert(material.background.includes('0.01'), 'Desktop navigation must retain the 1% material');
-    assert(material.blur.includes('blur(1px)') && material.blur.includes('115%'), 'Desktop blur/saturation differ from locked 1px/115%');
+    const alpha = color => {
+      const values = color.match(/[\\d.]+/g) ?? [];
+      return values.length >= 4 ? Number(values[3]) : 1;
+    };
+    assert(Math.abs(alpha(material.background) - .01) < .002, 'Desktop fill must remain 1%');
+    assert(Math.abs(alpha(material.border) - .24) < .002, 'Desktop edge must remain 24%');
+    assert(Math.abs(alpha(material.lens) - .11) < .002, 'Desktop selected lens fill must remain 11%');
+    assert(material.blur.includes('blur(1px)') && (material.blur.includes('115%') || material.blur.includes('1.15')), 'Desktop blur/saturation differ from locked 1px/115%');
+    assert(Math.abs(material.width - material.viewport * .73) < 2, 'Desktop width must remain 73%');
+    assert(Math.abs(material.height - 45) < 1, 'Desktop height must remain 45px');
+    assert(Math.abs(material.left + material.width / 2 - material.viewport / 2) < 2, 'Desktop capsule must be centered');
     const r = await bar.boundingBox();
     assert(r);
     const center = (index) => r.x + (index + .5) * (r.width / 4);
@@ -171,11 +184,19 @@ async function checkDraggableNavigation() {
     await mobileLens.waitFor();
     const mobileStyle = await dock.evaluate(element => {
       const css = getComputedStyle(element);
-      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter, width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height };
+      const lens = element.querySelector('.friday-drag-selection__lens');
+      const box = element.getBoundingClientRect();
+      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter,
+        border: css.borderTopColor, lens: lens ? getComputedStyle(lens).backgroundColor : '',
+        width: box.width, height: box.height, left: box.left, viewport: innerWidth };
     });
-    assert(mobileStyle.background.includes('0.06'), 'Mobile navigation must retain the 6% material');
-    assert(mobileStyle.blur.includes('blur(4px)') && mobileStyle.blur.includes('105%'), 'Mobile blur/saturation differ from locked 4px/105%');
-    assert(Math.abs(mobileStyle.height - 58) < 1, 'Mobile dock must be 58px tall');
+    assert(Math.abs(alpha(mobileStyle.background) - .06) < .002, 'Mobile fill must remain 6%');
+    assert(Math.abs(alpha(mobileStyle.border) - .02) < .002, 'Mobile edge must remain 2%');
+    assert(Math.abs(alpha(mobileStyle.lens) - .22) < .002, 'Mobile selected lens fill must remain 22%');
+    assert(mobileStyle.blur.includes('blur(4px)') && (mobileStyle.blur.includes('105%') || mobileStyle.blur.includes('1.05')), 'Mobile blur/saturation differ from locked 4px/105%');
+    assert(Math.abs(mobileStyle.width - mobileStyle.viewport * .96) < 2, 'Mobile width must remain 96%');
+    assert(Math.abs(mobileStyle.height - 58) < 1, 'Mobile height must remain 58px');
+    assert(Math.abs(mobileStyle.left + mobileStyle.width / 2 - mobileStyle.viewport / 2) < 2, 'Mobile dock must be centered');
     const m = await dock.boundingBox();
     assert(m);
     const fromX = m.x + m.width / 8, toX = m.x + m.width * 3 / 8, my = m.y + m.height / 2;
