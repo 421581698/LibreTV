@@ -685,3 +685,29 @@ html .liquid-glass[data-friday-material="solid"] .friday-navigation-lens > * {
 @media (forced-colors: active) {
   .ipad-nav__topbar-inner .friday-navigation-lens > .friday-navigation-lens__surface { box-shadow: none; }
 }
+
+/* Friday F08 V6: optical canvas is restricted to the desktop/iPad top nav. */
+.ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner .friday-v6-optics {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: -14px;
+  width: 100%;
+  height: calc(100% + 28px);
+  pointer-events: none;
+  display: none;
+  contain: paint;
+}
+.ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner .friday-navigation-lens[data-v6-optics="ready"][data-v6-live="true"] > .friday-v6-optics {
+  display: block;
+}
+.ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner:has(> .friday-navigation-lens[data-v6-optics="ready"][data-v6-live="true"]) > :is(a, button) > svg {
+  opacity: 0 !important;
+}
+.ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner .friday-navigation-lens[data-v6-optics="ready"][data-v6-live="true"] > .friday-navigation-lens__surface {
+  opacity: 0 !important;
+}
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner .friday-v6-optics { display: none !important; }
+  .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner :is(a, button) > svg { opacity: 1 !important; }
+}

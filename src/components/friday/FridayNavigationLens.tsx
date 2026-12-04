@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFridayGlass } from './FridayGlassProvider';
+import { mountFridayV6, type V6Controller, type V6Phase } from '@/lib/friday-glass/navigation-v6';
 
 type Destination = { href?: string; onSelect?: () => void };
 type Gesture = { id: number; x: number; y: number; bounds: DOMRect; moved: boolean };
@@ -48,11 +49,19 @@ export function FridayNavigationLens({
   const id = 'friday-nav-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [map, setMap] = useState<string>();
   const surface = useRef<HTMLSpanElement>(null);
+  const v6 = useRef<V6Controller | null>(null);
+  const phaseRef = useRef<V6Phase>('rest');
+  const setLensPhase = (next: V6Phase) => {
+    phaseRef.current = next;
+    setPhase(next);
+    v6.current?.update(position.current, next, Math.round(position.current));
+  };
   const position = useRef(activeIndex);
   const setPosition = useRef((next: number) => {
     position.current = next;
     if (surface.current) surface.current.style.translate = `calc(${next * 100}% + ${next * 4}px) 0`;
     if (root.current) root.current.dataset.target = String(Math.round(next));
+    v6.current?.update(next, phaseRef.current, Math.round(next));
   }).current;
   const [phase, setPhase] = useState<'rest' | 'lift' | 'drag' | 'snap'>('rest');
 
@@ -69,6 +78,14 @@ export function FridayNavigationLens({
   }, [map, optics]);
 
   useEffect(() => {
+    if (mobile || reducedMotion || preferences.intensity <= 0 || !root.current) return;
+    const controller = mountFridayV6(root.current, preferences.intensity);
+    v6.current = controller;
+    controller?.update(position.current, phaseRef.current, Math.round(position.current));
+    return () => { if (v6.current === controller) v6.current = null; controller?.destroy(); };
+  }, [mobile, reducedMotion, preferences.intensity]);
+
+  useEffect(() => {
     const bar = root.current?.parentElement;
     if (!bar) return;
     let gesture: Gesture | undefined;
@@ -83,7 +100,7 @@ export function FridayNavigationLens({
     };
     const recover = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setPhase('rest'), 280);
+      timer = window.setTimeout(() => setLensPhase('rest'), 280);
     };
     const down = (event: PointerEvent) => {
       const next = targetIndex(event.target);
@@ -93,7 +110,7 @@ export function FridayNavigationLens({
       window.clearTimeout(timer);
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, bounds: bar.getBoundingClientRect(), moved: false };
       setPosition(next);
-      setPhase('lift');
+      setLensPhase('lift');
     };
     const move = (event: PointerEvent) => {
       if (!gesture || gesture.id !== event.pointerId) return;
@@ -102,13 +119,13 @@ export function FridayNavigationLens({
         if (Math.abs(event.clientY - gesture.y) > Math.max(7, delta)) {
           gesture = undefined;
           setPosition(current.current.activeIndex);
-          setPhase('rest');
+          setLensPhase('rest');
           return;
         }
         if (delta < 7) return;
         gesture.moved = true;
         bar.setPointerCapture(event.pointerId);
-        setPhase('drag');
+        setLensPhase('drag');
       }
       const { left, width } = gesture.bounds;
       const next = clamp((event.clientX - left) / width * 4 - .5);
@@ -126,7 +143,7 @@ export function FridayNavigationLens({
       const active = current.current.activeIndex;
       const next = cancelled || !moved ? active : clamp(Math.floor((event.clientX - bounds.left) / bounds.width * 4));
       if (moved || cancelled) setPosition(next);
-      setPhase(cancelled ? 'rest' : 'snap');
+      setLensPhase(cancelled ? 'rest' : 'snap');
       recover();
       if (moved && !cancelled) {
         suppressClick = true;
@@ -147,7 +164,7 @@ export function FridayNavigationLens({
       const link = event.target instanceof Element ? event.target.closest('a') : null;
       if (link?.href === window.location.href) event.preventDefault();
       setPosition(next);
-      setPhase('snap');
+      setLensPhase('snap');
       recover();
     };
     const leave = (event: PointerEvent) => {
