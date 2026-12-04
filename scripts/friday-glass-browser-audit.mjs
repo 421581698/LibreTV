@@ -198,6 +198,7 @@ async function checkDraggableNavigation() {
     await mobileSelection.and(mobile.locator('[data-reduced-motion="false"]')).waitFor();
     const mobileLens = dock.locator('.friday-drag-selection__lens');
     await mobileLens.waitFor();
+    assert.equal(await dock.locator('.friday-v6-optics').count(), 0, 'iPhone navigation must not mount desktop GPU optics');
     const mobileStyle = await dock.evaluate(element => {
       const css = getComputedStyle(element);
       const lens = element.querySelector('.friday-drag-selection__lens');
@@ -449,6 +450,12 @@ async function checkFridayV6Optics() {
     assert(optical.gpu && optical.canvasWidth > 0, 'WebGL2 program must be active');
     assert(optical.refractionDifference > 0, 'V6 pixel output must differ from the original image');
     assert(optical.frames >= 6, 'V6 renderer must draw multiple motion frames');
+    await page.waitForFunction(() => Number(document.querySelector('.friday-v6-optics')?.dataset.v6Fps) > 0);
+    const fps = Number(await bar.locator('.friday-v6-optics').getAttribute('data-v6-fps'));
+    assert(fps >= 24, 'V6 software-accelerated Chromium motion must sustain at least 24 FPS');
+    optical.fps = fps;
+    const iconOpacity = await bar.locator('a svg').first().evaluate(el => getComputedStyle(el).opacity);
+    assert.equal(iconOpacity, '0', 'GPU must own rendered icon pixels during gesture');
     assert.equal(new URL(page.url()).pathname, '/ipad-edition', 'Dragging must not navigate before release');
     await page.mouse.up();
     await page.waitForURL('**/ipad-edition/search');

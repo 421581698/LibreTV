@@ -121,6 +121,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
   let count = 0;
   let start = performance.now();
   let lastFrame = 0;
+  const auditMode = new URLSearchParams(window.location.search).has('friday_v6_audit');
   const RECT_PAD = 14;
 
   const drawGlyphs = () => {
@@ -208,6 +209,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     ready = false;
     root.dataset.v6Optics = 'fallback';
     root.dataset.v6Live = 'false';
+    delete root.dataset.v6Source;
     cancelAnimationFrame(frame);
   };
 
@@ -280,7 +282,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, icons);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (new URLSearchParams(window.location.search).has('friday_v6_audit') && count === 2) {
+    if (auditMode && count === 2) {
       const sx = Math.max(0, Math.min(width - 1, Math.round(((previous + .5) * slot + (slot - 4) * .35) * dpr)));
       const sy = Math.max(0, Math.min(height - 1, Math.round((nav.height / 2 + RECT_PAD) * dpr)));
       const pixel = new Uint8Array(4);

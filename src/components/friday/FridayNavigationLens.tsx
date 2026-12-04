@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFridayGlass } from './FridayGlassProvider';
-import { mountFridayV6, type V6Controller, type V6Phase } from '@/lib/friday-glass/navigation-v6';
+import type { V6Controller, V6Phase } from '@/lib/friday-glass/navigation-v6';
 
 type Destination = { href?: string; onSelect?: () => void };
 type Gesture = { id: number; x: number; y: number; bounds: DOMRect; moved: boolean };
@@ -78,12 +78,17 @@ export function FridayNavigationLens({
   }, [map, optics]);
 
   useEffect(() => {
-    if (mobile || reducedMotion || preferences.intensity <= 0 || !root.current) return;
-    const controller = mountFridayV6(root.current, preferences.intensity);
-    v6.current = controller;
-    controller?.update(position.current, phaseRef.current, Math.round(position.current));
-    return () => { if (v6.current === controller) v6.current = null; controller?.destroy(); };
-  }, [mobile, reducedMotion, preferences.intensity]);
+    if (mobile || reducedMotion || backend === 'safe' || preferences.intensity <= 0 || !root.current) return;
+    let cancelled = false;
+    // Keep the GPU shader and image pipeline entirely out of the iPhone bundle.
+    void import('@/lib/friday-glass/navigation-v6').then(({ mountFridayV6 }) => {
+      if (cancelled || !root.current) return;
+      const controller = mountFridayV6(root.current, preferences.intensity);
+      v6.current = controller;
+      controller?.update(position.current, phaseRef.current, Math.round(position.current));
+    }).catch(() => undefined);
+    return () => { cancelled = true; v6.current?.destroy(); v6.current = null; };
+  }, [mobile, reducedMotion, backend, preferences.intensity]);
 
   useEffect(() => {
     const bar = root.current?.parentElement;
