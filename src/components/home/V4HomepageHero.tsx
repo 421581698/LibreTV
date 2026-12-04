@@ -6,7 +6,7 @@ import { api } from '@/lib/client-api';
 import { SmartImage } from '@/components/smart-image';
 import { useAppStore } from '@/lib/store';
 import type { DoubanItem } from '@/lib/types';
-import { fromTmdbItem } from '@/lib/poster';
+import { createPosterAsset } from '@/lib/poster';
 
 const AUTOPLAY_INTERVAL = 6_000;
 const MANUAL_PAUSE = 9_000;
@@ -23,7 +23,12 @@ export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void 
     queryFn: ({ signal }) => api.tmdbDiscover('movie', '热门', 1, signal),
     staleTime: 5 * 60_000,
   });
-  const slides = (featuredQuery.data?.items ?? []).filter((item) => item.cover).slice(0, 5);
+  const candidates = (featuredQuery.data?.items ?? []).filter((item) => item.title?.trim() && item.cover);
+  // Prefer genuine cinematic artwork and rated titles without inventing recommendations.
+  const slides = [...candidates].sort((a, b) =>
+    Number(Boolean(b.backdrop) && Number(b.rating) > 0) - Number(Boolean(a.backdrop) && Number(a.rating) > 0)
+    || Number(Boolean(b.backdrop)) - Number(Boolean(a.backdrop))
+  ).slice(0, 5);
   const normalizedActiveSlide = slides.length > 0 ? activeSlide % slides.length : 0;
   const slide = slides[normalizedActiveSlide];
 
@@ -83,9 +88,9 @@ export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void 
         <>
           <div className="v4-hero-image" aria-hidden="true">
             <SmartImage
-              asset={fromTmdbItem(slide)}
-              url={slide.cover}
-              hdrUrl={slide.coverHdr}
+              asset={createPosterAsset({ provider: 'tmdb', providerItemId: slide.id, title: slide.title, imageUrl: slide.backdrop || slide.cover, kind: slide.backdrop ? 'backdrop' : 'poster', attribution: 'TMDB' })}
+              url={slide.backdrop || slide.cover}
+              hdrUrl={slide.backdrop ? undefined : slide.coverHdr}
               mode={imageProxyMode}
               customProxy={customImageProxy}
               alt=""
@@ -100,7 +105,7 @@ export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void 
             <div className="v4-hero-tags" aria-label="内容标签">
               <span>精选影片</span>
               <span>中国 · TMDB</span>
-              {slide.rating ? <span>★ {slide.rating}</span> : null}
+              {Number(slide.rating) > 0 ? <span>★ {slide.rating}</span> : null}
             </div>
             <div className="v4-hero-actions v4-apple-actions">
               <button type="button" className="v4-hero-primary" aria-label={`查看详情：${slide.title}`} onClick={() => onPick(slide)}>

@@ -659,3 +659,13 @@ html .liquid-glass[data-friday-material="solid"] .friday-navigation-lens > * {
     box-shadow: inset 0 1px 2px rgb(255 255 255 / .25), inset 0 -1px 1px rgb(255 255 255 / .10);
   }
 }
+
+/* F08: match the specificity of the mobile dock's white interaction reset. */
+@media (forced-colors: none) {
+  html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a[aria-current="page"],
+  html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a[aria-current="page"] {
+    color: #64d2ff !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a[aria-current="page"] > svg.is-filled { fill: currentColor !important; stroke: none !important; }
+}
