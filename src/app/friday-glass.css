@@ -711,3 +711,46 @@ html .liquid-glass[data-friday-material="solid"] .friday-navigation-lens > * {
   .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner .friday-v6-optics { display: none !important; }
   .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner :is(a, button) > svg { opacity: 1 !important; }
 }
+
+/* F08 real-device regression: isolate decorative geometry from semantic icons.
+   Keep the approved 96% x 58px phone dock and 360 x 45px desktop capsule. */
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) {
+  --friday-nav-blur: 12px;
+  --friday-nav-content-lift: 1;
+  --friday-nav-shell-lift: 1;
+}
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-navigation-lens > .friday-navigation-lens__backdrop {
+  background: rgb(12 14 18 / .38);
+  border-radius: 999px !important;
+  overflow: hidden;
+}
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > :is(svg, span) {
+  position: static !important;
+  flex: none !important;
+  margin: 0 !important;
+  transform: none !important;
+  translate: none !important;
+  scale: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > span {
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .6);
+}
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a[aria-current="page"] > svg.is-filled {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+.liquid-glass > .friday-navigation-lens > .friday-navigation-lens__surface {
+  border-radius: 999px !important;
+  box-sizing: border-box !important;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more) {
+  html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-navigation-lens > .friday-navigation-lens__backdrop {
+    background: transparent;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

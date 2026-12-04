@@ -170,7 +170,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
   const paintBackground = () => {
     if (!artwork || !ready) return;
     const img = document.querySelector<HTMLImageElement>(ARTWORK);
-    if (!img) { ready = false; root.dataset.v6Optics = 'fallback'; return; }
+    if (!img) { deactivate(); return; }
     const rect = img.getBoundingClientRect();
     const nav = bar.getBoundingClientRect();
     const style = getComputedStyle(img);
@@ -211,6 +211,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     root.dataset.v6Live = 'false';
     delete root.dataset.v6Source;
     cancelAnimationFrame(frame);
+    frame = 0;
   };
 
   const checkSource = () => {
@@ -335,8 +336,8 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     if (event.target instanceof HTMLImageElement && event.target.matches(ARTWORK)) checkSource();
   };
   const onScroll = () => { if (ready && phase !== 'rest') paintBackground(); };
-  const onVisible = () => { if (document.visibilityState !== 'visible') cancelAnimationFrame(frame);
-    else if (phase !== 'rest') schedule(); };
+  const onVisible = () => { if (document.visibilityState !== 'visible') { cancelAnimationFrame(frame); frame = 0; root.dataset.v6Live = 'false'; }
+    else if (phase !== 'rest') { root.dataset.v6Live = ready ? 'true' : 'false'; schedule(); } };
   const onContextLost = (event: Event) => { event.preventDefault(); deactivate(); };
   document.addEventListener('load', onDocumentLoad, true);
   window.addEventListener('scroll', onScroll, { passive: true });
