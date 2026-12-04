@@ -41,9 +41,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
       - name: Generate and verify local real-time FFmpeg HLS
         run: |
-          ffmpeg -version | head -n 1
           node scripts/hls-local-live-smoke.mjs
       - name: Probe public HLS streams
         run: node scripts/hls-external-smoke.mjs
