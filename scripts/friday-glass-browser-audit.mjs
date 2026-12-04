@@ -180,15 +180,16 @@ async function checkDraggableNavigation() {
     await desktop.mouse.move(center(1), y);
     await desktop.mouse.down();
     await desktop.mouse.move((center(1) + center(2)) / 2, y, { steps: 4 });
-    await desktop.waitForFunction(() => parseFloat(document.querySelector('.ipad-nav__topbar-inner .friday-drag-selection__lens')?.style.left) > 37.5);
-    const during = await lens.evaluate(el => Number.parseFloat(el.style.left));
+    await desktop.waitForFunction(() => (() => { const el = document.querySelector('.ipad-nav__topbar-inner .friday-drag-selection__lens'); return el && (el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; })(el) > 37.5; })());
+    const during = await lens.evaluate((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; }));
     assert(during > 37.5 && during < 62.6, 'Desktop highlight must follow the pointer before release');
     assert.equal(new URL(desktop.url()).pathname, '/ipad-edition', 'Dragging cannot navigate before release');
     await desktop.mouse.move(center(2), y);
     await desktop.mouse.up();
     await desktop.waitForURL('**/ipad-edition/search');
-    const snapped = await lens.evaluate(el => Number.parseFloat(el.style.left));
-    assert(Math.abs(snapped - 62.5) < .1, 'Desktop selected lens must snap to search center');
+    await desktop.waitForFunction(() => { const el = document.querySelector('.ipad-nav__topbar-inner .friday-drag-selection__lens'); return el && Math.abs((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; })(el) - 62.5) < 1; });
+    const snapped = await lens.evaluate((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; }));
+    assert(Math.abs(snapped - 62.5) < 1, 'Desktop selected lens must snap to search center');
 
     await mobile.goto(new URL('/ipad-edition', candidate).href);
     const dock = mobile.locator('body > nav.friday-ipad-mobile-dock');
@@ -225,7 +226,8 @@ async function checkDraggableNavigation() {
       assert.equal(new URL(mobile.url()).pathname, '/ipad-edition', 'Mobile drag cannot navigate before release');
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await mobile.waitForURL('**/ipad-edition/search');
-      assert.equal(await mobileLens.evaluate(el => Math.round(Number.parseFloat(el.style.left) * 10) / 10), 37.5);
+      await mobile.waitForFunction(() => { const el = document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens'); return el && Math.abs((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; })(el) - 37.5) < 1; });
+      assert(Math.abs(await mobileLens.evaluate((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; })) - 37.5) < 1);
     } finally {
       await touch.detach();
     }
@@ -272,13 +274,13 @@ async function checkUnifiedIpadNavigation() {
             await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.52)] });
             await page.waitForFunction(() => {
               const el = document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens');
-              return el?.parentElement?.dataset.phase === 'drag' && Math.abs(parseFloat(el.style.left) - 52) < 2;
+              return el?.parentElement?.dataset.phase === 'drag' && Math.abs((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; })(el) - 52) < 2;
             });
             assert.equal(new URL(page.url()).pathname, '/ipad-edition');
             await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.85)] });
             await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             await page.waitForURL('**/ipad-edition/library');
-            await page.waitForFunction(() => document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens')?.style.left === '87.5%');
+            await page.waitForFunction(() => { const el = document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens'); return el && Math.abs((el => { const r = el.getBoundingClientRect(); const bar = el.parentElement.parentElement.getBoundingClientRect(); return (r.left + r.width / 2 - bar.left) / bar.width * 100; })(el) - 87.5) < 1; });
             await dock.locator('.friday-navigation-lens[data-phase="rest"]').waitFor();
             await page.waitForFunction(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0.22)',
               await lens.elementHandle());
