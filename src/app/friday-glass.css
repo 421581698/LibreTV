@@ -721,7 +721,7 @@ html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .f
   --friday-nav-shell-lift: 1;
 }
 html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > .friday-navigation-lens > .friday-navigation-lens__backdrop {
-  background: rgb(12 14 18 / .38);
+  background: rgb(180 190 200 / .12);
   border-radius: 999px !important;
   overflow: hidden;
 }
@@ -754,4 +754,23 @@ html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a[aria
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
+}
+
+/* Approved Apple TV phone reference: preserve background colour and explicitly
+   colour SVG paint, not just the link label. */
+@media (forced-colors: none) {
+ html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a[aria-current="page"] > svg {
+   color: #64d2ff !important;
+   stroke: #64d2ff !important;
+ }
+ html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a[aria-current="page"] > svg.is-filled,
+ html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a[aria-current="page"] > svg.is-filled > path {
+   fill: #64d2ff !important;
+   stroke: none !important;
+ }
+}
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+ html:not([data-friday-glass="safe"]) body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:not([data-friday-material="solid"]) > .friday-navigation-lens > .friday-navigation-lens__backdrop {
+   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .20), inset 0 1px 2px rgb(255 255 255 / .14);
+ }
 }
