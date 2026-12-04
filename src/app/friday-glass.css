@@ -715,7 +715,8 @@ html .liquid-glass[data-friday-material="solid"] .friday-navigation-lens > * {
 /* F08 real-device regression: isolate decorative geometry from semantic icons.
    Keep the approved 96% x 58px phone dock and 360 x 45px desktop capsule. */
 html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) {
-  --friday-nav-blur: 12px;
+  --friday-nav-blur: 4px;
+  --friday-nav-saturation: 105%;
   --friday-nav-content-lift: 1;
   --friday-nav-shell-lift: 1;
 }
