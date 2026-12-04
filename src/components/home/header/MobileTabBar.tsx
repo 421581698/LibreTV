@@ -49,7 +49,7 @@ export function MobileTabBar({ ipadEdition = false }: { ipadEdition?: boolean } 
       className={`v4-mobile-tabbar${ipadEdition ? ' friday-ipad-mobile-dock' : ''}`}
       aria-label="底部导航"
     >
-      <FridayDraggableSelection activeIndex={Math.max(0, tabs.findIndex((tab) => tab.href === activeTab))} destinations={destinations} />
+      <FridayDraggableSelection wholeDock={ipadEdition} activeIndex={Math.max(0, tabs.findIndex((tab) => tab.href === activeTab))} destinations={destinations} />
       {tabs.map((tab, index) => {
         const active = tab.href === activeTab;
         return (
