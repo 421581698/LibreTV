@@ -388,6 +388,7 @@ async function checkV12GlassLab() {
   try {
     const response = await page.goto(new URL('/ipad-edition/glass-lab', candidate).href);
     assert(response?.ok(), 'Friday V1.2 Glass Lab did not load');
+    await page.waitForFunction(() => ['optical', 'native', 'webkit'].includes(document.documentElement.dataset.fridayGlass));
     const samples = page.locator('.liquid-glass[data-friday-material]').filter({ hasText: 'Friday · V1.2' });
     await samples.first().waitFor();
     assert.equal(await samples.count(), 6, 'Six material samples must be visible');
