@@ -83,4 +83,33 @@ describe('TMDB discover regional and global ranking', () => {
     expect(mockedFetchTmdbJson).not.toHaveBeenCalled();
     expect(mockedSetCache).not.toHaveBeenCalled();
   });
+  it('filters mobile movie categories by the actual TMDB genre ID', async () => {
+    const response = await GET(new Request('https://example.test/api/tmdb/discover?type=movie&region=GLOBAL&genre=28&page=2'));
+    expect(response.status).toBe(200);
+    expect(mockedFetchTmdbJson).toHaveBeenCalledWith('/discover/movie', expect.objectContaining({
+      with_genres: '28',
+      sort_by: 'popularity.desc',
+      page: '2',
+    }));
+    expect(mockedSetCache).toHaveBeenCalledWith(
+      expect.stringContaining(':热门:2:28'),
+      expect.any(Object),
+      expect.any(Number),
+    );
+  });
+
+  it('rejects invalid genre filters before contacting TMDB', async () => {
+    for (const genre of ['abc', '28,35', '-1', '123456']) {
+      const response = await GET(new Request('https://example.test/api/tmdb/discover?type=movie&region=GLOBAL&genre=' + encodeURIComponent(genre)));
+      expect(response.status).toBe(400);
+    }
+    expect(mockedFetchTmdbJson).not.toHaveBeenCalled();
+    expect(mockedSetCache).not.toHaveBeenCalled();
+  });
+
+  it('does not pass a genre filter when none was requested', async () => {
+    await GET(new Request('https://example.test/api/tmdb/discover?type=movie&region=GLOBAL'));
+    expect(mockedFetchTmdbJson.mock.calls[0][1]).not.toHaveProperty('with_genres');
+  });
+
 });
