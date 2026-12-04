@@ -170,16 +170,20 @@ async function checkDraggableNavigation() {
     assert(r);
     const center = (index) => r.x + (index + .5) * (r.width / 4);
     const y = r.y + r.height / 2;
-    await desktop.mouse.click(center(1), y);
+    await desktop.mouse.move(center(1), y);
+    await desktop.mouse.down();
+    await bar.locator('.friday-navigation-lens[data-phase="lift"]').waitFor();
+    await desktop.mouse.up();
     await bar.locator('.friday-navigation-lens[data-phase="snap"]').waitFor();
     await bar.locator('.friday-navigation-lens[data-phase="rest"]').waitFor();
     await desktop.mouse.move(center(1), y);
     await desktop.mouse.down();
-    for (let i = 1; i <= 6; i++) await desktop.mouse.move(center(1) + (center(2) - center(1)) * (i / 6), y);
+    await desktop.mouse.move((center(1) + center(2)) / 2, y, { steps: 4 });
     await desktop.waitForFunction(() => parseFloat(document.querySelector('.ipad-nav__topbar-inner .friday-drag-selection__lens')?.style.left) > 37.5);
     const during = await lens.evaluate(el => Number.parseFloat(el.style.left));
     assert(during > 37.5 && during < 62.6, 'Desktop highlight must follow the pointer before release');
     assert.equal(new URL(desktop.url()).pathname, '/ipad-edition', 'Dragging cannot navigate before release');
+    await desktop.mouse.move(center(2), y);
     await desktop.mouse.up();
     await desktop.waitForURL('**/ipad-edition/search');
     const snapped = await lens.evaluate(el => Number.parseFloat(el.style.left));
@@ -188,6 +192,8 @@ async function checkDraggableNavigation() {
     await mobile.goto(new URL('/ipad-edition', candidate).href);
     const dock = mobile.locator('body > nav.friday-ipad-mobile-dock');
     await dock.waitFor({ state: 'visible' });
+    const mobileSelection = dock.locator('.friday-navigation-lens');
+    await mobileSelection.and(mobile.locator('[data-reduced-motion="false"]')).waitFor();
     const mobileLens = dock.locator('.friday-drag-selection__lens');
     await mobileLens.waitFor();
     const mobileStyle = await dock.evaluate(element => {
@@ -213,6 +219,7 @@ async function checkDraggableNavigation() {
     try {
       const point = (x) => ({ x, y: my, id: 1 });
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(fromX)] });
+      await mobileSelection.and(mobile.locator('[data-phase="lift"]')).waitFor();
       for (let i = 1; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(fromX + (toX - fromX) * i / 6)] });
       assert.equal(new URL(mobile.url()).pathname, '/ipad-edition', 'Mobile drag cannot navigate before release');
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

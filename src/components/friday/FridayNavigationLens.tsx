@@ -138,6 +138,8 @@ export function FridayNavigationLens({
       }
       const next = targetIndex(event.target);
       if (next < 0 || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (link?.href === window.location.href) event.preventDefault();
       setPosition(next);
       setPhase('snap');
       recover();
