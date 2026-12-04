@@ -9,10 +9,11 @@ interface FridayDraggableSelectionProps {
   activeIndex: number;
   destinations: readonly Destination[];
   className?: string;
+  wholeDock?: boolean;
 }
 
 /** Pointer-following Friday lens: no navigation until release, then snap to one target. */
-export function FridayDraggableSelection({ activeIndex, destinations, className = '' }: FridayDraggableSelectionProps) {
+export function FridayDraggableSelection({ activeIndex, destinations, className = '', wholeDock = false }: FridayDraggableSelectionProps) {
   const router = useRouter();
   const count = destinations.length;
   const selected = Math.max(0, Math.min(count - 1, activeIndex));
@@ -48,7 +49,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     if (!width) return;
     const delta = event.clientX - state.startX;
     if (Math.abs(delta) > 7) state.moved = true;
-    if (state.moved) show(state.startPosition + delta / width * count);
+    if (state.moved) show(wholeDock ? (event.clientX - bar!.getBoundingClientRect().left) / width * count - 0.5 : state.startPosition + delta / width * count);
   };
 
   const finish = (event: PointerEvent<HTMLSpanElement>, cancelled: boolean) => {
@@ -57,11 +58,13 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     gesture.current = null;
     setDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    const targetIndex = cancelled || !state.moved ? selected : Math.round(current.current);
+    const rect = event.currentTarget.parentElement?.getBoundingClientRect();
+    const targetIndex = cancelled ? selected : wholeDock && rect?.width ? Math.max(0, Math.min(count - 1, Math.floor((event.clientX - rect.left) / rect.width * count))) : !state.moved ? selected : Math.round(current.current);
     show(targetIndex);
     if (cancelled) return;
     // A tap on the lens must preserve the active button action (notably close drawer).
-    if (!state.moved && !destinations[targetIndex]?.onSelect) return;
+    if (!wholeDock && !state.moved && !destinations[targetIndex]?.onSelect) return;
+    if (wholeDock && targetIndex === selected) return;
     const target = destinations[targetIndex];
     if (target?.onSelect) target.onSelect();
     else if (target?.href) router.push(target.href);
@@ -69,7 +72,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
 
   if (count !== 4) return null;
   return (
-    <span className={`friday-drag-selection ${className}`.trim()} aria-hidden="true">
+    <span className={`friday-drag-selection ${wholeDock ? 'friday-drag-selection--whole' : ''} ${className}`.trim()} aria-hidden="true">
       <span
         className="friday-drag-selection__lens"
         data-dragging={dragging ? 'true' : 'false'}
@@ -83,6 +86,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
         onPointerMove={move}
         onPointerUp={(event) => finish(event, false)}
         onPointerCancel={(event) => finish(event, true)}
+        onLostPointerCapture={(event) => finish(event, true)}
       />
     </span>
   );
