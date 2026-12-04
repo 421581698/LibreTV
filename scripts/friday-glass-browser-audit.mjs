@@ -283,7 +283,7 @@ async function checkUnifiedIpadNavigation() {
             await page.waitForFunction(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0.22)',
               await lens.elementHandle());
             assert.equal(await dock.locator('a[aria-current="page"]').evaluate(el => getComputedStyle(el).color), 'rgb(100, 210, 255)');
-            await page.touchscreen.tap(x(.375), y);
+            await dock.getByRole('link', { name: '搜索' }).tap();
             await page.waitForURL('**/ipad-edition/search');
           } finally { await touch.detach(); }
         }
