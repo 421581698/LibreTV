@@ -25,6 +25,7 @@ on:
       - 'scripts/dolby-vision/**'
       - 'services/dolby-vision-parser/**'
       - 'scripts/hls-external-smoke.mjs'
+      - 'scripts/hls-local-live-smoke.mjs'
       - '.github/workflows/hls-external-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -32,7 +33,7 @@ permissions:
 jobs:
   external-hls-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,5 +41,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Generate and verify local real-time FFmpeg HLS
+        run: |
+          ffmpeg -version | head -n 1
+          node scripts/hls-local-live-smoke.mjs
       - name: Probe public HLS streams
         run: node scripts/hls-external-smoke.mjs
