@@ -7,6 +7,9 @@ const streams = {
   appleFmp4: 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8',
   muxAes128: 'https://test-streams.mux.dev/dai-discontinuity-deltatre/manifest.m3u8',
   liveCandidates: [
+    // Public, separately hosted test streams. Only passing CI probes count.
+    'https://moctobpltc-i.akamaihd.net/hls/live/571329/eight/playlist.m3u8',
+    'https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8',
     'https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8',
     'https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8',
     'https://demo.unified-streaming.com/k8s/live/stable/scte35.isml/.m3u8',
