@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
-import { FridayDraggableSelection } from '@/components/friday/FridayDraggableSelection';
+import { FridayNavigationLens } from '@/components/friday/FridayNavigationLens';
 
 const tabs = [
   { href: '/', label: '首页', icon: 'home' },
@@ -33,6 +33,7 @@ export function MobileTabBar({ ipadEdition = false }: { ipadEdition?: boolean } 
     normalized === '/settings' || normalized.startsWith('/settings/') ? '/settings' :
     normalized === '/me' || normalized.startsWith('/me/') ||
     normalized === '/resources' || normalized.startsWith('/resources/') ? '/me' : '';
+  const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.href === activeTab));
   const isHomepage = normalized === '/';
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
@@ -43,17 +44,18 @@ export function MobileTabBar({ ipadEdition = false }: { ipadEdition?: boolean } 
   const navigation = (
     <LiquidGlassSurface
       as="nav"
+      disableEngine
       interactive
       variant="dock"
       ambientTone={isHomepage ? 'dark' : undefined}
       className={`v4-mobile-tabbar${ipadEdition ? ' friday-ipad-mobile-dock' : ''}`}
       aria-label="底部导航"
     >
-      <FridayDraggableSelection wholeDock={ipadEdition} activeIndex={Math.max(0, tabs.findIndex((tab) => tab.href === activeTab))} destinations={destinations} />
+      <FridayNavigationLens mobile activeIndex={activeIndex} destinations={destinations} />
       {tabs.map((tab, index) => {
         const active = tab.href === activeTab;
         return (
-          <Link key={tab.href} href={destinations[index].href} className={active ? 'is-active' : ''} aria-current={active ? 'page' : undefined}>
+          <Link draggable={false} key={tab.href} href={destinations[index].href} className={active ? 'is-active' : ''} aria-current={active ? 'page' : undefined}>
             <TabIcon name={tab.icon} active={active} />
             <span>{tab.label}</span>
             {active && <i aria-hidden="true" />}

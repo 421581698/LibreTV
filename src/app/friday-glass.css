@@ -376,27 +376,6 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
   pointer-events: none;
   transition: left 280ms cubic-bezier(.2, .8, .2, 1);
 }
-.friday-drag-selection__handle {
-  position: absolute;
-  z-index: 4;
-  top: 50%;
-  width: calc(25% - 4px);
-  height: calc(100% - 6px);
-  transform: translate(-50%, -50%);
-  border-radius: 999px;
-  background: transparent;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  cursor: grab;
-  transition: left 280ms cubic-bezier(.2, .8, .2, 1);
-}
-.friday-drag-selection__lens[data-dragging="true"],
-.friday-drag-selection__handle[data-dragging="true"] { transition: none; }
-.friday-drag-selection__handle[data-dragging="true"] { cursor: grabbing; }
-@media (prefers-reduced-motion: reduce) {
-  .friday-drag-selection__lens, .friday-drag-selection__handle { transition: none !important; }
-}
 @media (max-width: 700px) {
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] {
     position: fixed !important;
@@ -422,12 +401,12 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
     background: rgba(255, 255, 255, .06) !important;
     background-color: rgba(255, 255, 255, .06) !important;
     background-image: none !important;
-    -webkit-backdrop-filter: blur(4px) saturate(105%) !important;
-    backdrop-filter: blur(4px) saturate(105%) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     box-shadow: none !important;
     transform: translateX(-50%) !important;
     translate: none !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     isolation: isolate !important;
     animation: none !important; /* The outer dock does not move when its inner lens is dragged. */
   }
@@ -476,7 +455,7 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
   }
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] > a > i { display: none !important; }
   html body:has(> nav.v4-mobile-tabbar) > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"] .friday-drag-selection__lens {
-    background: rgba(255, 255, 255, .22);
+    background: rgba(0, 0, 0, .22);
     border: 1px solid rgba(255, 255, 255, .02);
   }
 }
@@ -514,13 +493,13 @@ html[data-friday-material-setting="solid"] .friday-v12-canvas-wrap {
     background: rgba(255, 255, 255, .06) !important;
     background-color: rgba(255, 255, 255, .06) !important;
     background-image: none !important;
-    -webkit-backdrop-filter: blur(4px) saturate(105%) !important;
-    backdrop-filter: blur(4px) saturate(105%) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     box-shadow: none !important;
     transform: translateX(-50%) !important;
     translate: none !important;
-    overflow: hidden !important;
-    isolation: auto !important;
+    overflow: visible !important;
+    isolation: isolate !important;
     animation: none !important; /* The outer dock does not move when its inner lens is dragged. */
   }
   html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] > .liquid-glass-engine-slot,
@@ -578,9 +557,93 @@ html body > nav.friday-ipad-mobile-dock { z-index: 1000 !important; visibility: 
 /* Confirmed mobile selection color; frozen material values unchanged. */
 html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] > a.is-active { color: #64D2FF !important; }
 
-/* Approved phone-only optical edge and whole-dock interaction. No painted backdrop. */
-html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] { box-shadow: inset 0 1px 2px rgba(255,255,255,.24), inset 0 -1px 2px rgba(255,255,255,.12) !important; touch-action: none; }
-html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] .friday-drag-selection__lens { box-shadow: inset 0 1px 2px rgba(255,255,255,.18); transition: left 380ms cubic-bezier(.2,1.3,.4,1); }
-html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] .friday-drag-selection--whole .friday-drag-selection__handle { left: 0 !important; top: 0; width: 100%; height: 100%; transform: none; }
-html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] .friday-drag-selection__lens[data-dragging="true"] { transition: none; box-shadow: inset 0 1px 3px rgba(255,255,255,.28); }
 html body:has(> nav.v4-mobile-tabbar.friday-ipad-mobile-dock) > nav.v4-mobile-tabbar.friday-ipad-mobile-dock.liquid-glass[data-liquid-glass="true"] > a.is-active > svg.is-filled { fill: currentColor !important; stroke: none !important; }
+
+/* The static backdrop and the transient lens are siblings. The shell must
+   not form a backdrop root, so both layers can sample the page behind it. */
+.liquid-glass:has(> .friday-navigation-lens) {
+  touch-action: pan-y;
+  user-select: none;
+  --friday-nav-blur: 1px;
+  --friday-nav-saturation: 115%;
+  --friday-nav-lift: 1.1;
+  --friday-nav-content-lift: 1.08;
+  --friday-nav-shell-lift: 1.012;
+}
+.v4-mobile-tabbar.liquid-glass:has(> .friday-navigation-lens) {
+  --friday-nav-blur: 4px;
+  --friday-nav-saturation: 105%;
+  --friday-nav-lift: 1.19;
+  --friday-nav-content-lift: 1.13;
+  --friday-nav-shell-lift: 1.018;
+}
+.friday-navigation-lens__backdrop {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  -webkit-backdrop-filter: blur(var(--friday-nav-blur)) saturate(var(--friday-nav-saturation));
+  backdrop-filter: blur(var(--friday-nav-blur)) saturate(var(--friday-nav-saturation));
+  transition: scale 220ms ease;
+}
+.friday-navigation-lens__filter {
+  position: absolute;
+}
+.friday-navigation-lens > .friday-navigation-lens__surface {
+  background-color: rgb(0 0 0 / .11);
+  transition: left 240ms cubic-bezier(.22, 1, .36, 1), transform 220ms ease,
+    background-color 220ms ease, box-shadow 220ms ease;
+}
+.v4-mobile-tabbar .friday-navigation-lens > .friday-navigation-lens__surface {
+  background-color: rgb(0 0 0 / .22);
+}
+.friday-navigation-lens:is([data-phase="lift"], [data-phase="drag"], [data-phase="snap"])[data-reduced-motion="false"] > .friday-navigation-lens__backdrop {
+  scale: var(--friday-nav-shell-lift);
+}
+.friday-navigation-lens:is([data-phase="lift"], [data-phase="drag"], [data-phase="snap"])[data-reduced-motion="false"] > .friday-navigation-lens__surface {
+  transform: translate(-50%, -50%) scale(var(--friday-nav-lift));
+  background: linear-gradient(160deg, rgb(255 255 255 / .15), rgb(25 40 52 / .12) 55%, rgb(134 198 222 / .09)) !important;
+  box-shadow: inset 0 1px 2px rgb(255 255 255 / .48), inset 1px 0 rgb(120 202 255 / .22),
+    inset -1px -1px rgb(255 184 129 / .13), 0 2px 8px rgb(0 0 0 / .2);
+  -webkit-backdrop-filter: blur(1px) saturate(115%);
+  backdrop-filter: var(--friday-lens-filter, blur(1px)) saturate(115%);
+}
+.friday-navigation-lens[data-phase="drag"] > .friday-navigation-lens__surface,
+.friday-navigation-lens[data-reduced-motion="true"] > .friday-navigation-lens__surface {
+  transition: none;
+}
+.liquid-glass:has(> .friday-navigation-lens) > :is(a, button) > :is(svg, span) {
+  transition: scale 200ms ease;
+}
+.liquid-glass:has(> .friday-navigation-lens[data-phase]:not([data-phase="rest"])[data-target="0"][data-reduced-motion="false"]) > :nth-child(1 of a, button) > :is(svg, span),
+.liquid-glass:has(> .friday-navigation-lens[data-phase]:not([data-phase="rest"])[data-target="1"][data-reduced-motion="false"]) > :nth-child(2 of a, button) > :is(svg, span),
+.liquid-glass:has(> .friday-navigation-lens[data-phase]:not([data-phase="rest"])[data-target="2"][data-reduced-motion="false"]) > :nth-child(3 of a, button) > :is(svg, span),
+.liquid-glass:has(> .friday-navigation-lens[data-phase]:not([data-phase="rest"])[data-target="3"][data-reduced-motion="false"]) > :nth-child(4 of a, button) > :is(svg, span) {
+  scale: var(--friday-nav-content-lift);
+}
+
+
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a.is-active {
+  color: #64d2ff !important;
+}
+html body > nav.v4-mobile-tabbar.liquid-glass[data-liquid-glass="true"]:has(> .friday-navigation-lens) > a.is-active > svg.is-filled {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+html[data-friday-glass="safe"] .liquid-glass:has(> .friday-navigation-lens),
+html .liquid-glass[data-friday-material="solid"]:has(> .friday-navigation-lens) {
+  background: #20252e !important;
+}
+html[data-friday-glass="safe"] .friday-navigation-lens > *,
+html .liquid-glass[data-friday-material="solid"] .friday-navigation-lens > * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+@media (forced-colors: active) {
+  html .liquid-glass:has(> .friday-navigation-lens) {
+    background: Canvas !important;
+    border-color: CanvasText !important;
+  }
+  .friday-navigation-lens > .friday-navigation-lens__surface {
+    border-color: Highlight !important;
+  }
+}

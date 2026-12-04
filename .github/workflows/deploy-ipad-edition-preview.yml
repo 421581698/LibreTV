@@ -716,8 +716,10 @@ jobs:
                   const navigationBackgroundLuminance = luminance(navigationBackground);
                   const navTextLuminance = luminance(navColor);
                   const navigationRadius = Number.parseFloat(navigationStyle?.borderTopLeftRadius ?? '0');
-                  const navigationBackdropFilter = navigationStyle?.backdropFilter ?? 'none';
-                  const navigationWebkitBackdropFilter = navigationStyle?.webkitBackdropFilter ?? 'none';
+                  const backdropSurface = navigationSurface?.querySelector('.friday-navigation-lens__backdrop');
+                  const backdropStyle = backdropSurface ? getComputedStyle(backdropSurface) : navigationStyle;
+                  const navigationBackdropFilter = backdropStyle?.backdropFilter ?? 'none';
+                  const navigationWebkitBackdropFilter = backdropStyle?.webkitBackdropFilter ?? 'none';
                   const alpha = Number(navigationBackground.match(/rgba?\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)?.[1] ?? 1);
                   const navigationRect = navigationSurface?.getBoundingClientRect();
                   const selectedIcon = navigationSurface?.querySelector('.ipad-nav__capsule-action.is-active');
@@ -746,7 +748,7 @@ jobs:
                       Boolean(navigationStyle?.borderTopColor) &&
                       Boolean(navigationRect) &&
                       Math.abs(navigationRect.height - 45) <= 1 &&
-                      Math.abs(navigationRect.width - innerWidth * .73) <= 2 &&
+                      Math.abs(navigationRect.width - Math.min(360, innerWidth - 24)) <= 2 &&
                       Math.abs(navigationRect.left + navigationRect.width / 2 - innerWidth / 2) <= 2,
                   };
                   const slots = Array.from(document.querySelectorAll('[data-ipad-poster-slot]'));

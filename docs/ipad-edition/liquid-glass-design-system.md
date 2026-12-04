@@ -4,12 +4,22 @@ This specification governs the isolated LibreTV iPad Edition product branch.
 
 ## Navigation capsule
 
-- Four icon-only entries, in order: sidebar, home, search, and personal space.
-- One geometric panel icon for the sidebar; do not substitute a hamburger icon.
-- A slim 58px desktop/tablet capsule with a 390px maximum width; compact screens use a 54px capsule capped at 360px.
-- The outer shell uses a true pill radius (`999px`); the four inner icon targets use restrained Apple-like rounded corners (15px desktop/tablet, 14px compact).
-- Consistent 21–22px icon scale and stroke weight, with 42–44px inner touch targets.
-- Active route state is conveyed by a restrained inner glass highlight.
+- Desktop and iPad use a centered top capsule, 360px wide and 45px high. On narrow viewports the width leaves 12px on each side.
+- Desktop and iPad show sidebar, home, search, and personal space as icons. The sidebar uses the geometric panel icon.
+- The phone dock floats above the bottom safe area at 96% viewport width and 58px high. It shows home, search, settings, and personal space.
+- The current action is blue over a dark inset lens. Pressing any item lifts the lens, including the current item. Horizontal drags follow the pointer and commit on release. The lens snaps and then returns to its inset material.
+- Native links and buttons support taps and keyboard activation. Vertical touch movement and canceled drags restore the current route.
+
+## Open-source optics review
+
+| Source revision | License | Rendering and compatibility |
+| --- | --- | --- |
+| [Schwarzerbaum/liquid-glass-react, f0562cc](https://github.com/Schwarzerbaum/liquid-glass-react/tree/f0562cc) | MIT | React SVG filter with separate channel displacement and optional shader maps. Its multiple displacement passes and component-wide filter are heavier than this dock needs. LibreTV already uses the published package on other Friday surfaces. |
+| [tomagranate/liquid-glass, efe4892](https://github.com/tomagranate/liquid-glass/tree/efe4892) | MIT | Generates a rounded-rectangle normal map and displaces painted content. Its plain SVG filter can work on Chrome, Firefox and Safari, but renders the layer's own pixels. |
+| [samasante/liquid-glass, 4e7b769](https://github.com/samasante/liquid-glass/tree/4e7b769) | MIT | Uses a signed distance field and a channel split. The copied DOM or WebGL rendering paths introduce synchronization and performance costs for the dock. |
+| [dpawlikowski/liquid-glass, 0e98505](https://github.com/dpawlikowski/liquid-glass/tree/0e98505) | MIT | Separates the backdrop from edge highlights in CSS. Native blur and saturation provide a portable baseline. |
+
+The navigation implements a capsule normal map in a single small texture and applies one SVG displacement pass during interaction on Friday's Chromium optical backend. WebKit uses the native backdrop and CSS edge highlights. Safe mode, solid material, and reduced-motion settings disable the corresponding effects. The edge highlights approximate chromatic fringes. The navigation adds no package or copied upstream source.
 
 ## Material
 

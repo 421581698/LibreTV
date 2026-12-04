@@ -1,0 +1,187 @@
+'use client';
+
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useRouter } from 'next/navigation';
+import { useFridayGlass } from './FridayGlassProvider';
+
+type Destination = { href?: string; onSelect?: () => void };
+type Gesture = { id: number; x: number; y: number; bounds: DOMRect; moved: boolean };
+
+// Encode the normal of a capsule into R/G, with a neutral center and a curved rim.
+// One small texture per optical lens, shared by every animation frame.
+function createCapsuleMap(): string | undefined {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 48;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const map = context.createImageData(canvas.width, canvas.height);
+  const radius = 22;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const horizontal = x + .5 - canvas.width / 2;
+      const vertical = y + .5 - canvas.height / 2;
+      const normalX = horizontal - Math.max(-24, Math.min(24, horizontal));
+      const distance = Math.hypot(normalX, vertical);
+      const depth = radius - distance;
+      const bend = depth < 0 || depth > 12 ? 0 : Math.sin(Math.PI * depth / 12);
+      const offset = (y * canvas.width + x) * 4;
+      map.data[offset] = 127.5 + 127.5 * bend * normalX / (distance || 1);
+      map.data[offset + 1] = 127.5 + 127.5 * bend * vertical / (distance || 1);
+      map.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(map, 0, 0);
+  return canvas.toDataURL();
+}
+
+const clamp = (position: number) => Math.max(0, Math.min(3, position));
+
+export function FridayNavigationLens({
+  activeIndex, destinations, mobile = false,
+}: { activeIndex: number; destinations: readonly Destination[]; mobile?: boolean }) {
+  const router = useRouter();
+  const { backend, reducedMotion, preferences } = useFridayGlass();
+  const optics = backend === 'optical' && preferences.intensity > 0 && !reducedMotion;
+  const root = useRef<HTMLSpanElement>(null);
+  const current = useRef({ activeIndex, destinations });
+  const id = 'friday-nav-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const [map, setMap] = useState<string>();
+  const [position, setPosition] = useState(activeIndex);
+  const [phase, setPhase] = useState<'rest' | 'lift' | 'drag' | 'snap'>('rest');
+
+  useEffect(() => {
+    current.current = { activeIndex, destinations };
+  }, [activeIndex, destinations]);
+
+  useEffect(() => {
+    setPosition(activeIndex);
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (optics && !map) setMap(createCapsuleMap());
+  }, [map, optics]);
+
+  useEffect(() => {
+    const bar = root.current?.parentElement;
+    if (!bar) return;
+    let gesture: Gesture | undefined;
+    let timer: number | undefined;
+    let frame = 0;
+    let suppressClick = false;
+    const targetIndex = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return -1;
+      const action = target.closest('a, button');
+      if (action?.parentElement !== bar) return -1;
+      return Array.from(bar.children).filter(child => child.matches('a, button')).indexOf(action);
+    };
+    const recover = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setPhase('rest'), 280);
+    };
+    const down = (event: PointerEvent) => {
+      const next = targetIndex(event.target);
+      if (!event.isPrimary || event.button !== 0 || next < 0 ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      suppressClick = false;
+      window.clearTimeout(timer);
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, bounds: bar.getBoundingClientRect(), moved: false };
+      setPosition(next);
+      setPhase('lift');
+    };
+    const move = (event: PointerEvent) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const delta = Math.abs(event.clientX - gesture.x);
+      if (!gesture.moved) {
+        if (Math.abs(event.clientY - gesture.y) > Math.max(7, delta)) {
+          gesture = undefined;
+          setPosition(current.current.activeIndex);
+          setPhase('rest');
+          return;
+        }
+        if (delta < 7) return;
+        gesture.moved = true;
+        bar.setPointerCapture(event.pointerId);
+        setPhase('drag');
+      }
+      const { left, width } = gesture.bounds;
+      const next = clamp((event.clientX - left) / width * 4 - .5);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setPosition(next));
+    };
+    const finish = (event: PointerEvent) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      // Touch can transfer implicit capture from the link to the dock.
+      if (event.type === 'lostpointercapture' && event.target !== bar) return;
+      const { moved, bounds } = gesture;
+      gesture = undefined;
+      cancelAnimationFrame(frame);
+      const cancelled = event.type !== 'pointerup';
+      const active = current.current.activeIndex;
+      const next = cancelled || !moved ? active : clamp(Math.floor((event.clientX - bounds.left) / bounds.width * 4));
+      if (moved || cancelled) setPosition(next);
+      setPhase(cancelled ? 'rest' : 'snap');
+      recover();
+      if (moved && !cancelled) {
+        suppressClick = true;
+        const destination = current.current.destinations[next];
+        if (destination?.onSelect) destination.onSelect();
+        else if (destination?.href && next !== active) router.push(destination.href);
+      }
+    };
+    const click = (event: MouseEvent) => {
+      if (suppressClick && event.detail !== 0) {
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const next = targetIndex(event.target);
+      if (next < 0 || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      setPosition(next);
+      setPhase('snap');
+      recover();
+    };
+    const leave = (event: PointerEvent) => {
+      if (gesture?.moved) return;
+      finish(event);
+    };
+
+    bar.addEventListener('pointerdown', down);
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', finish);
+    bar.addEventListener('pointercancel', finish);
+    bar.addEventListener('lostpointercapture', finish);
+    bar.addEventListener('pointerleave', leave);
+    bar.addEventListener('click', click, true);
+    return () => {
+      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      bar.removeEventListener('pointerdown', down);
+      bar.removeEventListener('pointermove', move);
+      bar.removeEventListener('pointerup', finish);
+      bar.removeEventListener('pointercancel', finish);
+      bar.removeEventListener('lostpointercapture', finish);
+      bar.removeEventListener('pointerleave', leave);
+      bar.removeEventListener('click', click, true);
+    };
+  }, [router]);
+
+  return (
+    <span ref={root} className="friday-drag-selection friday-navigation-lens" aria-hidden="true"
+      data-phase={phase} data-target={Math.round(position)} data-reduced-motion={reducedMotion}>
+      <span className="friday-navigation-lens__backdrop" />
+      <span className="friday-drag-selection__lens friday-navigation-lens__surface"
+        style={{ left: `${(position + .5) * 25}%`, '--friday-lens-filter': optics && map ? `url(#${id})` : undefined } as CSSProperties} />
+      {optics && map && (
+        <svg width="0" height="0" className="friday-navigation-lens__filter" focusable="false">
+          <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage href={map} width="100%" height="100%" preserveAspectRatio="none" result="capsule" />
+            <feDisplacementMap in="SourceGraphic" in2="capsule" scale={(mobile ? 8 : 5) * preferences.intensity / 65}
+              xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+      )}
+    </span>
+  );
+}

@@ -113,7 +113,7 @@ async function checkMotion() {
       const intervals = [];
       let previous;
       const observe = (timestamp) => {
-        animated ||= highlight.getAnimations().length === 1;
+        animated ||= highlight.getAnimations().length > 0;
         if (previous !== undefined) intervals.push(timestamp - previous);
         previous = timestamp;
         if (intervals.length < 24) {
@@ -137,7 +137,10 @@ async function checkMotion() {
 /** A direct pointer drag follows the lens and activates only after release. */
 async function checkDraggableNavigation() {
   const desktop = await browser.newPage({ viewport: { width: 1194, height: 834 }, reducedMotion: 'no-preference' });
-  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const mobile = await browser.newPage({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+  });
   try {
     await desktop.goto(new URL('/ipad-edition', candidate).href);
     const bar = desktop.locator('.ipad-nav__topbar-inner');
@@ -147,7 +150,8 @@ async function checkDraggableNavigation() {
       const css = getComputedStyle(element);
       const lens = element.querySelector('.friday-drag-selection__lens');
       const shape = element.getBoundingClientRect();
-      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter,
+      const backdrop = getComputedStyle(element.querySelector('.friday-navigation-lens__backdrop'));
+      return { background: css.backgroundColor, blur: backdrop.backdropFilter || backdrop.webkitBackdropFilter,
         border: css.borderTopColor, lens: lens ? getComputedStyle(lens).backgroundColor : '',
         width: shape.width, height: shape.height, left: shape.left, viewport: innerWidth };
     });
@@ -159,16 +163,20 @@ async function checkDraggableNavigation() {
     assert(Math.abs(alpha(material.border) - .24) < .002, 'Desktop edge must remain 24%');
     assert(Math.abs(alpha(material.lens) - .11) < .002, 'Desktop selected lens fill must remain 11%');
     assert(material.blur.includes('blur(1px)') && (material.blur.includes('115%') || material.blur.includes('1.15')), 'Desktop blur/saturation differ from locked 1px/115%');
-    assert(Math.abs(material.width - material.viewport * .73) < 2, 'Desktop width must remain 73%');
+    assert(Math.abs(material.width - 360) < 2, 'Desktop width must be 360px');
     assert(Math.abs(material.height - 45) < 1, 'Desktop height must remain 45px');
     assert(Math.abs(material.left + material.width / 2 - material.viewport / 2) < 2, 'Desktop capsule must be centered');
     const r = await bar.boundingBox();
     assert(r);
     const center = (index) => r.x + (index + .5) * (r.width / 4);
     const y = r.y + r.height / 2;
+    await desktop.mouse.click(center(1), y);
+    await bar.locator('.friday-navigation-lens[data-phase="snap"]').waitFor();
+    await bar.locator('.friday-navigation-lens[data-phase="rest"]').waitFor();
     await desktop.mouse.move(center(1), y);
     await desktop.mouse.down();
     for (let i = 1; i <= 6; i++) await desktop.mouse.move(center(1) + (center(2) - center(1)) * (i / 6), y);
+    await desktop.waitForFunction(() => parseFloat(document.querySelector('.ipad-nav__topbar-inner .friday-drag-selection__lens')?.style.left) > 37.5);
     const during = await lens.evaluate(el => Number.parseFloat(el.style.left));
     assert(during > 37.5 && during < 62.6, 'Desktop highlight must follow the pointer before release');
     assert.equal(new URL(desktop.url()).pathname, '/ipad-edition', 'Dragging cannot navigate before release');
@@ -177,8 +185,8 @@ async function checkDraggableNavigation() {
     const snapped = await lens.evaluate(el => Number.parseFloat(el.style.left));
     assert(Math.abs(snapped - 62.5) < .1, 'Desktop selected lens must snap to search center');
 
-    await mobile.goto(new URL('/', candidate).href);
-    const dock = mobile.locator('body > nav.v4-mobile-tabbar');
+    await mobile.goto(new URL('/ipad-edition', candidate).href);
+    const dock = mobile.locator('body > nav.friday-ipad-mobile-dock');
     await dock.waitFor({ state: 'visible' });
     const mobileLens = dock.locator('.friday-drag-selection__lens');
     await mobileLens.waitFor();
@@ -186,7 +194,8 @@ async function checkDraggableNavigation() {
       const css = getComputedStyle(element);
       const lens = element.querySelector('.friday-drag-selection__lens');
       const box = element.getBoundingClientRect();
-      return { background: css.backgroundColor, blur: css.backdropFilter || css.webkitBackdropFilter,
+      const backdrop = getComputedStyle(element.querySelector('.friday-navigation-lens__backdrop'));
+      return { background: css.backgroundColor, blur: backdrop.backdropFilter || backdrop.webkitBackdropFilter,
         border: css.borderTopColor, lens: lens ? getComputedStyle(lens).backgroundColor : '',
         width: box.width, height: box.height, left: box.left, viewport: innerWidth };
     });
@@ -205,13 +214,17 @@ async function checkDraggableNavigation() {
       const point = (x) => ({ x, y: my, id: 1 });
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(fromX)] });
       for (let i = 1; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(fromX + (toX - fromX) * i / 6)] });
-      assert.equal(new URL(mobile.url()).pathname, '/', 'Mobile drag cannot navigate before release');
+      assert.equal(new URL(mobile.url()).pathname, '/ipad-edition', 'Mobile drag cannot navigate before release');
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await mobile.waitForURL('**/search');
+      await mobile.waitForURL('**/ipad-edition/search');
       assert.equal(await mobileLens.evaluate(el => Math.round(Number.parseFloat(el.style.left) * 10) / 10), 37.5);
     } finally {
       await touch.detach();
     }
+    await dock.getByRole('link', { name: '设置' }).tap();
+    await mobile.waitForURL('**/ipad-edition/settings');
+    await dock.getByRole('link', { name: '我的' }).tap();
+    await mobile.waitForURL('**/ipad-edition/library');
     results.push({ route: 'Friday draggable navigation', desktop: material, mobile: mobileStyle, desktopSnap: snapped });
   } finally {
     await desktop.close();

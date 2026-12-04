@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MobileTabBar } from '@/components/home/header/MobileTabBar';
-import { FridayDraggableSelection } from '@/components/friday/FridayDraggableSelection';
+import { FridayNavigationLens } from '@/components/friday/FridayNavigationLens';
 import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
 import { attachEnvironmentEngine } from '@/lib/ipad-edition/environment-engine';
 import { resolveIpadNavigationLayout } from '@/lib/ipad-edition/container';
@@ -306,7 +306,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
         {!isChromeHidden && !mobileWebsite && (
           <header className="ipad-nav__topbar">
             <LiquidGlassSurface as="div" disableEngine variant="dock" cornerRadius={999} className="ipad-nav__topbar-inner">
-              <FridayDraggableSelection activeIndex={glassIndex} destinations={glassDestinations} />
+              <FridayNavigationLens activeIndex={glassIndex} destinations={glassDestinations} />
               <button
                 ref={menuButtonRef}
                 className={`ipad-nav__capsule-action ipad-nav__menu-button${sidebarOpen ? ' is-active' : ''}`}
@@ -320,6 +320,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               </button>
 
               <Link
+                draggable={false}
                 className={`ipad-nav__capsule-action${activeHref === '/ipad-edition' ? ' is-active' : ''}`}
                 href="/ipad-edition"
                 aria-label="首页"
@@ -328,6 +329,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
                 <NavigationIcon name="house" />
               </Link>
               <Link
+                draggable={false}
                 className={`ipad-nav__capsule-action${activeHref === '/ipad-edition/search' ? ' is-active' : ''}`}
                 href="/ipad-edition/search"
                 aria-label="搜索"
@@ -336,6 +338,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
                 <NavigationIcon name="search" />
               </Link>
               <Link
+                draggable={false}
                 className={`ipad-nav__capsule-action${activeHref === '/ipad-edition/library' ? ' is-active' : ''}`}
                 href="/ipad-edition/library"
                 aria-label="我的"

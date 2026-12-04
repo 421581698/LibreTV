@@ -153,7 +153,7 @@ export const LiquidGlassSurface = forwardRef<HTMLElement, SurfaceProps>(function
     as !== 'button' && as !== 'a' && as !== 'span';
   // Expensive continuously animated Canvas is reserved for the compact navigation dock.
   // Other surfaces retain GPU-backed CSS rim highlights and transparency.
-  const canHostNativeOptics = variant === 'dock' &&
+  const canHostNativeOptics = !disableEngine && variant === 'dock' &&
     as !== 'button' && as !== 'a' && as !== 'span';
   const intensity = preferences.intensity / 100;
   const [Engine, setEngine] = useState<EngineComponent | null>(null);

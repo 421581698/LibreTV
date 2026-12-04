@@ -80,13 +80,13 @@ html[data-friday-playback="protected"] .ipad-edition[data-ipad-player="true"] .l
 
 
 /* PR #99 — user-locked Friday desktop/iPad navigation only.
-   1% fill, 1px blur, 24% rim, 115% saturation, 73% width, 45px height, 11% lens.
+   1% fill, 1px blur, 24% rim, 115% saturation, 360px width, 45px height, 11% lens.
    Applied after the former 28px-blur/heavy-shadow rules; leave every other
    Friday panel, page layout and player untouched. */
 .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar {
   left: 50% !important;
   right: auto !important;
-  width: 73% !important;
+  width: min(360px, calc(100% - 24px)) !important;
   max-width: none !important;
   height: 45px !important;
   transform: translateX(-50%) !important;
@@ -110,10 +110,11 @@ html[data-friday-playback="protected"] .ipad-edition[data-ipad-player="true"] .l
   border-radius: 999px !important;
   background: rgba(255, 255, 255, .01) !important;
   background-image: none !important;
-  -webkit-backdrop-filter: blur(1px) saturate(115%) !important;
-  backdrop-filter: blur(1px) saturate(115%) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   box-shadow: none !important;
   isolation: isolate;
+  overflow: visible !important;
 }
 .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner.liquid-glass::before,
 .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner.liquid-glass::after,
@@ -152,7 +153,7 @@ html[data-friday-playback="protected"] .ipad-edition[data-ipad-player="true"] .l
   filter: none !important;
 }
 .ipad-edition[data-ipad-edition="true"] .ipad-nav__topbar-inner .friday-drag-selection__lens {
-  background: rgba(255, 255, 255, .11);
+  background: rgba(0, 0, 0, .11);
   border: 1px solid rgba(255, 255, 255, .24);
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
