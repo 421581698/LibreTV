@@ -47,7 +47,13 @@ export function FridayNavigationLens({
   const current = useRef({ activeIndex, destinations });
   const id = 'friday-nav-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [map, setMap] = useState<string>();
-  const [position, setPosition] = useState(activeIndex);
+  const surface = useRef<HTMLSpanElement>(null);
+  const position = useRef(activeIndex);
+  const setPosition = useRef((next: number) => {
+    position.current = next;
+    if (surface.current) surface.current.style.translate = `calc(${next * 100}% + ${next * 4}px) 0`;
+    if (root.current) root.current.dataset.target = String(Math.round(next));
+  }).current;
   const [phase, setPhase] = useState<'rest' | 'lift' | 'drag' | 'snap'>('rest');
 
   useEffect(() => {
@@ -56,7 +62,7 @@ export function FridayNavigationLens({
 
   useEffect(() => {
     setPosition(activeIndex);
-  }, [activeIndex]);
+  }, [activeIndex, setPosition]);
 
   useEffect(() => {
     if (optics && !map) setMap(createCapsuleMap());
@@ -167,14 +173,14 @@ export function FridayNavigationLens({
       bar.removeEventListener('pointerleave', leave);
       bar.removeEventListener('click', click, true);
     };
-  }, [router]);
+  }, [router, setPosition]);
 
   return (
     <span ref={root} className="friday-drag-selection friday-navigation-lens" aria-hidden="true"
-      data-phase={phase} data-target={Math.round(position)} data-reduced-motion={reducedMotion}>
+      data-phase={phase} data-target={Math.round(position.current)} data-reduced-motion={reducedMotion}>
       <span className="friday-navigation-lens__backdrop" />
-      <span className="friday-drag-selection__lens friday-navigation-lens__surface"
-        style={{ left: `${(position + .5) * 25}%`, '--friday-lens-filter': optics && map ? `url(#${id})` : undefined } as CSSProperties} />
+      <span ref={surface} className="friday-drag-selection__lens friday-navigation-lens__surface"
+        style={{ left: '12.5%', translate: `calc(${position.current * 100}% + ${position.current * 4}px) 0`, '--friday-lens-filter': optics && map ? `url(#${id})` : undefined } as CSSProperties} />
       {optics && map && (
         <svg width="0" height="0" className="friday-navigation-lens__filter" focusable="false">
           <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
