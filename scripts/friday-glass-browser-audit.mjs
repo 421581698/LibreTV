@@ -237,6 +237,32 @@ async function checkUnifiedIpadNavigation() {
         assert.notEqual(style.pointer, 'none', 'Navigation must accept input on every route');
         assert(Math.abs(style.height - (phone ? 58 : 45)) < 1, 'Frozen navigation height must match on every route');
         if (phone) assert.equal(await dock.locator('a[aria-current="page"]').getAttribute('href'), '/ipad-edition' + suffix);
+        if (phone && suffix === '') {
+          const bounds = await dock.boundingBox();
+          assert(bounds);
+          const lens = dock.locator('.friday-drag-selection__lens');
+          const x = fraction => bounds.x + bounds.width * fraction;
+          const y = bounds.y + bounds.height / 2;
+          const touch = await page.context().newCDPSession(page);
+          const point = fraction => ({ x: x(fraction), y, id: 1 });
+          try {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(.375)] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.52)] });
+            await page.waitForFunction(() => {
+              const el = document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens');
+              return el?.getAttribute('data-dragging') === 'true' && Math.abs(parseFloat(el.style.left) - 52) < 2;
+            });
+            assert.equal(new URL(page.url()).pathname, '/ipad-edition');
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.85)] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForURL('**/ipad-edition/library');
+            await page.waitForFunction(() => document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens')?.style.left === '87.5%');
+            assert.equal(await lens.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0.22)');
+            assert.equal(await dock.locator('a[aria-current="page"]').evaluate(el => getComputedStyle(el).color), 'rgb(100, 210, 255)');
+            await page.touchscreen.tap(x(.375), y);
+            await page.waitForURL('**/ipad-edition/search');
+          } finally { await touch.detach(); }
+        }
       }
     } finally { await page.close(); }
   }

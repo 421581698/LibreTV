@@ -37,7 +37,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
   const start = (event: PointerEvent<HTMLSpanElement>) => {
     if (event.button !== 0 || !event.isPrimary || !count) return;
     gesture.current = { pointerId: event.pointerId, startX: event.clientX, startPosition: current.current, moved: false };
-    setDragging(true);
+    if (!wholeDock) setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -49,7 +49,10 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     if (!width) return;
     const delta = event.clientX - state.startX;
     if (Math.abs(delta) > 7) state.moved = true;
-    if (state.moved) show(wholeDock ? (event.clientX - bar!.getBoundingClientRect().left) / width * count - 0.5 : state.startPosition + delta / width * count);
+    if (state.moved) {
+      if (wholeDock) setDragging(true);
+      show(wholeDock ? (event.clientX - bar!.getBoundingClientRect().left) / width * count - 0.5 : state.startPosition + delta / width * count);
+    }
   };
 
   const finish = (event: PointerEvent<HTMLSpanElement>, cancelled: boolean) => {
@@ -64,7 +67,7 @@ export function FridayDraggableSelection({ activeIndex, destinations, className 
     if (cancelled) return;
     // A tap on the lens must preserve the active button action (notably close drawer).
     if (!wholeDock && !state.moved && !destinations[targetIndex]?.onSelect) return;
-    if (wholeDock && targetIndex === selected) return;
+    if (wholeDock && targetIndex === selected && !destinations[targetIndex]?.href) return;
     const target = destinations[targetIndex];
     if (target?.onSelect) target.onSelect();
     else if (target?.href) router.push(target.href);
