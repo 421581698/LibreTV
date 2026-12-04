@@ -382,6 +382,84 @@ async function checkPlayback(url, body, verifyTouchSeek = false) {
 }
 
 
+
+async function checkFridayV6Optics() {
+  const page = await browser.newPage({ viewport: { width: 1194, height: 834 }, reducedMotion: 'no-preference' });
+  try {
+    const url = new URL('/ipad-edition?friday_v6_audit=1', candidate);
+    const response = await page.goto(url.href);
+    assert(response?.ok(), 'V6 page must be reachable');
+    const glAvailable = await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')));
+    assert(glAvailable, 'WebGL2 is required for Friday V6 optical acceptance');
+    await page.locator('.ipad-nav__topbar-inner .friday-navigation-lens').waitFor();
+    await page.evaluate(async () => {
+      // A deterministic CORS-safe photographic-pattern fixture verifies that
+      // the real page renderer fetches/decodes and samples image pixels.
+      const testCanvas = document.createElement('canvas');
+      testCanvas.width = 256; testCanvas.height = 128;
+      const context = testCanvas.getContext('2d');
+      const gradient = context.createLinearGradient(0, 0, 256, 128);
+      gradient.addColorStop(0, '#172b52');
+      gradient.addColorStop(.4, '#e49b67');
+      gradient.addColorStop(.7, '#4dcbd5');
+      gradient.addColorStop(1, '#33214d');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 256, 128);
+      let media = document.querySelector('.ipad-edition__cinema-hero-media');
+      if (!media) {
+        media = document.createElement('div');
+        media.className = 'ipad-edition__cinema-hero-media';
+        media.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;';
+        document.querySelector('.ipad-edition__main').prepend(media);
+      }
+      const fixture = document.createElement('img');
+      fixture.className = 'poster-engine__image';
+      fixture.alt = '';
+      fixture.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;opacity:0;pointer-events:none;';
+      fixture.src = testCanvas.toDataURL('image/png');
+      media.prepend(fixture);
+      await fixture.decode();
+    });
+    const bar = page.locator('.ipad-nav__topbar-inner');
+    const lens = bar.locator('.friday-navigation-lens');
+    const r = await bar.boundingBox();
+    assert(r, 'Desktop navigation bounds must exist');
+    const x = index => r.x + r.width * (index + .5) / 4;
+    const y = r.y + r.height / 2;
+    await page.mouse.move(x(1), y);
+    await page.mouse.down();
+    await page.waitForFunction(() => document.querySelector('.ipad-nav__topbar-inner .friday-navigation-lens')?.dataset.v6Optics === 'ready', undefined, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.ipad-nav__topbar-inner .friday-navigation-lens')?.dataset.v6Live === 'true');
+    await page.mouse.move(x(2), y, { steps: 12 });
+    await page.waitForFunction(() => Number(document.querySelector('.friday-v6-optics')?.dataset.v6Frames) >= 6);
+    const optical = await lens.evaluate(el => {
+      const canvas = el.querySelector('canvas.friday-v6-optics');
+      const gl = canvas?.getContext('webgl2');
+      return {
+        source: el.dataset.v6Source,
+        frames: Number(canvas?.dataset.v6Frames),
+        fps: Number(canvas?.dataset.v6Fps || 0),
+        refractionDifference: Number(canvas?.dataset.v6RefractionDifference || 0),
+        version: Number(el.dataset.v6ImageVersion || 0),
+        gpu: Boolean(gl?.getParameter(gl.VERSION)),
+        canvasWidth: canvas?.width,
+      };
+    });
+    assert.equal(optical.source, 'hero-image', 'Real fetched image must be sampled');
+    assert(optical.gpu && optical.canvasWidth > 0, 'WebGL2 program must be active');
+    assert(optical.refractionDifference > 0, 'V6 pixel output must differ from the original image');
+    assert(optical.frames >= 6, 'V6 renderer must draw multiple motion frames');
+    assert.equal(new URL(page.url()).pathname, '/ipad-edition', 'Dragging must not navigate before release');
+    await page.mouse.up();
+    await page.waitForURL('**/ipad-edition/search');
+    await bar.locator('.friday-navigation-lens[data-phase="rest"]').waitFor();
+    assert.equal(await bar.locator('.friday-navigation-lens').getAttribute('data-v6-live'), 'false');
+    results.push({ route: 'Friday V6 optical renderer', optical });
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkV12GlassLab() {
   const page = await browser.newPage({
     viewport: { width: 1194, height: 834 },
@@ -436,6 +514,7 @@ try {
   }
   await checkMotion();
   await checkDraggableNavigation();
+  await checkFridayV6Optics();
   await checkUnifiedIpadNavigation();
   await checkV12GlassLab();
   if (mediaPath) {

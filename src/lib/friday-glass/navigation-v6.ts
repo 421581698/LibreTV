@@ -220,10 +220,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
       deactivate();
       return;
     }
-    if (src === currentSource) {
-      if (ready) paintBackground();
-      return;
-    }
+    if (src === currentSource) return;
     currentSource = src;
     abort?.abort();
     artwork?.close();
@@ -241,6 +238,8 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
         ready = true;
         root.dataset.v6Optics = 'ready';
         root.dataset.v6Source = 'hero-image';
+        root.dataset.v6ImageVersion = String(Number(root.dataset.v6ImageVersion || '0') + 1);
+        root.dataset.v6Live = phase === 'rest' ? 'false' : 'true';
         paintBackground();
         drawGlyphs();
         if (phase !== 'rest') schedule();
@@ -281,6 +280,14 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, icons);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (new URLSearchParams(window.location.search).has('friday_v6_audit') && count === 2) {
+      const sx = Math.max(0, Math.min(width - 1, Math.round(((previous + .5) * slot + (slot - 4) * .35) * dpr)));
+      const sy = Math.max(0, Math.min(height - 1, Math.round((nav.height / 2 + RECT_PAD) * dpr)));
+      const pixel = new Uint8Array(4);
+      gl.readPixels(sx, height - sy - 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      const reference = bg.getImageData(sx, sy, 1, 1).data;
+      canvas.dataset.v6RefractionDifference = String(Math.abs(pixel[0] - reference[0]) + Math.abs(pixel[1] - reference[1]) + Math.abs(pixel[2] - reference[2]));
+    }
     count += 1;
     canvas.dataset.v6Frames = String(count);
     if (now - start > 400) {
@@ -325,7 +332,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
   const onDocumentLoad = (event: Event) => {
     if (event.target instanceof HTMLImageElement && event.target.matches(ARTWORK)) checkSource();
   };
-  const onScroll = () => { if (ready) paintBackground(); };
+  const onScroll = () => { if (ready && phase !== 'rest') paintBackground(); };
   const onVisible = () => { if (document.visibilityState !== 'visible') cancelAnimationFrame(frame);
     else if (phase !== 'rest') schedule(); };
   const onContextLost = (event: Event) => { event.preventDefault(); deactivate(); };
@@ -353,6 +360,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
       root.removeAttribute('data-v6-optics');
       root.removeAttribute('data-v6-live');
       root.removeAttribute('data-v6-source');
+      root.removeAttribute('data-v6-image-version');
       canvas.remove();
       gl.deleteTexture(backdrop);
       gl.deleteTexture(icons);
