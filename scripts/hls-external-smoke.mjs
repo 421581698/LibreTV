@@ -7,6 +7,11 @@ const streams = {
   appleFmp4: 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8',
   muxAes128: 'https://test-streams.mux.dev/dai-discontinuity-deltatre/manifest.m3u8',
   liveCandidates: [
+    // Apple LL-HLS reference stream from video.js public stream registry.
+    'https://ll-hls-test.apple.com/master.m3u8',
+    // Official public broadcasters, independent of the Akamai and Mux test fixtures.
+    'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8',
+    'https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8',
     // Public, separately hosted test streams. Only passing CI probes count.
     'https://moctobpltc-i.akamaihd.net/hls/live/571329/eight/playlist.m3u8',
     'https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8',
