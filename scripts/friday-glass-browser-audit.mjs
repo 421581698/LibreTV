@@ -146,6 +146,7 @@ async function checkDraggableNavigation() {
     const bar = desktop.locator('.ipad-nav__topbar-inner');
     const lens = bar.locator('.friday-drag-selection__lens');
     await lens.waitFor();
+    await bar.locator('.friday-navigation-lens[data-reduced-motion="false"]').waitFor();
     const material = await bar.evaluate(element => {
       const css = getComputedStyle(element);
       const lens = element.querySelector('.friday-drag-selection__lens');
@@ -267,17 +268,20 @@ async function checkUnifiedIpadNavigation() {
           const point = fraction => ({ x: x(fraction), y, id: 1 });
           try {
             await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(.375)] });
+            await dock.locator('.friday-navigation-lens[data-phase="lift"]').waitFor();
             await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.52)] });
             await page.waitForFunction(() => {
               const el = document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens');
-              return el?.getAttribute('data-dragging') === 'true' && Math.abs(parseFloat(el.style.left) - 52) < 2;
+              return el?.parentElement?.dataset.phase === 'drag' && Math.abs(parseFloat(el.style.left) - 52) < 2;
             });
             assert.equal(new URL(page.url()).pathname, '/ipad-edition');
             await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.85)] });
             await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             await page.waitForURL('**/ipad-edition/library');
             await page.waitForFunction(() => document.querySelector('nav.friday-ipad-mobile-dock .friday-drag-selection__lens')?.style.left === '87.5%');
-            assert.equal(await lens.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0.22)');
+            await dock.locator('.friday-navigation-lens[data-phase="rest"]').waitFor();
+            await page.waitForFunction(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0.22)',
+              await lens.elementHandle());
             assert.equal(await dock.locator('a[aria-current="page"]').evaluate(el => getComputedStyle(el).color), 'rgb(100, 210, 255)');
             await page.touchscreen.tap(x(.375), y);
             await page.waitForURL('**/ipad-edition/search');
