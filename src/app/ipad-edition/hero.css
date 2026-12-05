@@ -1256,3 +1256,37 @@ body:has(.ipad-edition[data-ipad-home="true"]) {
   .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-actions { flex-wrap: wrap; }
   .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-more { flex: 0 0 54px; }
 }
+
+/* PR #99 — iPad landscape desktop hero, scoped to the homepage. */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero {
+    height: 80vh !important;
+    height: 80dvh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-shade {
+    background: linear-gradient(90deg, rgba(0,0,0,.58), rgba(0,0,0,.22) 34%, transparent 68%),
+      linear-gradient(0deg, rgba(0,0,0,.8), rgba(0,0,0,.15) 38%, transparent 68%) !important;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-copy {
+    width: min(48%, 620px) !important;
+    padding: 0 0 5.2vh 2.9vw !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-copy h1 {
+    font-size: clamp(38px,5.2vw,76px) !important;
+    font-weight: 750;
+    letter-spacing: -.025em;
+    line-height: 1.08;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-pagination {
+    bottom: 1.5vh !important;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__cinema-hero-cta {
+    border-radius: 999px !important;
+  }
+  .ipad-edition[data-ipad-home="true"][data-environment="dark"] .ipad-edition__cinema-hero::before {
+    background: linear-gradient(transparent,#000) !important;
+  }
+}
