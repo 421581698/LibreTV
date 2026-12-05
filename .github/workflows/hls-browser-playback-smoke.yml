@@ -51,11 +51,15 @@ jobs:
       - name: Install project dependencies
         run: npm ci
       - name: Install isolated Playwright runner
-        run: npm install --no-save --package-lock=false playwright@1.55.0
+        run: |
+          runner_dir="$(mktemp -d)"
+          npm install --prefix "$runner_dir" --no-save --package-lock=false playwright@1.55.0
+          test ! -e node_modules/playwright
+          ln -s "$runner_dir/node_modules/playwright" node_modules/playwright
       - name: Install Google Chrome with proprietary media codecs
-        run: npx playwright install --with-deps chrome
+        run: node node_modules/playwright/cli.js install --with-deps chrome
       - name: Install WebKit runtime
-        run: npx playwright install --with-deps webkit
+        run: node node_modules/playwright/cli.js install --with-deps webkit
       - name: Verify real browser HLS playback
         run: node scripts/hls-browser-playback-smoke.mjs
       - name: Install FFmpeg for real AAC fixture
