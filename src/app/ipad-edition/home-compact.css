@@ -96,3 +96,54 @@
     }
   }
 }
+
+/* PR #99 — landscape desktop cinema rails; handset and portrait stay unchanged. */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__section-heading {
+    padding-inline: 2.9% !important;
+    margin-block-end: 12px !important;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__section-heading h2 {
+    font-weight: 620;
+    letter-spacing: -.025em;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-grid {
+    gap: 1.65vw !important;
+    padding-inline: 2.9% !important;
+    scroll-padding-inline: 2.9%;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-card,
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-skeleton {
+    flex: 0 0 14vw !important;
+    width: 14vw !important;
+    max-width: 14vw !important;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-art {
+    border-radius: 14px !important;
+    border: 1px solid rgba(255,255,255,.14);
+    overflow: hidden;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-rank {
+    top: 9px !important;
+    left: 10px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    font-size: clamp(26px,3.5vw,50px) !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    text-shadow: 0 1px 4px rgba(0,0,0,.5);
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-card > strong {
+    font-weight: 650;
+    letter-spacing: -.02em;
+  }
+}
