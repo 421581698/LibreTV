@@ -147,3 +147,38 @@
     letter-spacing: -.02em;
   }
 }
+
+/* Desktop-only reference geometry; retain existing history and artwork pipeline. */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__continue-grid {
+    display: flex !important;
+    gap: 1.65vw !important;
+    padding-inline: 2.9vw !important;
+    overflow-x: auto !important;
+    scroll-padding-inline: 2.9vw;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__continue-card {
+    flex: 0 0 21.9vw !important;
+    width: 21.9vw !important;
+    min-width: 0 !important;
+    max-width: 21.9vw !important;
+    position: relative;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__continue-art {
+    width: 100%;
+    height: auto !important;
+    aspect-ratio: 1.44 !important;
+    border-radius: 14px !important;
+    overflow: hidden;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__poster-art {
+    aspect-ratio: 2 / 3 !important;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__continue-card > strong {
+    font-weight: 600;
+    letter-spacing: -.02em;
+  }
+  .ipad-edition[data-ipad-home="true"] .ipad-edition__home .ipad-edition__section-heading h2 {
+    font-size: clamp(18px, 1.65vw, 26px);
+  }
+}
