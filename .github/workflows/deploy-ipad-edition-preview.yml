@@ -196,6 +196,8 @@ jobs:
           PLAYWRIGHT_DOWNLOAD_NO_PROGRESS: "1"
         run: |
           "$RUNNER_TEMP/ipad-audit/node_modules/.bin/playwright" install chromium chrome
+      - name: Verify Preview fail-closed diagnostics (Node built-in test runner)
+        run: node --test scripts/ipad-preview-assert-page.check.mjs
       - name: Playwright CMS source-switch and Cinema UI regression
         if: ${{ !cancelled() && steps.deploy_preview.outcome == 'success' && steps.install_chromium.outcome == 'success' }}
         timeout-minutes: 8
@@ -1305,6 +1307,7 @@ jobs:
           const require = createRequire(process.env.RUNNER_TEMP + '/ipad-audit/package.json');
           const { chromium } = require('playwright');
           import fs from 'node:fs/promises';
+          import { waitForPreviewElement } from './scripts/ipad-preview-assert-page.mjs';
 
           const base = "https://libretv-ipad-edition-preview.bggdbh.workers.dev";
           const routes = [
@@ -1410,7 +1413,8 @@ jobs:
                   else document.addEventListener("DOMContentLoaded", apply, { once: true });
                 }, colorScheme);
                 const response = await page.goto(base + route.path, { waitUntil: "domcontentloaded", timeout: 60000 });
-                await page.locator('[data-ipad-edition="true"]').waitFor({ state: "attached", timeout: 30000 });
+                await waitForPreviewElement({ page, response, selector: '[data-ipad-edition="true"]', state: 'attached',
+                  outputDir: 'artifacts/ipad-visual-audit/subpages', label: route.name + '-' + colorScheme, errors });
                 await page.waitForFunction(
                   (scheme) => document.querySelector(".ipad-edition")?.getAttribute("data-environment") === scheme,
                   colorScheme,
@@ -1609,6 +1613,7 @@ jobs:
           const require = createRequire(process.env.RUNNER_TEMP + '/ipad-audit/package.json');
           const { chromium } = require('playwright');
           import fs from 'node:fs/promises';
+          import { waitForPreviewElement } from './scripts/ipad-preview-assert-page.mjs';
 
           const base = "https://libretv-ipad-edition-preview.bggdbh.workers.dev";
           const route = "/ipad-edition/watch?source=friday-cms&id=ipad-preview-fixture&index=0&title=iPad%20Preview%20%E6%A0%B7%E7%89%87&sourceUrl=https%3A%2F%2Fpreview.invalid%2Fapi.php%2Fprovide%2Fvod";
@@ -1676,7 +1681,8 @@ jobs:
                   else document.addEventListener("DOMContentLoaded", apply, { once: true });
                 }, colorScheme);
                 const response = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 60000 });
-                await page.locator(".netflix-watch").waitFor({ state: "visible", timeout: 30000 });
+                await waitForPreviewElement({ page, response, selector: '.netflix-watch', state: 'visible',
+                  outputDir: 'artifacts/ipad-visual-audit/player-geometry', label: viewport.name + '-' + colorScheme, errors });
                 await page.locator(".netflix-player-frame").waitFor({ state: "visible", timeout: 30000 });
                 await page.locator(".watch-cinema-info").waitFor({ state: "visible", timeout: 30000 });
                 await page.locator(".cinema-center-controls").waitFor({ state: "visible", timeout: 30000 });

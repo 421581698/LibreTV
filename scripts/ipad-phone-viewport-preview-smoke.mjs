@@ -1,6 +1,7 @@
 // Simulated Chromium phone viewports, never a physical iPhone / Safari acceptance.
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
+import { waitForPreviewElement } from './ipad-preview-assert-page.mjs';
 const require = createRequire(process.env.RUNNER_TEMP + '/ipad-audit/package.json');
 const { chromium } = require('playwright');
 const target = 'https://libretv-ipad-edition-preview.bggdbh.workers.dev/ipad-edition';
@@ -29,7 +30,8 @@ try {
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         const response = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await page.locator('[data-ipad-edition="true"]').waitFor({ state: 'attached', timeout: 30000 });
+        await waitForPreviewElement({ page, response, selector: '[data-ipad-edition="true"]', state: 'attached',
+          outputDir: out, label: viewport.name + '-' + theme, errors });
         await page.locator('.ipad-nav__topbar').waitFor({ state: 'visible', timeout: 30000 });
         // Wait for the React click handler and compact layout to settle.
         await page.waitForFunction(() => {
