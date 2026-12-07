@@ -164,28 +164,7 @@ html[data-friday-playback="protected"] .ipad-edition[data-ipad-player="true"] .l
   }
 }
 
-/* PR #99 — desktop-only Apple TV visual refinement; mobile and portrait untouched. */
-@media (min-width: 1024px) and (orientation: landscape) {
-  .ipad-edition[data-ipad-edition="true"][data-ipad-home="true"] .ipad-nav__topbar {
-    width: 44vw !important;
-    max-width: 660px !important;
-  }
-  .ipad-edition[data-ipad-edition="true"][data-ipad-home="true"] .ipad-nav__topbar-inner.liquid-glass {
-    background: linear-gradient(155deg, rgba(255,255,255,.21), rgba(255,255,255,.06) 52%), rgba(21,37,43,.24) !important;
-    border-color: rgba(235,250,255,.32) !important;
-    box-shadow: inset 0 1px 1px rgba(255,255,255,.36), 0 8px 24px rgba(0,0,0,.16) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(155%) !important;
-    backdrop-filter: blur(14px) saturate(155%) !important;
-  }
-  .ipad-edition[data-ipad-edition="true"][data-ipad-home="true"] .ipad-nav__topbar-inner :is(.ipad-nav__capsule-action.is-active,.ipad-nav__menu-button.is-active) {
-    background: rgba(4,63,77,.57) !important;
-    box-shadow: inset 0 1px 1px rgba(255,255,255,.18) !important;
-  }
-}
-@media (min-width: 1024px) and (orientation: landscape) and (prefers-reduced-transparency: reduce) {
-  .ipad-edition[data-ipad-edition="true"][data-ipad-home="true"] .ipad-nav__topbar-inner.liquid-glass {
-    background: rgba(25,35,42,.94) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-}
+/* PR #99 — keep the user-locked 360px translucent capsule in landscape too.
+   The previous homepage-only landscape override changed the actual fill to
+   24%, widened the dock to 44vw and overrode its 1px glass material.
+   Do not tint the selected item or relax the existing visual assertions. */
