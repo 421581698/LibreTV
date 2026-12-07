@@ -39,7 +39,7 @@ export async function waitForPreviewElement({
       });
       // Whitelist only safe types; never serialize untrusted DOM text or URL query.
       diagnostics.dom = {
-        pathname: typeof dom.pathname === 'string' && /^\\/[a-zA-Z0-9/_-]*$/.test(dom.pathname) ? dom.pathname : '[redacted]',
+        pathname: typeof dom.pathname === 'string' && dom.pathname.startsWith('/') && !/[^a-zA-Z0-9/_-]/.test(dom.pathname) ? dom.pathname : '[redacted]',
         shellFound: dom.shellFound === true,
         watchFound: dom.watchFound === true,
         nextErrorFound: dom.nextErrorFound === true,
