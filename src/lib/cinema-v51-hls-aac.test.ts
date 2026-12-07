@@ -60,6 +60,37 @@ describe('verified HLS Packed AAC adapter',()=>{
     expect(()=>cinemaReadPackedAacTimestamp(wrong)).toThrow('Missing Apple');
     expect(()=>cinemaReadPackedAacTimestamp(adts())).toThrow('ID3');
   });
+  it('rejects a positive timestamp gap between otherwise valid SHA-256 verified AAC segments',async()=>{
+    const segments=(async function*(){
+      // Each fixture has one 1024-sample 44.1kHz frame (~23.22ms).
+      // A one-second next PTS is a real gap, not normal 90kHz rounding.
+      for(const pts of [90000,180000]){
+        const data=packed(pts);
+        yield {sourceSha256:SHA,expectedSha256:createHash('sha256').update(data).digest('hex'),data};
+      }
+    })();
+    const read=async()=>{
+      for await(const _ of cinemaVerifiedHlsAacPackets({
+        sourceSha256:SHA,expectedSourceSha256:SHA,origin90k:90000,mediaOriginUs:0,segments,
+      })){}
+    };
+    await expect(read()).rejects.toThrow('Discontinuous HLS audio segment timestamps');
+  });
+  it('accepts adjacent verified AAC segments with only 90kHz clock rounding',async()=>{
+    const sample90k=Math.round(1024*90000/44100);
+    const segments=(async function*(){
+      for(const pts of [90000,90000+sample90k]){
+        const data=packed(pts);
+        yield {sourceSha256:SHA,expectedSha256:createHash('sha256').update(data).digest('hex'),data};
+      }
+    })();
+    const packets=[];
+    for await(const packet of cinemaVerifiedHlsAacPackets({
+      sourceSha256:SHA,expectedSourceSha256:SHA,origin90k:90000,mediaOriginUs:0,segments,
+    }))packets.push(packet);
+    expect(packets).toHaveLength(2);
+    expect(packets[1].ptsUs-packets[0].ptsUs).toBeCloseTo(1024*1e6/44100,0);
+  });
   it('rejects segment timestamp reversal or discontinuity',async()=>{
     const segments=(async function*(){
       for(const pts of [90000,180000,90000]){
