@@ -115,7 +115,7 @@ export async function* cinemaVerifiedHlsAacPackets(
     // Both overlap and missing audio time are discontinuities. A positive gap
     // must not silently pass as a verified contiguous HLS rendition.
     if(previousSegmentEndUs>=0&&Math.abs(ptsUs-previousSegmentEndUs)>5000)
-      throw new Error('Discontinuous HLS audio segment timestamps');
+      throw new Error('HLS audio segment timestamp continuity failure');
     const adts=segment.data.subarray(audioOffset);
     let cursor=0,frameCount=0,rate=0,channels=0,segmentEndUs=-1;
     // A normal 4–6 second HLS audio segment has hundreds of AAC frames.
