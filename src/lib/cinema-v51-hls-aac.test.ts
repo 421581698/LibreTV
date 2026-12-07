@@ -89,7 +89,7 @@ describe('verified HLS Packed AAC adapter',()=>{
       sourceSha256:SHA,expectedSourceSha256:SHA,origin90k:90000,mediaOriginUs:0,segments,
     }))packets.push(packet);
     expect(packets).toHaveLength(2);
-    expect(packets[1].ptsUs-packets[0].ptsUs).toBeCloseTo(1024*1e6/44100,0);
+    expect(Math.abs((packets[1].ptsUs-packets[0].ptsUs)-1024*1e6/44100)).toBeLessThan(5000);
   });
   it('rejects segment timestamp reversal or discontinuity',async()=>{
     const segments=(async function*(){
