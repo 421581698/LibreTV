@@ -913,7 +913,12 @@ export function PlayerShell({
     clearMetadataWatchdog();
     metadataWatchdogRef.current = setTimeout(() => {
       metadataWatchdogRef.current = null;
-      if (video.readyState >= 1) return;
+      if (video.readyState >= 1) {
+        if (!playbackStartedRef.current && !playbackConfirmedRef.current) {
+          propsRef.current.onRequestSwitchSource?.('ipad-startup-timeout');
+        }
+        return;
+      }
       const mediaError = video.error;
       const errorMessage = mediaError?.code === 2
         ? '视频地址或媒体分片请求失败，请更换播放源'
