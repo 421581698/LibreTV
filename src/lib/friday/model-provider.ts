@@ -3,7 +3,7 @@ import type { FridayAssistantId } from "./assistant-profiles";
 export type FridayModelEnvironment = Record<string, unknown>;
 
 export type FridayModelConfig = {
-  providerName: "zhipu" | "openclaw" | "freellmapi";
+  providerName: "zhipu" | "openclaw" | "freellmapi" | "tianyi";
   apiKey: string;
   baseURL: string;
   modelName: string;
@@ -13,6 +13,7 @@ export type FridayModelConfig = {
 const ZHIPU_BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
 const ZHIPU_MODEL = "glm-4-air";
 const FREELLMAPI_DEFAULT_MODEL = "auto";
+const TIANYI_DEFAULT_BASE_URL = "https://api-maas.teleai.com.cn/v1";
 
 const AGENT_ENV_KEYS: Record<FridayAssistantId, string> = {
   friday: "OPENCLAW_AGENT_FRIDAY",
@@ -134,6 +135,31 @@ function resolveFreeLlmApiConfig(env: FridayModelEnvironment): FridayModelConfig
   };
 }
 
+function resolveTianYiConfig(env: FridayModelEnvironment): FridayModelConfig | null {
+  const apiKey = requiredString(env, "TIANYI_API_KEY");
+  const modelName = requiredString(env, "TIANYI_MODEL");
+
+  if (!apiKey && !modelName) return null;
+  if (!apiKey || !modelName) {
+    throw new Error("TianYi API key and model must be configured together");
+  }
+  if (modelName.length > 160 || !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(modelName)) {
+    throw new Error("TIANYI_MODEL must be a valid model identifier");
+  }
+
+  const baseUrl = requiredString(env, "TIANYI_BASE_URL") || TIANYI_DEFAULT_BASE_URL;
+  const base = validatePublicHttpsBaseUrl(baseUrl, "TIANYI_BASE_URL");
+  const url = new URL(base);
+  const pathname = url.pathname.replace(/\/+$/, "");
+
+  return {
+    providerName: "tianyi",
+    apiKey,
+    baseURL: `${url.origin}${pathname.endsWith("/v1") ? pathname : `${pathname}/v1`}`,
+    modelName,
+  };
+}
+
 export function resolveFridayModelConfig(
   env: FridayModelEnvironment,
   assistantId: FridayAssistantId,
@@ -143,6 +169,9 @@ export function resolveFridayModelConfig(
 
   const freeLlmApiConfig = resolveFreeLlmApiConfig(env);
   if (freeLlmApiConfig) return freeLlmApiConfig;
+
+  const tianYiConfig = resolveTianYiConfig(env);
+  if (tianYiConfig) return tianYiConfig;
 
   const zhipuKey = requiredString(env, "ZHIPU_API_KEY");
   if (!zhipuKey) {
