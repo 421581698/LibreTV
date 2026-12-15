@@ -80,16 +80,20 @@ export function buildImageCandidates(
         source.replace(new RegExp('img[0-9]+[.]doubanio[.]com', 'g'), 'img.doubanio.cmliussss.com'),
       ]
     : [];
-  const variants = [...urls, ...urls.flatMap(mirrors)];
+  const mirrorUrls = urls.flatMap(mirrors);
+  // Douban's origin currently rejects some China-network requests with HTTP 418.
+  // Prefer the mirror that has passed China Telecom/Unicom/Mobile probes, then
+  // fall back to the origin and finally the protected same-origin image proxy.
   if (mode === 'proxy') {
     return [...new Set([
+      ...mirrorUrls,
       ...urls.map((source) => buildImageUrl(source, mode, customTemplate)),
-      ...urls.flatMap(mirrors),
       url,
     ].filter((candidate): candidate is string => Boolean(candidate)))];
   }
   return [...new Set([
-    ...variants,
+    ...mirrorUrls,
+    ...urls,
     ...urls.map((source) => `/api/proxy?url=${encodeURIComponent(source)}`),
   ])];
 }
