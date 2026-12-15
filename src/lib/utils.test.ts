@@ -4,7 +4,7 @@ import { buildImageCandidates, buildImageUrl } from './utils';
 describe('buildImageUrl', () => {
   it('proxy 模式走查询串形式（路径形式会被 EdgeOne 等网关归一化破坏）', () => {
     expect(buildImageUrl('https://img3.doubanio.com/a.jpg', 'proxy', '')).toBe(
-      '/api/proxy?url=' + encodeURIComponent('https://img3.doubanio.com/a.jpg')
+      '/api/media-proxy?url=' + encodeURIComponent('https://img3.doubanio.com/a.jpg')
     );
   });
 
@@ -25,14 +25,14 @@ describe('buildImageCandidates', () => {
       'https://img.doubanio.cmliussss.net/view/photo/m/poster.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/m/poster.jpg',
       DOUBAN,
-      '/api/proxy?url=' + encodeURIComponent(DOUBAN),
+      '/api/media-proxy?url=' + encodeURIComponent(DOUBAN),
     ]);
   });
 
   it('direct 模式非豆瓣图：直连 → 内置代理（无镜像候选）', () => {
     expect(buildImageCandidates('https://bdstatic.com/x.jpg', 'direct', '')).toEqual([
       'https://bdstatic.com/x.jpg',
-      '/api/proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
+      '/api/media-proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
     ]);
   });
 
@@ -46,14 +46,14 @@ describe('buildImageCandidates', () => {
     expect(buildImageCandidates(DOUBAN, 'proxy', '')).toEqual([
       'https://img.doubanio.cmliussss.net/view/photo/m/poster.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/m/poster.jpg',
-      '/api/proxy?url=' + encodeURIComponent(DOUBAN),
+      '/api/media-proxy?url=' + encodeURIComponent(DOUBAN),
       DOUBAN,
     ]);
   });
 
   it('proxy 模式非豆瓣图：内置代理 → 直连', () => {
     expect(buildImageCandidates('https://bdstatic.com/x.jpg', 'proxy', '')).toEqual([
-      '/api/proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
+      '/api/media-proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
       'https://bdstatic.com/x.jpg',
     ]);
   });
@@ -68,8 +68,8 @@ describe('buildImageCandidates', () => {
       'https://img.doubanio.cmliussss.com/view/photo/s_ratio_poster/public/p123.jpg',
       large,
       small,
-      '/api/proxy?url=' + encodeURIComponent(large),
-      '/api/proxy?url=' + encodeURIComponent(small),
+      '/api/media-proxy?url=' + encodeURIComponent(large),
+      '/api/media-proxy?url=' + encodeURIComponent(small),
     ]);
   });
 
