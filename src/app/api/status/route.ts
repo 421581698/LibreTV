@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const authDisabled = isAuthDisabled();
   const publicBrowseMode = isPublicBrowseMode();
   const passwordRequired = !publicBrowseMode && isPasswordConfigured();
-  const verified = authDisabled || (passwordRequired && sessionFromCookieHeader(req.headers.get('cookie')));
+  const verified = !publicBrowseMode && (authDisabled || (passwordRequired && sessionFromCookieHeader(req.headers.get('cookie'))));
   return NextResponse.json({
     passwordRequired,
     publicBrowseMode,
