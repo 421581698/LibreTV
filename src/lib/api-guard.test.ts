@@ -95,6 +95,7 @@ describe('production public browsing mode', () => {
       ['GET', '/api/detail'],
       ['GET', '/api/source-list'],
       ['POST', '/api/search'],
+      ['POST', '/api/source/test'],
     ] as const) {
       expect(guardRequest(new Request(`https://app.example${path}`, { method }))).toBeNull();
     }
