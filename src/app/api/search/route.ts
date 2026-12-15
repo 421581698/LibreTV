@@ -6,6 +6,8 @@ import {
 import type { RegistrySearchResource, SearchResponse, SearchStreamEvent, SourceConfig, SourceSearchOutcome } from '@/lib/types';
 import { guardPrivateFeatureRequest, guardRequest } from '@/lib/api-guard';
 import { collectorRequest } from '@/lib/resource-collector-client';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { checkPublicApiRateLimit } from '@/lib/public-api-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -392,9 +394,17 @@ function ndjsonResponse(
   });
 }
 
-export async function POST(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
+  if (isPublicBrowseMode()) {
+    const rate = checkPublicApiRateLimit(req, 'search', 30, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: '搜索请求过于频繁，请稍后重试。', items: [] }, {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds), 'Cache-Control': 'no-store' },
+      });
+    }
+  }
   if (req.headers.has('x-scrapling-api-base') || req.headers.has('x-scrapling-api-token')) {
     const collectorGuard = guardPrivateFeatureRequest(req);
     if (collectorGuard) return collectorGuard;
