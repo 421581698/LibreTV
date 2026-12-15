@@ -22,6 +22,8 @@ export async function GET(req: Request) {
     passwordRequired,
     publicBrowseMode,
     verified,
+    // Public browsing does not require guests to log in, but admins need a visible login path.
+    adminPasswordConfigured: isPasswordConfigured(),
     // 构建时由 next.config.ts 从 package.json 注入
     version: process.env.APP_VERSION || 'dev',
     // 部署者通过 DEFAULT_SOURCES 预置的采集站
