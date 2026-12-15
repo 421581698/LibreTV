@@ -1,0 +1,4 @@
+# Enable the scoped anonymous browsing mode only for PR Deploy Previews.
+# Production remains unchanged until separately reviewed and explicitly configured.
+[context.deploy-preview.environment]
+  PUBLIC_BROWSE_MODE = "true"
