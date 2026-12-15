@@ -106,10 +106,10 @@ describe('production public browsing mode', () => {
     vi.stubEnv('PASSWORD', 'management-password');
 
     vi.stubEnv('PUBLIC_MEDIA_PROXY_HOSTS', 'media.example,cdn.example');
-    expect(guardRequest(new Request('https://app.example/api/proxy?url=https%3A%2F%2Fedge.media.example%2Fmaster.m3u8'))).toBeNull();
+    expect(guardRequest(new Request('https://app.example/api/media-proxy?url=https%3A%2F%2Fedge.media.example%2Fmaster.m3u8'))).toBeNull();
     expect(guardRequest(new Request('https://app.example/api/live/stream?url=https%3A%2F%2Fcdn.example%2Flive.m3u8'))).toBeNull();
-    expect(guardRequest(new Request('https://app.example/api/proxy?url=https%3A%2F%2Fevil.example%2Fmaster.m3u8'))?.status).toBe(401);
-    expect(guardRequest(new Request('https://app.example/api/proxy?url=http%3A%2F%2Fmedia.example%2Fmaster.m3u8'))?.status).toBe(401);
+    expect(guardRequest(new Request('https://app.example/api/media-proxy?url=https%3A%2F%2Fevil.example%2Fmaster.m3u8'))?.status).toBe(401);
+    expect(guardRequest(new Request('https://app.example/api/media-proxy?url=http%3A%2F%2Fmedia.example%2Fmaster.m3u8'))?.status).toBe(401);
 
     for (const [method, path] of [
       ['POST', '/api/publish'],
