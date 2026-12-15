@@ -83,6 +83,7 @@ function isAnonymousImageHost(host: string): boolean {
   return (
     isDoubanHost(h) ||
     h === 'doubanio.viki.moe' || h.endsWith('.doubanio.viki.moe') ||
+    h === 'img.doubanio.cmliussss.net' || h === 'img.doubanio.cmliussss.com' ||
     h === 'bgm.tv' || h.endsWith('.bgm.tv')
   );
 }
