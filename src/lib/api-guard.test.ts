@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, signSession } from './auth';
-import { guardPrivateFeatureRequest } from './api-guard';
+import { guardPrivateFeatureRequest, guardRequest } from './api-guard';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -81,4 +81,47 @@ describe('guardPrivateFeatureRequest', () => {
     expect(response).toBeNull();
   });
 
+});
+
+describe('production public browsing mode', () => {
+  it('allows only visitor-facing read and playback APIs without a password', () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', '');
+
+    for (const [method, path] of [
+      ['GET', '/api/douban'],
+      ['GET', '/api/hot-list'],
+      ['GET', '/api/detail'],
+      ['GET', '/api/source-list'],
+      ['GET', '/api/proxy'],
+      ['GET', '/api/live/stream'],
+      ['POST', '/api/search'],
+    ] as const) {
+      expect(guardRequest(new Request(`https://app.example${path}`, { method }))).toBeNull();
+    }
+  });
+
+  it('keeps administration, source mutation and collector APIs protected', () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', 'management-password');
+
+    for (const [method, path] of [
+      ['POST', '/api/publish'],
+      ['POST', '/api/source/test'],
+      ['POST', '/api/quality'],
+      ['POST', '/api/ai-chat'],
+      ['GET', '/api/resource-collector'],
+    ] as const) {
+      expect(guardRequest(new Request(`https://app.example${path}`, { method }))?.status).toBe(401);
+    }
+  });
+
+  it('does not activate when the public-browse flag is absent', () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'false');
+    vi.stubEnv('PASSWORD', 'management-password');
+    expect(guardRequest(new Request('https://app.example/api/douban'))?.status).toBe(401);
+  });
 });
