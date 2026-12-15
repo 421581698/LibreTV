@@ -14,22 +14,63 @@ const PUBLIC_BROWSE_GET_PATHS = new Set([
   '/api/hot-list',
   '/api/live/epg',
   '/api/live/playlist',
-  '/api/live/stream',
   '/api/poster-fallback',
-  '/api/source-list',
 ]);
+
+/**
+ * Anonymous playback proxying is restricted to operator-approved media hosts.
+ * This prevents the public player endpoint from becoming an open proxy.
+ * Set PUBLIC_MEDIA_PROXY_HOSTS to a comma-separated list of exact domains;
+ * subdomains of each listed domain are accepted.
+ */
+function isApprovedPublicMediaTarget(rawTarget: string | null): boolean {
+  if (!rawTarget) return false;
+  let hostname: string;
+  try {
+    const target = new URL(rawTarget);
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+    if (target.username || target.password) return false;
+    hostname = target.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  const allowed = (process.env.PUBLIC_MEDIA_PROXY_HOSTS || '')
+    .split(',')
+    .map((host) => host.trim().toLowerCase().replace(/^\\.+|\\.+$/g, ''))
+    .filter(Boolean);
+  return allowed.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+}
+
+function requestMediaTarget(req: Request, pathname: string): string | null {
+  const requestUrl = new URL(req.url);
+  const queryTarget = requestUrl.searchParams.get('url');
+  if (queryTarget) return queryTarget;
+  const prefixes = ['/api/proxy/', '/api/live/stream/'];
+  const prefix = prefixes.find((value) => pathname.startsWith(value));
+  if (!prefix) return null;
+  try {
+    return decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    return null;
+  }
+}
 
 function isPublicBrowseRequest(req: Request): boolean {
   if (!isPublicBrowseMode()) return false;
   const { pathname } = new URL(req.url);
   if (req.method === 'GET') {
     if (PUBLIC_BROWSE_GET_PATHS.has(pathname)) return true;
-    // VOD/HLS proxy: handleProxyRequest still enforces URL protocol, DNS/SSRF,
-    // safe redirects, bounded manifests and streaming response limits.
-    if (pathname === '/api/proxy' || pathname.startsWith('/api/proxy/')) return true;
+    if (
+      pathname === '/api/proxy' ||
+      pathname.startsWith('/api/proxy/') ||
+      pathname === '/api/live/stream' ||
+      pathname.startsWith('/api/live/stream/')
+    ) {
+      return isApprovedPublicMediaTarget(requestMediaTarget(req, pathname));
+    }
   }
-  // Searching is read-only and its route already bounds the body, keyword,
-  // source count and URL shape before the shared SSRF checks are performed.
+  // Searching is read-only and the route bounds request body, keyword, source
+  // count and URL shape before shared SSRF checks are performed.
   return req.method === 'POST' && pathname === '/api/search';
 }
 
