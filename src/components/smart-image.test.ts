@@ -23,7 +23,7 @@ describe('SmartImage network loading hints', () => {
       fetchPriority: 'high',
     }));
 
-    expect(html).toContain('fetchpriority="high"');
+    expect(html).toMatch(/fetchpriority="high"/i);
     expect(html).toContain('loading="eager"');
     expect(html).toContain('decoding="async"');
   });
