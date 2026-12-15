@@ -18,8 +18,6 @@ interface SmartImageProps {
   alt: string;
   className?: string;
   loading?: 'lazy' | 'eager';
-  /** 浏览器资源调度优先级；仅首屏 LCP 图片应显式设为 high */
-  fetchPriority?: 'high' | 'low' | 'auto';
   /** 是否在所有图片候选失败后显示通用海报占位；剧集卡片应关闭并显示自身占位 */
   showDefaultFallback?: boolean;
   /** 候选链耗尽后回调，调用方切换占位图等兜底 UI */
@@ -42,7 +40,6 @@ export function SmartImage({
   alt,
   className,
   loading = 'lazy',
-  fetchPriority,
   showDefaultFallback = true,
   onExhausted,
 }: SmartImageProps) {
@@ -84,7 +81,6 @@ export function SmartImage({
       alt={alt}
       className={className}
       loading={loading}
-      fetchPriority={fetchPriority}
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
