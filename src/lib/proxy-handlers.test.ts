@@ -150,6 +150,40 @@ describe('handleProxyRequest image cache policy', () => {
   });
 });
 
+describe('handleProxyRequest Netlify query-keyed cache isolation', () => {
+  beforeEach(() => {
+    mocks.guardRequest.mockReturnValue(null);
+    mocks.isValidProxyUrl.mockReturnValue(true);
+    mocks.isBlockedByDNS.mockResolvedValue(false);
+  });
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('forces full-query Netlify cache keys on shared-cache media responses', async () => {
+    const target = 'https://media.example.test/segment.ts';
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response('segment-bytes', { status: 200, headers: { 'content-type': 'video/mp2t' } }),
+      finalUrl: target,
+    });
+    const response = await handleProxyRequest(request(), target);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=3600');
+    expect(response.headers.get('netlify-vary')).toBe('query');
+  });
+
+  it('also keys rewritten m3u8 responses on the query', async () => {
+    const target = 'https://media.example.test/live/index.m3u8';
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response('#EXTM3U\n#EXT-X-ENDLIST', {
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+      }),
+      finalUrl: target,
+    });
+    const response = await handleProxyRequest(request(), target);
+    expect(response.headers.get('netlify-vary')).toBe('query');
+  });
+});
+
 describe('handleLiveStreamRequest HLS route regression', () => {
   beforeEach(() => {
     mocks.guardRequest.mockReturnValue(null);

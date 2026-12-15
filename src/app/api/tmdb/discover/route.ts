@@ -101,7 +101,7 @@ export async function GET(req: Request) {
   if (genre && !/^\d{1,5}$/.test(genre)) return NextResponse.json({ error: '分类无效' }, { status: 400 });
   const cacheKey = `tmdb:discover:${mediaType}:${country}:${region || 'origin'}:${tag}:${page}${genre ? ':' + genre : ''}`;
   const cached = getCache<{ items: unknown[]; page: number; totalPages: number; country: string; mediaType: string }>(cacheKey);
-  if (cached) return NextResponse.json(cached, { headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' } });
+  if (cached) return NextResponse.json(cached, { headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' } });
 
   try {
     const query: Record<string, string> = {
@@ -140,7 +140,7 @@ export async function GET(req: Request) {
       .filter((item) => item.cover);
     const result = { items, page, totalPages: Math.max(1, Math.min(500, payload.total_pages || 1)), country, mediaType };
     setCache(cacheKey, result, CACHE_TTL);
-    return NextResponse.json(result, { headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' } });
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' } });
   } catch (error) {
     const notConfigured = error instanceof Error && error.message === 'TMDB_NOT_CONFIGURED';
     if (notConfigured) {

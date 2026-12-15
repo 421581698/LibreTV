@@ -67,7 +67,7 @@ export async function GET(req: Request) {
   const cacheKey = `tmdb:match:${mediaType}:${year}:${normalized.slice().sort().join('|')}`;
   const cached = getCache<Record<string, unknown>>(cacheKey);
   if (cached) return NextResponse.json(cached, {
-    headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' },
+    headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' },
   });
 
   try {
@@ -133,7 +133,7 @@ export async function GET(req: Request) {
       const empty = { match: null };
       setCache(cacheKey, empty, 30 * 60 * 1000);
       return NextResponse.json(empty, {
-        headers: { 'Cache-Control': 'public, max-age=300, s-maxage=1800' },
+        headers: { 'Cache-Control': 'public, max-age=300, s-maxage=1800', 'Netlify-Vary': 'query' },
       });
     }
 
@@ -150,7 +150,7 @@ export async function GET(req: Request) {
     };
     setCache(cacheKey, result, 6 * 60 * 60 * 1000);
     return NextResponse.json(result, {
-      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400' },
+      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';

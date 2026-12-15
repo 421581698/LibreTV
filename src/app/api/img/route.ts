@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { fetchUpstream } from '@/lib/fetch-utils';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 8000;
@@ -145,6 +146,9 @@ export async function GET(req: NextRequest) {
         'Content-Type': contentType,
         'Content-Length': String(total),
         'Cache-Control': 'public, max-age=86400, stale-while-revalidate=3600',
+        // Netlify's Next runtime otherwise ignores the url query in its cache key,
+        // serving one poster for every different url; force full-query keying.
+        'Netlify-Vary': 'query',
         'X-Content-Type-Options': 'nosniff',
       },
     });

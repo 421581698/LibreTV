@@ -20,7 +20,11 @@ export async function GET(req: Request) {
     const items = await fetchHotList(id);
     const res = NextResponse.json({ items });
     const cacheControl = publicCatalogCacheControl(isPublicBrowseMode());
-    if (cacheControl) res.headers.set('Cache-Control', cacheControl);
+    if (cacheControl) {
+      res.headers.set('Cache-Control', cacheControl);
+      // Netlify's Next runtime keys cache by explicit vary list; force query key.
+      res.headers.set('Netlify-Vary', 'query');
+    }
     return res;
   } catch (err) {
     return NextResponse.json(

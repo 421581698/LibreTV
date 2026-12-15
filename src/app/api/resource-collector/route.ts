@@ -233,7 +233,7 @@ export async function GET(request: Request) {
         const detail = parseSeedHubDetailHtml(html, parsed.toString(), detailCategory, null);
         if (typeof detail.title === 'string' && detail.title.trim()) {
           return NextResponse.json(detail, {
-            headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600' },
+            headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600', 'Netlify-Vary': 'query' },
           });
         }
       }

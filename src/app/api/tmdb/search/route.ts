@@ -67,7 +67,7 @@ export async function GET(req: Request) {
   const cached = getCache<{ items: unknown[] }>(cacheKey);
   if (cached) {
     return NextResponse.json(cached, {
-      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' },
+      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' },
     });
   }
 
@@ -106,7 +106,7 @@ export async function GET(req: Request) {
     const result = { items };
     setCache(cacheKey, result, CACHE_TTL);
     return NextResponse.json(result, {
-      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' },
+      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' },
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : '';

@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     }
     const subject = await response.json() as Record<string, unknown>;
     return NextResponse.json(subject, {
-      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600' },
+      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' },
     });
   } catch (error) {
     return NextResponse.json(

@@ -185,6 +185,7 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
         'Content-Type': 'application/vnd.apple.mpegurl',
         'Cache-Control': 'no-store',
         'Access-Control-Allow-Origin': '*',
+        'Netlify-Vary': 'query',
       },
     });
   }
@@ -205,6 +206,9 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
       ? (isLongLivedPrivateCacheableImageUrl(finalUrl) ? 'private, max-age=2592000' : 'private, max-age=300')
       : 'public, max-age=3600';
   outHeaders.set('Cache-Control', cacheControl);
+  // Query-keyed target URL: without this Netlify's Next runtime reuses one
+  // cached response across different ?url= values (wrong poster/media).
+  outHeaders.set('Netlify-Vary', 'query');
   outHeaders.set('Access-Control-Allow-Origin', '*');
 
   return new NextResponse(response.body, {

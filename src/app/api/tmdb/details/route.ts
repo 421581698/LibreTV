@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   const cacheKey = `tmdb:details:v2:${type}:${id}:${language}`;
   const cached = getCache<Record<string, unknown>>(cacheKey);
   if (cached) return NextResponse.json(cached, {
-    headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400' },
+    headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
   });
 
   try {
@@ -63,7 +63,7 @@ export async function GET(req: Request) {
     };
     setCache(cacheKey, result, CACHE_TTL);
     return NextResponse.json(result, {
-      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400' },
+      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
