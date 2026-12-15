@@ -127,6 +127,12 @@ describe('production public browsing mode', () => {
     expect(guardRequest(new Request('https://app.example/api/publish', { method: 'POST' }))?.status).toBe(401);
     expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector?action=jobs'))?.status).toBe(401);
     expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector?action=seedhub-catalog'))).toBeNull();
+    expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector', {
+      headers: {
+        'x-scrapling-api-base': 'https://my-collector.example',
+        'x-scrapling-api-token': 'user-owned-token',
+      },
+    }))).toBeNull();
   });
 
   it('does not activate when the public-browse flag is absent', () => {
