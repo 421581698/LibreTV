@@ -67,9 +67,16 @@ export function jsonError(message: string, status: number): NextResponse {
  */
 export function guardPrivateFeatureRequest(req: Request): NextResponse | null {
   if (isPublicBrowseMode()) {
+    // Continue to support an operator's own browser-local Collector endpoint
+    // and token; these credentials are supplied by that user, not exposed from
+    // server environment variables.
+    const browserBase = req.headers.get('x-scrapling-api-base')?.trim() ?? '';
+    const browserToken = req.headers.get('x-scrapling-api-token')?.trim() ?? '';
+    if (browserBase && browserToken) return null;
+
     const action = new URL(req.url).searchParams.get('action');
     // Keep only the existing bounded, read-only SeedHub catalogue/detail
-    // endpoints public; every Collector mutation/operation remains protected.
+    // endpoints public; server-side Collector credentials are never disclosed.
     if (req.method === 'GET' && (action === 'seedhub-catalog' || action === 'seedhub-detail')) {
       return null;
     }
