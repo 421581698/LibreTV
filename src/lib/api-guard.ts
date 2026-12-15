@@ -1,10 +1,43 @@
 import { NextResponse } from 'next/server';
-import { isAuthDisabled, isPasswordConfigured, sessionFromCookieHeader } from './auth';
+import { isAuthDisabled, isPasswordConfigured, isPublicBrowseMode, sessionFromCookieHeader } from './auth';
+
+/**
+ * Production public browsing is intentionally narrower than AUTH_DISABLED.
+ * Only visitor-facing catalogue, search, details, subscription-read and playback
+ * routes are anonymous; administrative, configuration, publishing and collector
+ * APIs continue to require a password-protected session.
+ */
+const PUBLIC_BROWSE_GET_PATHS = new Set([
+  '/api/bangumi/calendar',
+  '/api/detail',
+  '/api/douban',
+  '/api/hot-list',
+  '/api/live/epg',
+  '/api/live/playlist',
+  '/api/live/stream',
+  '/api/poster-fallback',
+  '/api/source-list',
+]);
+
+function isPublicBrowseRequest(req: Request): boolean {
+  if (!isPublicBrowseMode()) return false;
+  const { pathname } = new URL(req.url);
+  if (req.method === 'GET') {
+    if (PUBLIC_BROWSE_GET_PATHS.has(pathname)) return true;
+    // VOD/HLS proxy: handleProxyRequest still enforces URL protocol, DNS/SSRF,
+    // safe redirects, bounded manifests and streaming response limits.
+    if (pathname === '/api/proxy' || pathname.startsWith('/api/proxy/')) return true;
+  }
+  // Searching is read-only and its route already bounds the body, keyword,
+  // source count and URL shape before the shared SSRF checks are performed.
+  return req.method === 'POST' && pathname === '/api/search';
+}
 
 /** API Route 共享守卫：未配置密码返回 503，未登录返回 401 */
 export function guardRequest(req: Request): NextResponse | null {
-  // 仅在明确设置 AUTH_DISABLED=true 的预览环境中开放 API；默认仍强制鉴权。
+  // Legacy preview bypass remains separate and unchanged.
   if (isAuthDisabled()) return null;
+  if (isPublicBrowseRequest(req)) return null;
   if (!isPasswordConfigured()) {
     return NextResponse.json(
       { error: '服务器未设置 PASSWORD 环境变量' },
