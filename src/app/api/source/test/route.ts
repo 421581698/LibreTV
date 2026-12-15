@@ -3,6 +3,8 @@ import { guardRequest } from '@/lib/api-guard';
 import { checkUpstreamAllowed } from '@/lib/ssrf';
 import { fetchUpstream } from '@/lib/fetch-utils';
 import { parseSearchList } from '@/lib/cms-parser';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { checkPublicApiRateLimit } from '@/lib/public-api-rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -10,10 +12,27 @@ export const runtime = 'nodejs';
 export async function POST(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
+  if (isPublicBrowseMode()) {
+    const rate = checkPublicApiRateLimit(req, 'source-test', 10, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ ok: false, ms: 0, error: '来源检测过于频繁，请稍后重试。' }, {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds), 'Cache-Control': 'no-store' },
+      });
+    }
+  }
 
   let url = '';
   try {
-    const body = (await req.json()) as { url?: string };
+    const contentLength = Number(req.headers.get('content-length') || 0);
+    if (Number.isFinite(contentLength) && contentLength > 4096) {
+      return NextResponse.json({ error: '请求体不能超过 4 KB' }, { status: 413 });
+    }
+    const raw = await req.text();
+    if (new TextEncoder().encode(raw).byteLength > 4096) {
+      return NextResponse.json({ error: '请求体不能超过 4 KB' }, { status: 413 });
+    }
+    const body = JSON.parse(raw) as { url?: string };
     url = (body.url || '').trim().replace(/\/+$/, '');
   } catch {
     return NextResponse.json({ error: '请求格式错误' }, { status: 400 });
