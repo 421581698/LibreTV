@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { publicCatalogCacheControl } from '@/lib/fetch-utils';
 import { fetchBangumiCalendar } from '@/lib/bangumi';
 
 export const runtime = 'nodejs';
@@ -11,9 +13,12 @@ export async function GET(req: Request) {
 
   try {
     const days = await fetchBangumiCalendar();
-    return NextResponse.json({
+    const res = NextResponse.json({
       days: Object.entries(days).map(([weekday, items]) => ({ weekday: Number(weekday), items })),
     });
+    const cacheControl = publicCatalogCacheControl(isPublicBrowseMode());
+    if (cacheControl) res.headers.set('Cache-Control', cacheControl);
+    return res;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : '新番放送表获取失败' },
