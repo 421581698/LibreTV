@@ -180,7 +180,7 @@ export function SourceManagerDrawer({ open, onClose, embedded = false }: { open:
               className="btn-ghost w-full justify-center"
               onClick={() => verified ? void logout() : openLogin()}
             >
-              <Icon name={verified ? 'log-out' : 'shield-check'} className="h-4 w-4" />
+              <Icon name={verified ? 'close' : 'shield-check} className="h-4 w-4" />
               {verified ? '退出管理员登录' : '管理员登录'}
             </button>
             {!adminLoginAvailable ? (
