@@ -12,3 +12,12 @@
   # image.tmdb.org is the iPad Edition poster source; the rest are the
   # China-probed image mirrors and frozen preview CMS/media hosts from PR #123.
   PUBLIC_MEDIA_PROXY_HOSTS = "image.tmdb.org,caiji.dyttzyapi.com,devstreaming-cdn.apple.com,doubanio.com,img.doubanio.cmliussss.net,img.doubanio.cmliussss.com,bgm.tv,lain.bgm.tv"
+  # Same non-secret product settings as wrangler.ipad-edition-preview.toml
+  # [vars], so the Netlify preview runs the iPad Edition product with the same
+  # public configuration as the Workers preview. Server-side requests run from
+  # Netlify, not from the visitor's network.
+  # Secrets (TMDB_API_READ_ACCESS_TOKEN / TMDB_API_KEY, ZHIPU_API_KEY) cannot be
+  # committed here and must be configured in the Netlify site's Deploy Preview
+  # environment; the code reports TMDB_NOT_CONFIGURED / missing LLM key until then.
+  API_60S_BASE = "https://60s.bggdbh.workers.dev"
+  LLM_MODEL = "glm-4-flash"

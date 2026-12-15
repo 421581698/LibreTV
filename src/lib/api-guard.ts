@@ -13,15 +13,21 @@ import { isAuthDisabled, isPasswordConfigured, isPublicBrowseMode, sessionFromCo
  */
 const PUBLIC_BROWSE_GET_PATHS = new Set([
   '/api/bangumi/calendar',
+  '/api/bangumi/subject',
   '/api/detail',
   '/api/hot-list',
+  '/api/ipad-edition/trending',
   '/api/live/epg',
   '/api/live/playlist',
   '/api/poster-fallback',
   '/api/source-list',
   '/api/tmdb/configuration',
   '/api/tmdb/countries',
+  '/api/tmdb/details',
+  '/api/tmdb/discover',
+  '/api/tmdb/match',
   '/api/tmdb/person',
+  '/api/tmdb/search',
 ]);
 
 /**
@@ -78,9 +84,16 @@ function isPublicBrowseRequest(req: Request): boolean {
       return isApprovedPublicMediaTarget(requestMediaTarget(req, pathname));
     }
   }
-  // Searching and bounded source probing are read-only; both routes bound the
-  // request body, keyword, source count and URL shape before SSRF checks run.
-  return req.method === 'POST' && (pathname === '/api/search' || pathname === '/api/source/test');
+  // Searching, bounded source probing and quality/live probes are read-only;
+  // these routes bound the request body, keyword, source count and URL shape
+  // before shared SSRF checks run. Costly/private AI, publishing, collector,
+  // Dolby asset and configuration routes stay behind a password session.
+  return req.method === 'POST' && (
+    pathname === '/api/search' ||
+    pathname === '/api/source/test' ||
+    pathname === '/api/quality' ||
+    pathname === '/api/live/probe'
+  );
 }
 
 /** API Route 共享守卫：未配置密码返回 503，未登录返回 401 */

@@ -15,8 +15,27 @@ describe('guardRequest — scoped public browsing (PR #123 port)', () => {
       '/api/bangumi/calendar',
       '/api/source-list',
       '/api/tmdb/configuration',
+      '/api/tmdb/countries',
+      '/api/tmdb/details',
+      '/api/tmdb/discover',
+      '/api/tmdb/match',
+      '/api/tmdb/search',
+      '/api/ipad-edition/trending',
+      '/api/bangumi/subject',
     ]) {
       expect(guardRequest(new Request(`https://preview.example${path}`))).toBeNull();
+    }
+  });
+
+  it('allows anonymous bounded search and probe POSTs in public mode', () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', '');
+    for (const path of ['/api/search', '/api/source/test', '/api/quality', '/api/live/probe']) {
+      expect(guardRequest(new Request(`https://preview.example${path}`, { method: 'POST' }))).toBeNull();
+    }
+    // Costly/private AI and publishing routes must not inherit anonymous access.
+    for (const path of ['/api/chat', '/api/tts', '/api/publish', '/api/resource-collector/health']) {
+      expect(guardRequest(new Request(`https://preview.example${path}`, { method: 'POST' }))?.status).toBe(503);
     }
   });
 
