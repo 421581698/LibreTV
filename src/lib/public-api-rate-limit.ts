@@ -14,8 +14,10 @@ export function checkPublicApiRateLimit(
   windowMs = 60_000,
 ): { allowed: boolean; retryAfterSeconds: number } {
   const trustedIp = request.headers.get('x-nf-client-connection-ip')?.trim();
-  const forwardedIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const clientIp = trustedIp || forwardedIp || 'unknown';
+  // Do not trust caller-supplied forwarding headers for identity. Netlify sets
+  // x-nf-client-connection-ip at the edge; when absent, share one conservative
+  // fallback bucket instead of allowing clients to spoof unlimited identities.
+  const clientIp = trustedIp || 'unknown';
   const key = `${action}:${clientIp}`;
   const now = Date.now();
   const current = buckets.get(key);
