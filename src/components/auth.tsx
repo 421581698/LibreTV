@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((s) => {
         if (cancelled) return;
         setVerified(s.verified);
-        setSetupRequired(!s.passwordRequired);
+        setSetupRequired(!s.passwordRequired && !s.publicBrowseMode);
         setVersion(s.version);
         setChecked(true);
       })
