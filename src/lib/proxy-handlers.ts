@@ -6,8 +6,8 @@ import { rewriteM3u8, LIVE_STREAM_BASE } from '@/lib/m3u8';
 
 /**
  * 代理目标地址的两种传入形式：
- * - 路径段：/api/proxy/<encodeURIComponent(url)>（旧形式，保持兼容）；
- * - 查询串：/api/proxy?url=<encodeURIComponent(url)>（新形式）。
+ * - 旧版路径段：/api/proxy/<encodeURIComponent(url)>（仅登录态兼容）；
+ * - 新版查询串：/api/media-proxy?url=<encodeURIComponent(url)>。
  *
  * 路径形式在 EdgeOne 等会做 URL 归一化的网关上有致命缺陷：路径里的 %2F
  * 会在路由匹配前被解码成 /，多段路径令单段动态路由 [url] 匹配失败（404）。
@@ -83,6 +83,7 @@ function isAnonymousImageHost(host: string): boolean {
   return (
     isDoubanHost(h) ||
     h === 'doubanio.viki.moe' || h.endsWith('.doubanio.viki.moe') ||
+    h === 'img.doubanio.cmliussss.net' || h === 'img.doubanio.cmliussss.com' ||
     h === 'bgm.tv' || h.endsWith('.bgm.tv')
   );
 }
@@ -184,10 +185,10 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   }
   // fetch 会自动解压，转发时必须去掉长度相关头避免浏览器二次解压
   // 图片基本不变：长缓存交给浏览器与边缘 CDN（分片 / key 仍保守 1 小时）
-  outHeaders.set(
-    'Cache-Control',
-    contentType.startsWith('image/') ? 'public, max-age=2592000' : 'public, max-age=3600'
-  );
+  // Target URLs are dynamic query parameters. Never let a shared cache reuse a
+  // response for a different media URL; browser/edge caching is unsafe here.
+  outHeaders.set('Cache-Control', 'private, no-store, no-cache, max-age=0, no-transform');
+  outHeaders.set('Pragma', 'no-cache');
   outHeaders.set('Access-Control-Allow-Origin', '*');
 
   return new NextResponse(response.body, {

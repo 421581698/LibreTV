@@ -1,10 +1,90 @@
 import { NextResponse } from 'next/server';
-import { isAuthDisabled, isPasswordConfigured, sessionFromCookieHeader } from './auth';
+import { isAuthDisabled, isPasswordConfigured, isPublicBrowseMode, sessionFromCookieHeader } from './auth';
+
+/**
+ * Production public browsing is intentionally narrower than AUTH_DISABLED.
+ * Only visitor-facing catalogue, search, details, subscription-read and playback
+ * routes are anonymous; administrative, configuration, publishing and collector
+ * APIs continue to require a password-protected session.
+ */
+const PUBLIC_BROWSE_GET_PATHS = new Set([
+  '/api/bangumi/calendar',
+  '/api/detail',
+  '/api/douban',
+  '/api/hot-list',
+  '/api/live/epg',
+  '/api/live/playlist',
+  '/api/poster-fallback',
+  '/api/source-list',
+]);
+
+/**
+ * Anonymous playback proxying is restricted to operator-approved media hosts.
+ * This prevents the public player endpoint from becoming an open proxy.
+ * Set PUBLIC_MEDIA_PROXY_HOSTS to a comma-separated list of exact domains;
+ * subdomains of each listed domain are accepted.
+ */
+function isApprovedPublicMediaTarget(rawTarget: string | null): boolean {
+  if (!rawTarget) return false;
+  let hostname: string;
+  try {
+    const target = new URL(rawTarget);
+    if (target.protocol !== 'https:') return false;
+    if (target.username || target.password) return false;
+    hostname = target.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  const allowed = (process.env.PUBLIC_MEDIA_PROXY_HOSTS || '')
+    .split(',')
+    .map((host) => host.trim().toLowerCase().replace(/^[.]+|[.]+$/g, ''))
+    .filter(Boolean);
+  return allowed.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+}
+
+function requestMediaTarget(req: Request, pathname: string): string | null {
+  const requestUrl = new URL(req.url);
+  const queryTarget = requestUrl.searchParams.get('url');
+  if (queryTarget) return queryTarget;
+  const prefixes = ['/api/media-proxy/', '/api/live/stream/'];
+  const prefix = prefixes.find((value) => pathname.startsWith(value));
+  if (!prefix) return null;
+  try {
+    return decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    return null;
+  }
+}
+
+function isPublicBrowseRequest(req: Request): boolean {
+  if (!isPublicBrowseMode()) return false;
+  const { pathname } = new URL(req.url);
+  if (req.method === 'GET') {
+    if (PUBLIC_BROWSE_GET_PATHS.has(pathname)) return true;
+    if (
+      pathname === '/api/media-proxy' ||
+      pathname.startsWith('/api/media-proxy/') ||
+      pathname === '/api/live/stream' ||
+      pathname.startsWith('/api/live/stream/')
+    ) {
+      return isApprovedPublicMediaTarget(requestMediaTarget(req, pathname));
+    }
+  }
+  // Searching is read-only and the route bounds request body, keyword, source
+  // count and URL shape before shared SSRF checks are performed.
+  return req.method === 'POST' && (pathname === '/api/search' || pathname === '/api/source/test');
+}
 
 /** API Route 共享守卫：未配置密码返回 503，未登录返回 401 */
 export function guardRequest(req: Request): NextResponse | null {
-  // 仅在明确设置 AUTH_DISABLED=true 的预览环境中开放 API；默认仍强制鉴权。
-  if (isAuthDisabled()) return null;
+  // When the scoped mode is enabled, it takes precedence over the legacy
+  // preview-wide bypass so deploy previews exercise the same API boundary as
+  // production. AUTH_DISABLED remains unchanged when scoped mode is not set.
+  if (isPublicBrowseMode()) {
+    if (isPublicBrowseRequest(req)) return null;
+  } else if (isAuthDisabled()) {
+    return null;
+  }
   if (!isPasswordConfigured()) {
     return NextResponse.json(
       { error: '服务器未设置 PASSWORD 环境变量' },
@@ -28,9 +108,25 @@ export function jsonError(message: string, status: number): NextResponse {
  * operations always require a password-protected session.
  */
 export function guardPrivateFeatureRequest(req: Request): NextResponse | null {
+  if (isPublicBrowseMode()) {
+    // Continue to support an operator's own browser-local Collector endpoint
+    // and token; these credentials are supplied by that user, not exposed from
+    // server environment variables.
+    const browserBase = req.headers.get('x-scrapling-api-base')?.trim() ?? '';
+    const browserToken = req.headers.get('x-scrapling-api-token')?.trim() ?? '';
+    if (browserBase && browserToken) return null;
+
+    const action = new URL(req.url).searchParams.get('action');
+    // Keep only the existing bounded, read-only SeedHub catalogue/detail
+    // endpoints public; server-side Collector credentials are never disclosed.
+    if (req.method === 'GET' && (action === 'seedhub-catalog' || action === 'seedhub-detail')) {
+      return null;
+    }
+    return guardRequest(req);
+  }
   if (!isAuthDisabled()) return guardRequest(req);
 
-  // Public preview: website login is disabled, but Collector still requires
+  // Legacy public preview: website login is disabled, but Collector still requires
   // its own HTTPS endpoint + bearer token (browser-local or server-side).
   const browserBase = req.headers.get('x-scrapling-api-base')?.trim() ?? '';
   const browserToken = req.headers.get('x-scrapling-api-token')?.trim() ?? '';

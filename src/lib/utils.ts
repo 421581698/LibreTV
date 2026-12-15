@@ -32,7 +32,7 @@ export function formatDisableTtl(ms: number): string {
 /**
  * 封面图加载地址：direct 直连 / proxy 内置代理 / custom 自定义模板（{url} 占位符或直接拼接）。
  * 默认 proxy（内置代理），规避豆瓣防盗链与部分采集站图床直连失败。
- * 代理走查询串形式（/api/proxy?url=…）：路径里的 %2F 会被 EdgeOne 等网关
+ * 代理走独立查询串形式（/api/media-proxy?url=…）：路径里的 %2F 会被 EdgeOne 等网关
  * 在路由匹配前解码成 /，查询串不受影响，全平台行为一致。
  */
 export function buildImageUrl(
@@ -41,7 +41,7 @@ export function buildImageUrl(
   customTemplate: string
 ): string | undefined {
   if (!url) return undefined;
-  if (mode === 'proxy') return `/api/proxy?url=${encodeURIComponent(url)}`;
+  if (mode === 'proxy') return `/api/media-proxy?url=${encodeURIComponent(url)}`;
   if (mode === 'custom' && customTemplate) {
     return customTemplate.includes('{url}')
       ? customTemplate.replace('{url}', encodeURIComponent(url))
@@ -80,17 +80,21 @@ export function buildImageCandidates(
         source.replace(new RegExp('img[0-9]+[.]doubanio[.]com', 'g'), 'img.doubanio.cmliussss.com'),
       ]
     : [];
-  const variants = [...urls, ...urls.flatMap(mirrors)];
+  const mirrorUrls = urls.flatMap(mirrors);
+  // Douban's origin currently rejects some China-network requests with HTTP 418.
+  // Prefer the mirror that has passed China Telecom/Unicom/Mobile probes, then
+  // fall back to the origin and finally the protected same-origin image proxy.
   if (mode === 'proxy') {
     return [...new Set([
+      ...mirrorUrls,
       ...urls.map((source) => buildImageUrl(source, mode, customTemplate)),
-      ...urls.flatMap(mirrors),
       url,
     ].filter((candidate): candidate is string => Boolean(candidate)))];
   }
   return [...new Set([
-    ...variants,
-    ...urls.map((source) => `/api/proxy?url=${encodeURIComponent(source)}`),
+    ...mirrorUrls,
+    ...urls,
+    ...urls.map((source) => `/api/media-proxy?url=${encodeURIComponent(source)}`),
   ])];
 }
 

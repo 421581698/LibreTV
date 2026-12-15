@@ -48,7 +48,7 @@ function LiveContent() {
   const liveFavorites = useAppStore((s) => s.liveFavorites);
   const imageProxyMode = useAppStore((s) => s.imageProxyMode);
   const customImageProxy = useAppStore((s) => s.customImageProxy);
-  const { verified } = useAuth();
+  const { canBrowse } = useAuth();
   const [copied, setCopied] = useState(false);
   // 移动端频道抽屉开合
   const [listOpen, setListOpen] = useState(false);
@@ -73,7 +73,7 @@ function LiveContent() {
       const results = await Promise.allSettled(sources.map((s) => api.livePlaylist(s.url)));
       return sources.map((source, i) => ({ source, result: results[i] }));
     },
-    enabled: verified && sources.length > 0,
+    enabled: canBrowse && sources.length > 0,
     staleTime: 10 * 60_000,
   });
 
@@ -203,7 +203,7 @@ function LiveContent() {
     [selectChannel]
   );
 
-  if (!verified) {
+  if (!canBrowse) {
     return (
       <div className="min-h-screen flex flex-col">
         <V4HomepageHeader />

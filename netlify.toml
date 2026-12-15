@@ -1,0 +1,5 @@
+# Enable the scoped anonymous browsing mode only for PR Deploy Previews.
+# Production remains unchanged until separately reviewed and explicitly configured.
+[context.deploy-preview.environment]
+  PUBLIC_BROWSE_MODE = "true"
+  PUBLIC_MEDIA_PROXY_HOSTS = "devstreaming-cdn.apple.com,doubanio.com,img.doubanio.cmliussss.net,img.doubanio.cmliussss.com,bgm.tv"

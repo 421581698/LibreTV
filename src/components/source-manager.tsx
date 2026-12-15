@@ -121,6 +121,7 @@ const SETTINGS_OPEN_PAGE_KEY = 'libretv-settings-open-page';
 
 export function SourceManagerDrawer({ open, onClose, embedded = false }: { open: boolean; onClose: () => void; embedded?: boolean }) {
   const [activePage, setActivePage] = useState<SettingsPage>('index');
+  const { verified, adminLoginAvailable, openLogin, logout } = useAuth();
 
   useEffect(() => {
     if (!open) return;
@@ -173,6 +174,19 @@ export function SourceManagerDrawer({ open, onClose, embedded = false }: { open:
               </div>
             </section>
           ))}
+          <div className="space-y-2 border-t border-line pt-4">
+            <button
+              type="button"
+              className="btn-ghost w-full justify-center"
+              onClick={() => verified ? void logout() : openLogin()}
+            >
+              <Icon name={verified ? 'close' : 'shield-check'} className="h-4 w-4" />
+              {verified ? '退出管理员登录' : '管理员登录'}
+            </button>
+            {!adminLoginAvailable ? (
+              <p className="px-2 text-center text-xs text-muted">管理员密码尚未配置。游客浏览不受影响；请由部署管理员设置 PASSWORD 环境变量后再登录。</p>
+            ) : null}
+          </div>
           <p className="px-1 text-center text-xs text-faint">LibreTV · 本机设置</p>
         </div>
         </>

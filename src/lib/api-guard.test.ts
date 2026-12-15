@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, signSession } from './auth';
-import { guardPrivateFeatureRequest } from './api-guard';
+import { guardPrivateFeatureRequest, guardRequest } from './api-guard';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -81,4 +81,69 @@ describe('guardPrivateFeatureRequest', () => {
     expect(response).toBeNull();
   });
 
+});
+
+describe('production public browsing mode', () => {
+  it('allows only visitor-facing read and playback APIs without a password', () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', '');
+
+    for (const [method, path] of [
+      ['GET', '/api/douban'],
+      ['GET', '/api/hot-list'],
+      ['GET', '/api/detail'],
+      ['GET', '/api/source-list'],
+      ['POST', '/api/search'],
+      ['POST', '/api/source/test'],
+      ['POST', '/api/source/test'],
+    ] as const) {
+      expect(guardRequest(new Request(`https://app.example${path}`, { method }))).toBeNull();
+    }
+  });
+
+  it('keeps administration, source mutation and collector APIs protected', () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', 'management-password');
+
+    vi.stubEnv('PUBLIC_MEDIA_PROXY_HOSTS', 'media.example,cdn.example');
+    expect(guardRequest(new Request('https://app.example/api/media-proxy?url=https%3A%2F%2Fedge.media.example%2Fmaster.m3u8'))).toBeNull();
+    expect(guardRequest(new Request('https://app.example/api/live/stream?url=https%3A%2F%2Fcdn.example%2Flive.m3u8'))).toBeNull();
+    expect(guardRequest(new Request('https://app.example/api/media-proxy?url=https%3A%2F%2Fevil.example%2Fmaster.m3u8'))?.status).toBe(401);
+    expect(guardRequest(new Request('https://app.example/api/media-proxy?url=http%3A%2F%2Fmedia.example%2Fmaster.m3u8'))?.status).toBe(401);
+
+    for (const [method, path] of [
+      ['POST', '/api/publish'],
+      ['POST', '/api/quality'],
+      ['POST', '/api/ai-chat'],
+      ['GET', '/api/resource-collector'],
+    ] as const) {
+      expect(guardRequest(new Request(`https://app.example${path}`, { method }))?.status).toBe(401);
+    }
+  });
+
+  it('scoped public mode overrides the legacy Preview-wide bypass', () => {
+    vi.stubEnv('AUTH_DISABLED', 'true');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', 'management-password');
+
+    expect(guardRequest(new Request('https://app.example/api/douban'))).toBeNull();
+    expect(guardRequest(new Request('https://app.example/api/publish', { method: 'POST' }))?.status).toBe(401);
+    expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector?action=jobs'))?.status).toBe(401);
+    expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector?action=seedhub-catalog'))).toBeNull();
+    expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector', {
+      headers: {
+        'x-scrapling-api-base': 'https://my-collector.example',
+        'x-scrapling-api-token': 'user-owned-token',
+      },
+    }))).toBeNull();
+  });
+
+  it('does not activate when the public-browse flag is absent', () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'false');
+    vi.stubEnv('PASSWORD', 'management-password');
+    expect(guardRequest(new Request('https://app.example/api/douban'))?.status).toBe(401);
+  });
 });

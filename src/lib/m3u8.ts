@@ -7,13 +7,13 @@
  */
 
 /** 点播代理地址（查询串形式，路径形式会被 EdgeOne 等网关的 URL 归一化破坏，见 proxy-handlers.ts） */
-export const PROXY_BASE = '/api/proxy?url=';
+export const PROXY_BASE = '/api/media-proxy?url=';
 /** 直播流代理地址（查询串形式） */
 export const LIVE_STREAM_BASE = '/api/live/stream?url=';
 
 /** URI 已是本站代理地址（新旧两种形式：/api/proxy/…、/api/proxy?url=…、/api/live/stream/…、/api/live/stream?url=…）时不再二次改写 */
 export function isProxiedUri(uri: string): boolean {
-  return /^\/api\/(?:proxy|live\/stream)(?:[/?#]|$)/.test(uri);
+  return /^\/api\/(?:media-proxy|proxy|live\/stream)(?:[/?#]|$)/.test(uri);
 }
 
 /**

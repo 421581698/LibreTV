@@ -363,7 +363,7 @@ describe('runDownloadJob · 源站缺片与存储错误', () => {
 
     await runDownloadJob(jobOptions({ proxy: true }));
 
-    expect(calls[0]).toBe(`/api/proxy?url=${encodeURIComponent('https://cdn.example.com/index.m3u8')}`);
+    expect(calls[0]).toBe(`/api/media-proxy?url=${encodeURIComponent('https://cdn.example.com/index.m3u8')}`);
     expect(calls).not.toContain('https://cdn.example.com/index.m3u8');
   });
 

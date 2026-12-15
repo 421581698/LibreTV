@@ -4,7 +4,7 @@ import { buildImageCandidates, buildImageUrl } from './utils';
 describe('buildImageUrl', () => {
   it('proxy 模式走查询串形式（路径形式会被 EdgeOne 等网关归一化破坏）', () => {
     expect(buildImageUrl('https://img3.doubanio.com/a.jpg', 'proxy', '')).toBe(
-      '/api/proxy?url=' + encodeURIComponent('https://img3.doubanio.com/a.jpg')
+      '/api/media-proxy?url=' + encodeURIComponent('https://img3.doubanio.com/a.jpg')
     );
   });
 
@@ -20,19 +20,19 @@ describe('buildImageUrl', () => {
 describe('buildImageCandidates', () => {
   const DOUBAN = 'https://img3.doubanio.com/view/photo/m/poster.jpg';
 
-  it('direct 模式豆瓣图：直连 → 双镜像 → 内置代理', () => {
+  it('direct 模式豆瓣图：优先经过三网验证的镜像，再直连与内置代理', () => {
     expect(buildImageCandidates(DOUBAN, 'direct', '')).toEqual([
-      DOUBAN,
       'https://img.doubanio.cmliussss.net/view/photo/m/poster.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/m/poster.jpg',
-      '/api/proxy?url=' + encodeURIComponent(DOUBAN),
+      DOUBAN,
+      '/api/media-proxy?url=' + encodeURIComponent(DOUBAN),
     ]);
   });
 
   it('direct 模式非豆瓣图：直连 → 内置代理（无镜像候选）', () => {
     expect(buildImageCandidates('https://bdstatic.com/x.jpg', 'direct', '')).toEqual([
       'https://bdstatic.com/x.jpg',
-      '/api/proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
+      '/api/media-proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
     ]);
   });
 
@@ -42,18 +42,18 @@ describe('buildImageCandidates', () => {
     expect(cands[0]).toBe('https://doubanio.com/a.jpg');
   });
 
-  it('proxy 模式豆瓣图：内置代理 → 双镜像 → 直连（代理故障可回退）', () => {
+  it('proxy 模式豆瓣图：优先镜像，再内置代理与直连回退', () => {
     expect(buildImageCandidates(DOUBAN, 'proxy', '')).toEqual([
-      '/api/proxy?url=' + encodeURIComponent(DOUBAN),
       'https://img.doubanio.cmliussss.net/view/photo/m/poster.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/m/poster.jpg',
+      '/api/media-proxy?url=' + encodeURIComponent(DOUBAN),
       DOUBAN,
     ]);
   });
 
   it('proxy 模式非豆瓣图：内置代理 → 直连', () => {
     expect(buildImageCandidates('https://bdstatic.com/x.jpg', 'proxy', '')).toEqual([
-      '/api/proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
+      '/api/media-proxy?url=' + encodeURIComponent('https://bdstatic.com/x.jpg'),
       'https://bdstatic.com/x.jpg',
     ]);
   });
@@ -62,14 +62,14 @@ describe('buildImageCandidates', () => {
     const small = 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p123.jpg';
     const large = 'https://img3.doubanio.com/view/photo/l_ratio_poster/public/p123.jpg';
     expect(buildImageCandidates(small, 'direct', '')).toEqual([
-      large,
-      small,
       'https://img.doubanio.cmliussss.net/view/photo/l_ratio_poster/public/p123.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/l_ratio_poster/public/p123.jpg',
       'https://img.doubanio.cmliussss.net/view/photo/s_ratio_poster/public/p123.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/s_ratio_poster/public/p123.jpg',
-      '/api/proxy?url=' + encodeURIComponent(large),
-      '/api/proxy?url=' + encodeURIComponent(small),
+      large,
+      small,
+      '/api/media-proxy?url=' + encodeURIComponent(large),
+      '/api/media-proxy?url=' + encodeURIComponent(small),
     ]);
   });
 
