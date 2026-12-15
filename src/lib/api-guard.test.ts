@@ -118,6 +118,17 @@ describe('production public browsing mode', () => {
     }
   });
 
+  it('scoped public mode overrides the legacy Preview-wide bypass', () => {
+    vi.stubEnv('AUTH_DISABLED', 'true');
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', 'management-password');
+
+    expect(guardRequest(new Request('https://app.example/api/douban'))).toBeNull();
+    expect(guardRequest(new Request('https://app.example/api/publish', { method: 'POST' }))?.status).toBe(401);
+    expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector?action=jobs'))?.status).toBe(401);
+    expect(guardPrivateFeatureRequest(new Request('https://app.example/api/resource-collector?action=seedhub-catalog'))).toBeNull();
+  });
+
   it('does not activate when the public-browse flag is absent', () => {
     vi.stubEnv('AUTH_DISABLED', 'false');
     vi.stubEnv('PUBLIC_BROWSE_MODE', 'false');
