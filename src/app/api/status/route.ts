@@ -13,9 +13,11 @@ export async function GET(req: Request) {
   const authDisabled = isAuthDisabled();
   const publicBrowseMode = isPublicBrowseMode();
   const passwordRequired = !publicBrowseMode && isPasswordConfigured();
-  // In public-browse mode guests remain anonymous, but a separately authenticated
-  // administrator must still be recognized after refresh so private presets stay available.
-  const verified = authDisabled || (isPasswordConfigured() && sessionFromCookieHeader(req.headers.get('cookie')));
+  // In public-browse mode the legacy Preview-wide AUTH_DISABLED flag must not
+  // authenticate anonymous guests. A real password session still unlocks the
+  // administrator's private deployment presets after refresh.
+  const sessionVerified = isPasswordConfigured() && sessionFromCookieHeader(req.headers.get('cookie'));
+  const verified = publicBrowseMode ? sessionVerified : authDisabled || sessionVerified;
   return NextResponse.json({
     passwordRequired,
     publicBrowseMode,
