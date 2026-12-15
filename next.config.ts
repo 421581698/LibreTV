@@ -19,24 +19,6 @@ const nextConfig: NextConfig = {
   // 本地 next start 在 standalone 模式下不受支持，故按环境切换
   output: process.env.DOCKER_BUILD === '1' ? 'standalone' : undefined,
   reactStrictMode: true,
-  // The homepage is a shared client-rendered shell: its HTML is identical for
-  // search query strings and contains no user/session-specific data. Cache it
-  // briefly at Netlify Edge and serve stale while revalidating to avoid a cold
-  // edge miss waiting on the Next.js durable cache. Browser caching remains
-  // unchanged because Netlify-CDN-Cache-Control is edge-only.
-  async headers() {
-    return [
-      {
-        source: '/',
-        headers: [
-          {
-            key: 'Netlify-CDN-Cache-Control',
-            value: 'public, max-age=60, stale-while-revalidate=300',
-          },
-        ],
-      },
-    ];
-  },
   // This public-mode flag contains no secret. Netlify TOML context variables
   // are available during build but not inside deployed Functions at runtime;
   // Next.js env inlines the selected boolean into the server bundle.
