@@ -20,6 +20,11 @@ export function isAuthDisabled(): boolean {
   return process.env.AUTH_DISABLED === 'true';
 }
 
+/** Public-facing browsing mode: only explicitly allow-listed read/playback APIs are anonymous. */
+export function isPublicBrowseMode(): boolean {
+  return process.env.PUBLIC_BROWSE_MODE === 'true';
+}
+
 export function isPasswordConfigured(): boolean {
   return !isAuthDisabled() && getPassword().length > 0;
 }
