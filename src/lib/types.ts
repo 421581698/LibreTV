@@ -210,6 +210,8 @@ export interface AuthStatusResponse {
   publicBrowseMode: boolean;
   /** 当前会话是否已验证 */
   verified: boolean;
+  /** 服务器是否配置了管理员 PASSWORD；公开浏览模式下仅用于显示登录入口 */
+  adminPasswordConfigured: boolean;
   version: string;
   /** 部署者通过 DEFAULT_SOURCES 环境变量预置的采集站（未配置时为空数组） */
   defaultSources: SourceConfig[];
