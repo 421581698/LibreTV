@@ -18,6 +18,17 @@ describe('checkPublicApiRateLimit', () => {
     expect(checkPublicApiRateLimit(request(), 'poster-test', 2, 60_000).allowed).toBe(true);
   });
 
+  it('does not trust caller-supplied forwarding headers when the edge IP is absent', () => {
+    const first = new Request('https://app.example/api/search', {
+      headers: { 'x-forwarded-for': '203.0.113.20' },
+    });
+    const spoofed = new Request('https://app.example/api/search', {
+      headers: { 'x-forwarded-for': '203.0.113.21' },
+    });
+    expect(checkPublicApiRateLimit(first, 'spoof-test', 1, 60_000).allowed).toBe(true);
+    expect(checkPublicApiRateLimit(spoofed, 'spoof-test', 1, 60_000).allowed).toBe(false);
+  });
+
   it('resets an expired client window', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-15T00:00:00Z'));
