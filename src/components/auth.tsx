@@ -20,6 +20,8 @@ interface AuthContextValue {
   verified: boolean;
   /** 服务器未设置 PASSWORD，需要管理员配置 */
   setupRequired: SetupRequired;
+  /** Server-side admin password availability, separate from guest access. */
+  adminLoginAvailable: boolean;
   /** /api/status 返回的应用版本（构建时从 package.json 注入） */
   version: string | null;
   openLogin: () => void;
@@ -30,6 +32,7 @@ const AuthContext = createContext<AuthContextValue>({
   checked: false,
   verified: false,
   setupRequired: false,
+  adminLoginAvailable: false,
   version: null,
   openLogin: () => {},
   logout: async () => {},
@@ -43,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [checked, setChecked] = useState(false);
   const [verified, setVerified] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
+  const [adminLoginAvailable, setAdminLoginAvailable] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const { toast } = useToast();
@@ -56,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((s) => {
         if (cancelled) return;
         setVerified(s.verified);
+        setAdminLoginAvailable(s.adminPasswordConfigured ?? s.passwordRequired);
         setSetupRequired(!s.passwordRequired && !s.publicBrowseMode);
         setVersion(s.version);
         setChecked(true);
@@ -79,7 +84,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const openLogin = useCallback(() => setModalOpen(true), []);
+  const openLogin = useCallback(() => {
+    setSetupRequired(!adminLoginAvailable);
+    setModalOpen(true);
+  }, [adminLoginAvailable]);
 
   const logout = useCallback(async () => {
     try {
@@ -92,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleLoginSuccess = useCallback(async () => {
     setVerified(true);
+    setAdminLoginAvailable(true);
     setSetupRequired(false);
     setModalOpen(false);
     // 登录前以 401 失败的查询（如豆瓣推荐）需要重新拉取
@@ -114,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [toast, queryClient]);
 
   return (
-    <AuthContext.Provider value={{ checked, verified, setupRequired, version, openLogin, logout }}>
+    <AuthContext.Provider value={{ checked, verified, setupRequired, adminLoginAvailable, version, openLogin, logout }}>
       {children}
       {modalOpen && (
         <LoginModal
