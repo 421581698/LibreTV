@@ -36,6 +36,38 @@ function request() {
   return new Request('https://libretv.example/api/live/stream?url=x');
 }
 
+describe('anonymous Douban poster mirror fallback', () => {
+  beforeEach(() => {
+    mocks.guardRequest.mockReturnValue(new Response('unauthorized', { status: 401 }));
+    mocks.isValidProxyUrl.mockReturnValue(true);
+    mocks.isBlockedByDNS.mockResolvedValue(false);
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response(new Uint8Array([0xff, 0xd8, 0xff]), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      }),
+      finalUrl: 'https://img.doubanio.cmliussss.net/poster.jpg',
+    });
+  });
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('allows the China-tested Douban mirror as an anonymous image fallback', async () => {
+    const target = 'https://img.doubanio.cmliussss.net/poster.jpg';
+    const response = await handleProxyRequest(request(), target);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/jpeg');
+    expect(mocks.fetchWithSafeRedirects).toHaveBeenCalledOnce();
+  });
+
+  it('does not turn unrelated hosts into anonymous proxy targets', async () => {
+    const target = 'https://unrelated.example.test/video.m3u8';
+    const response = await handleProxyRequest(request(), target);
+    expect(response.status).toBe(401);
+    expect(mocks.fetchWithSafeRedirects).not.toHaveBeenCalled();
+  });
+});
+
 describe('handleProxyRequest source-specific headers', () => {
   beforeEach(() => {
     mocks.guardRequest.mockReturnValue(null);
