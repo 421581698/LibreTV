@@ -38,6 +38,7 @@ const status = (over: Partial<AuthStatusResponse> = {}): AuthStatusResponse => (
   passwordRequired: true,
   publicBrowseMode: false,
   verified: false,
+  adminPasswordConfigured: true,
   version: 'test',
   defaultSources: [],
   defaultLiveSources: [],
