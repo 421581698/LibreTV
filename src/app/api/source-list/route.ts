@@ -4,6 +4,8 @@ import { checkLiveUrlAllowed, checkUpstreamAllowed, isValidProxyUrl } from '@/li
 import { fetchUpstream } from '@/lib/fetch-utils';
 import { describeParseStats, parseSubscriptionJson, parseSubscriptionPayload, withSkipped } from '@/lib/tvbox-parser';
 import type { SourceListPayload } from '@/lib/types';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { checkPublicApiRateLimit } from '@/lib/public-api-rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -19,9 +21,21 @@ export const runtime = 'nodejs';
 export async function GET(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
+  if (isPublicBrowseMode()) {
+    const rate = checkPublicApiRateLimit(req, 'source-list', 8, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: '订阅读取过于频繁，请稍后重试。' }, {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds), 'Cache-Control': 'no-store' },
+      });
+    }
+  }
 
   const requestUrl = new URL(req.url);
   const target = (requestUrl.searchParams.get('url') || '').trim();
+  if (target.length > 2048) {
+    return NextResponse.json({ error: '订阅地址过长' }, { status: 400 });
+  }
   if (!/^https?:\/\//.test(target)) {
     return NextResponse.json({ error: '无效的订阅地址' }, { status: 400 });
   }
@@ -36,8 +50,38 @@ export async function GET(req: Request) {
     if (!res.ok) {
       return NextResponse.json({ error: `订阅地址返回 HTTP ${res.status}` }, { status: 502 });
     }
-    // 读文本而非 res.json()：部分配置带注释/尾随逗号，需要宽容解析
-    const text = await res.text();
+    // 读文本而非 res.json()：部分配置带注释/尾随逗号，需要宽容解析。
+    // Public import is capped to prevent an arbitrary subscription URL from
+    // making the function buffer an unbounded response.
+    const declaredLength = Number(res.headers.get('content-length') || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 2 * 1024 * 1024) {
+      return NextResponse.json({ error: '订阅文件超过 2 MB 限制' }, { status: 413 });
+    }
+    if (!res.body) return NextResponse.json({ error: '订阅内容为空' }, { status: 400 });
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 2 * 1024 * 1024) {
+          await reader.cancel().catch(() => undefined);
+          return NextResponse.json({ error: '订阅文件超过 2 MB 限制' }, { status: 413 });
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 
     let parsed;
     try {
