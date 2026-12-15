@@ -15,6 +15,7 @@ const PUBLIC_BROWSE_GET_PATHS = new Set([
   '/api/live/epg',
   '/api/live/playlist',
   '/api/poster-fallback',
+  '/api/source-list',
 ]);
 
 /**
@@ -71,7 +72,7 @@ function isPublicBrowseRequest(req: Request): boolean {
   }
   // Searching is read-only and the route bounds request body, keyword, source
   // count and URL shape before shared SSRF checks are performed.
-  return req.method === 'POST' && pathname === '/api/search';
+  return req.method === 'POST' && (pathname === '/api/search' || pathname === '/api/source/test');
 }
 
 /** API Route 共享守卫：未配置密码返回 503，未登录返回 401 */
