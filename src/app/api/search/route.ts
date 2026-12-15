@@ -394,6 +394,7 @@ function ndjsonResponse(
   });
 }
 
+export async function POST(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
   if (isPublicBrowseMode()) {
