@@ -89,6 +89,7 @@ describe('handleProxyRequest source-specific headers', () => {
 
     const response = await handleProxyRequest(request(), target);
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
     expect(mocks.fetchWithSafeRedirects).toHaveBeenCalledWith(
       target,
       expect.objectContaining({
