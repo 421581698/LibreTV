@@ -87,16 +87,20 @@ export function buildImageCandidates(
       source.replace(/^https:\/\/img\d+\.doubanio\.com/i, 'https://img.doubanio.cmliussss.com'),
     ];
   };
-  const variants = [...urls, ...urls.flatMap(mirrors)];
+  const mirrorUrls = urls.flatMap(mirrors);
+  // PR #123 最终版：三网实测通过的 cmliussss 镜像必须排在最前，避免大陆网络
+  // 先等 imgN.doubanio.com 直连超时/418，再回退；proxy 模式同样先用镜像，
+  // 减少跨境回源与 Netlify 出口流量。镜像均经过 isDoubanImageUrl 严格域名校验。
   if (mode === 'proxy') {
     return [...new Set([
+      ...mirrorUrls,
       ...urls.map((source) => buildImageUrl(source, mode, customTemplate)),
-      ...urls.flatMap(mirrors),
       url,
     ].filter((candidate): candidate is string => Boolean(candidate)))];
   }
   return [...new Set([
-    ...variants,
+    ...mirrorUrls,
+    ...urls,
     ...urls.map((source) => `/api/media-proxy?url=${encodeURIComponent(source)}`),
   ])];
 }

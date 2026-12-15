@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { fetchMock, posterMock, doubanMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
@@ -24,6 +24,10 @@ function request() {
 }
 
 describe('PR99 15-minute homepage trend feed', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
@@ -38,6 +42,23 @@ describe('PR99 15-minute homepage trend feed', () => {
         vote_count: 500,
       }],
     } as never));
+  });
+
+  it('emits shared CDN cache headers in public browse mode', async () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    const { GET } = await loadRoute();
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('public');
+    expect(response.headers.get('cache-control')).toContain('s-maxage=1800');
+    expect(response.headers.get('cache-control')).toContain('stale-while-revalidate=600');
+  });
+
+  it('keeps no-store when public browse mode is disabled', async () => {
+    const { GET } = await loadRoute();
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
   it('merges worldwide daily trends and Chinese-origin popularity without changing posters', async () => {

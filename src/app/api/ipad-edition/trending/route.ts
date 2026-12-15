@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { publicCatalogCacheControl } from '@/lib/fetch-utils';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
 import { fetchDoubanRecommend } from '@/lib/douban';
 import { combineRegionalTrending, type TrendingCandidate } from '@/lib/ipad-edition/home-trending';
@@ -102,12 +104,20 @@ async function fetchCurrentRankings(): Promise<HomeTrendingResponse> {
   };
 }
 
+// PR #123 的公开目录缓存适配到最新版热榜：公开浏览模式下让 Netlify Edge 调用缓存头，
+// 避免每次打开 iPad Edition 首页都跨境回源 TMDB/豆瓣。私有部署与错误响应保持 no-store。
+function publicCacheHeaders(): { 'Cache-Control': string } {
+  return {
+    'Cache-Control': publicCatalogCacheControl(isPublicBrowseMode()) ?? 'no-store',
+  };
+}
+
 export async function GET(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
   const now = Date.now();
   if (lastSuccess && now < cacheExpiresAt) {
-    return NextResponse.json(lastSuccess, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(lastSuccess, { headers: publicCacheHeaders() });
   }
   if (!pending) {
     pending = fetchCurrentRankings().finally(() => { pending = null; });
@@ -116,13 +126,13 @@ export async function GET(req: Request) {
     const result = await pending;
     lastSuccess = result;
     cacheExpiresAt = Date.now() + REFRESH_MS;
-    return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(result, { headers: publicCacheHeaders() });
   } catch {
     // Preserve the last actually fetched rankings on a temporary upstream
     // outage. Stale must be explicit, never presented as a current refresh.
     if (lastSuccess) {
       return NextResponse.json({ ...lastSuccess, stale: true },
-        { headers: { 'Cache-Control': 'no-store' } });
+        { headers: publicCacheHeaders() });
     }
     // Cold start without TMDB credentials/connectivity: use the legacy
     // LibreTV key-free Douban public catalogue so the iPad home rails and hero
@@ -140,7 +150,7 @@ export async function GET(req: Request) {
         };
         lastSuccess = fallback;
         cacheExpiresAt = Date.now() + REFRESH_MS;
-        return NextResponse.json(fallback, { headers: { 'Cache-Control': 'no-store' } });
+        return NextResponse.json(fallback, { headers: publicCacheHeaders() });
       }
     } catch {
       // Both providers failed; report the original trend unavailability.
