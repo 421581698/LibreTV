@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
   env: {
     APP_VERSION: readAppVersion(),
     PUBLIC_BROWSE_MODE: process.env.PUBLIC_BROWSE_MODE === 'true' ? 'true' : 'false',
+    PUBLIC_MEDIA_PROXY_HOSTS: process.env.PUBLIC_MEDIA_PROXY_HOSTS || '',
   },
   // 采集站/豆瓣等上游地址在运行时由用户配置，构建期无法枚举，关闭图片优化改用 <img>
   images: { unoptimized: true },
