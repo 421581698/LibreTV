@@ -36,5 +36,8 @@ export async function GET(req: Request) {
     defaultRecommendSource: verified ? getEnvRecommendSource() ?? null : null,
     // 部署者通过 DEFAULT_IMAGE_MODE 指定的封面图加载方式默认值（未配置时为 null）
     defaultImageMode: verified ? getEnvImageMode() ?? null : null,
+  }, {
+    // Per-session auth state and presets must never be shared by a CDN cache.
+    headers: { 'Cache-Control': 'no-store' },
   });
 }
