@@ -19,14 +19,15 @@ const nextConfig: NextConfig = {
   // 本地 next start 在 standalone 模式下不受支持，故按环境切换
   output: process.env.DOCKER_BUILD === '1' ? 'standalone' : undefined,
   reactStrictMode: true,
-  // PUBLIC_BROWSE_MODE / PUBLIC_MEDIA_PROXY_HOSTS contain no secret. Netlify
-  // TOML context variables are available at build time but not inside deployed
-  // Functions at runtime; Next.js `env` inlines the selected values into the
-  // server bundle. Ports PR #123's China-access deploy-preview configuration.
+  // PUBLIC_BROWSE_MODE contains no secret. Netlify TOML context variables are
+  // available at build time but not inside deployed Functions at runtime;
+  // Next.js `env` inlines the selected value into the server bundle. Ports
+  // PR #123's China-access deploy-preview configuration. User media hosts are
+  // intentionally not enumerated here: the proxy validates each target's
+  // protocol/credentials and performs SSRF/DNS checks at request time.
   env: {
     APP_VERSION: readAppVersion(),
     PUBLIC_BROWSE_MODE: process.env.PUBLIC_BROWSE_MODE === 'true' ? 'true' : 'false',
-    PUBLIC_MEDIA_PROXY_HOSTS: process.env.PUBLIC_MEDIA_PROXY_HOSTS || '',
   },
   // 采集站/豆瓣等上游地址在运行时由用户配置，构建期无法枚举，关闭图片优化改用 <img>
   images: { unoptimized: true },

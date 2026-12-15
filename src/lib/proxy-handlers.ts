@@ -6,8 +6,8 @@ import { rewriteM3u8, LIVE_STREAM_BASE } from '@/lib/m3u8';
 
 /**
  * 代理目标地址的两种传入形式：
- * - 路径段：/api/proxy/<encodeURIComponent(url)>（旧形式，保持兼容）；
- * - 查询串：/api/proxy?url=<encodeURIComponent(url)>（新形式）。
+ * - 查询串：/api/media-proxy?url=<encodeURIComponent(url)>（新版生成地址）；
+ * - 兼容旧地址：/api/proxy?url=… 与路径段 /api/proxy/<encoded>。
  *
  * 路径形式在 EdgeOne 等会做 URL 归一化的网关上有致命缺陷：路径里的 %2F
  * 会在路由匹配前被解码成 /，多段路径令单段动态路由 [url] 匹配失败（404）。
@@ -46,6 +46,71 @@ async function readManifestLimited(response: Response): Promise<string> {
   } finally {
     reader.releaseLock();
   }
+}
+
+/** Read the remainder of a manifest after its first chunk was inspected. */
+async function readManifestWithPrefix(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  prefix: Uint8Array,
+): Promise<string> {
+  if (prefix.byteLength > MAX_REWRITTEN_MANIFEST_BYTES) {
+    try { await reader.cancel(); } catch { /* ignore */ }
+    throw new Error('HLS Manifest 超过 1MB 限制');
+  }
+  const decoder = new TextDecoder();
+  let total = prefix.byteLength;
+  let text = decoder.decode(prefix, { stream: true });
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_REWRITTEN_MANIFEST_BYTES) {
+        await reader.cancel();
+        throw new Error('HLS Manifest 超过 1MB 限制');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Re-attach an inspected first chunk before streaming a non-manifest body. */
+function prependStream(
+  prefix: Uint8Array,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(prefix);
+    },
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else if (value) controller.enqueue(value);
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+}
+
+/**
+ * Some CMS/CDNs serve HLS manifests as text/plain or application/octet-stream
+ * and append auth query strings after .m3u8. The old static proxy sniffed
+ * `#EXTM3U` content; inspect only text-like successful responses so binary
+ * media stays zero-copy/streaming.
+ */
+function mayContainManifest(contentType: string): boolean {
+  const type = contentType.toLowerCase();
+  return type === '' || type.startsWith('text/plain') ||
+    type.includes('octet-stream') || type.includes('mpegurl');
 }
 
 const UA =
@@ -131,14 +196,24 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
     return new NextResponse('不允许访问私有/保留网络地址', { status: 403 });
   }
 
-  const headers: Record<string, string> = { 'User-Agent': UA, Accept: '*/*' };
+  // Same baseline browser headers as the legacy static LibreTV proxy: some
+  // Chinese CMS/CDN endpoints reject requests with an empty Referer or missing
+  // Accept-Language. Host-specific overrides (Douban/KKPhim) still win below.
+  const headers: Record<string, string> = {
+    'User-Agent': UA,
+    Accept: '*/*',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  };
   try {
-    const targetHost = new URL(targetUrl).hostname;
+    const target = new URL(targetUrl);
+    const targetHost = target.hostname;
     if (isDoubanHost(targetHost)) {
       headers.Referer = 'https://movie.douban.com/';
     } else if (isKkPhimMediaHost(targetHost)) {
       headers.Referer = 'https://phimapi.com/';
       headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    } else {
+      headers.Referer = `${target.origin}/`;
     }
   } catch { /* 忽略非法 URL */ }
 
@@ -150,10 +225,15 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   let lastError: unknown = null;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const result = await fetchWithSafeRedirects(targetUrl, {
-        headers,
-        signal: AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]),
-      });
+      // Only bound connection/header wait here. A whole-body AbortSignal
+      // timeout would cut a slow but healthy MP4/segment stream mid-transfer
+      // (old static proxy had no body deadline); client abort still cancels
+      // the upstream request through req.signal.
+      const result = await fetchWithSafeRedirects(
+        targetUrl,
+        { headers, signal: req.signal },
+        { headerTimeoutMs: TIMEOUT_MS }
+      );
       response = result.res;
       finalUrl = result.finalUrl;
       lastError = null;
@@ -165,20 +245,75 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   if (!response) {
     return new NextResponse(
       `代理请求失败: ${lastError instanceof Error ? lastError.message : '未知错误'}`,
-      { status: 502 }
+      {
+        status: 502,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*',
+          'Netlify-Vary': 'query',
+        },
+      }
+    );
+  }
+
+  // Never rewrite or pass through an upstream error page as HLS/JSON/HTML
+  // content: preserve its HTTP status for the player and keep it uncacheable.
+  if (!response.ok) {
+    try { await response.body?.cancel(); } catch { /* 忽略 */ }
+    return NextResponse.json(
+      { error: `上游返回 ${response.status}` },
+      {
+        status: response.status >= 400 ? response.status : 502,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*',
+          'Netlify-Vary': 'query',
+        },
+      }
     );
   }
 
   const contentType = response.headers.get('content-type') || '';
-  const isM3u8 =
+  const targetPath = (() => {
+    try { return new URL(finalUrl).pathname.toLowerCase(); } catch { return targetUrl.toLowerCase().split('?')[0]; }
+  })();
+  let isM3u8 =
     contentType.includes('mpegurl') || contentType.includes('x-mpegurl') ||
-    targetUrl.toLowerCase().endsWith('.m3u8');
+    targetPath.endsWith('.m3u8');
+  let sniffedManifest: string | null = null;
+  let streamBody: ReadableStream<Uint8Array> | null = response.body;
+
+  if (!isM3u8 && streamBody && mayContainManifest(contentType)) {
+    const reader = streamBody.getReader();
+    try {
+      const first = await reader.read();
+      if (first.done || !first.value) {
+        streamBody = null;
+      } else {
+        const head = new TextDecoder()
+          .decode(first.value.subarray(0, Math.min(first.value.byteLength, 128)))
+          .replace(/^\uFEFF/, '')
+          .trimStart();
+        if (head.startsWith('#EXTM3U')) {
+          isM3u8 = true;
+          sniffedManifest = await readManifestWithPrefix(reader, first.value);
+        } else {
+          streamBody = prependStream(first.value, reader);
+        }
+      }
+    } catch (err) {
+      try { await reader.cancel(); } catch { /* ignore */ }
+      return jsonError(err instanceof Error ? err.message : 'HLS Manifest 读取失败', 502);
+    }
+  }
 
   // m3u8 文本：重写为代理地址（以重定向后的最终 URL 为 base 解析相对地址）
   if (isM3u8) {
     let text: string;
-    try { text = await readManifestLimited(response); }
-    catch (err) { return jsonError(err instanceof Error ? err.message : 'HLS Manifest 读取失败', 502); }
+    try {
+      text = sniffedManifest !== null ? sniffedManifest : await readManifestLimited(response);
+    } catch (err) { return jsonError(err instanceof Error ? err.message : 'HLS Manifest 读取失败', 502); }
+    text = text.replace(/^\uFEFF/, '');
     return new NextResponse(rewriteM3u8(text, finalUrl), {
       status: response.status,
       headers: {
@@ -211,18 +346,17 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   outHeaders.set('Netlify-Vary', 'query');
   outHeaders.set('Access-Control-Allow-Origin', '*');
 
-  return new NextResponse(response.body, {
+  return new NextResponse(streamBody, {
     status: response.status,
     headers: outHeaders,
   });
 }
 
 /**
- * 直播流专用长连接代理（不复用 /api/proxy）：
+ * 直播流专用长连接代理（不复用 /api/media-proxy）：
  *
- * /api/proxy 的 AbortSignal.timeout(TIMEOUT_MS) 作用于整个响应流，
- * 8 秒后即切断长连接——对 HTTP-FLV（单一无限长连接）是致命的。
- * 本路由改为「仅对响应头等待设超时」（fetchWithSafeRedirects 的
+ * 直播是单一无限长连接（HTTP-FLV），既不能按 body 总时长设超时，也不能
+ * 在失败时重试。本路由只对「响应头等待」设超时（fetchWithSafeRedirects 的
  * headerTimeoutMs）：fetch 拿到响应头后立即清除计时器，
  * 之后 body 无限时长流式透传，直到客户端断开。
  *
@@ -243,7 +377,11 @@ export async function handleLiveStreamRequest(req: Request, targetUrl: string): 
   const onClientAbort = () => controller.abort();
   req.signal.addEventListener('abort', onClientAbort, { once: true });
 
-  const headers: Record<string, string> = { 'User-Agent': UA, Accept: '*/*' };
+  const headers: Record<string, string> = {
+    'User-Agent': UA,
+    Accept: '*/*',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  };
 
   let response: Response;
   let finalUrl: string;
@@ -271,7 +409,12 @@ export async function handleLiveStreamRequest(req: Request, targetUrl: string): 
       { error: `直播流上游返回 ${response.status}` },
       {
         status: response.status,
-        headers: { 'Cache-Control': 'no-store', 'X-Live-Upstream-Status': String(response.status) },
+        headers: {
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*',
+          'X-Live-Upstream-Status': String(response.status),
+          'Netlify-Vary': 'query',
+        },
       }
     );
   }
@@ -292,6 +435,8 @@ export async function handleLiveStreamRequest(req: Request, targetUrl: string): 
       headers: {
         'Content-Type': 'application/vnd.apple.mpegurl',
         'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*',
+        'Netlify-Vary': 'query',
       },
     });
   }
@@ -302,6 +447,8 @@ export async function handleLiveStreamRequest(req: Request, targetUrl: string): 
   outHeaders.set('Content-Type', ct);
   outHeaders.set('Cache-Control', 'no-store, no-transform');
   outHeaders.set('X-Accel-Buffering', 'no');
+  outHeaders.set('Access-Control-Allow-Origin', '*');
+  outHeaders.set('Netlify-Vary', 'query');
 
   return new NextResponse(response.body, {
     status: response.status,

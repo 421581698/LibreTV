@@ -44,15 +44,18 @@ describe('guardRequest — scoped public browsing (PR #123 port)', () => {
     expect(guardRequest(new Request('https://preview.example/api/search', { method: 'POST' }))).toBeNull();
   });
 
-  it('allows anonymous media proxy only for approved HTTPS hosts', () => {
+  it('lets user-configured public HTTP/HTTPS proxy targets reach handler-side validation', () => {
     vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
-    vi.stubEnv('PUBLIC_MEDIA_PROXY_HOSTS', 'image.tmdb.org,cdn.example.com');
-    const allowed = new Request('https://preview.example/api/proxy?url=' + encodeURIComponent('https://image.tmdb.org/poster.jpg'));
-    const denied = new Request('https://preview.example/api/proxy?url=' + encodeURIComponent('https://evil.example/track.ts'));
-    const plainHttp = new Request('https://preview.example/api/proxy?url=' + encodeURIComponent('http://image.tmdb.org/track.ts'));
-    expect(guardRequest(allowed)).toBeNull();
-    expect(guardRequest(denied)?.status).toBe(503);
-    expect(guardRequest(plainHttp)?.status).toBe(503);
+    for (const path of ['/api/media-proxy', '/api/proxy', '/api/live/stream']) {
+      for (const target of [
+        'https://image.tmdb.org/poster.jpg',
+        'https://cdn.example.com/poster.jpg',
+        'http://cdn.example.com/live/index.m3u8',
+      ]) {
+        const req = new Request(`https://preview.example${path}?url=${encodeURIComponent(target)}`);
+        expect(guardRequest(req)).toBeNull();
+      }
+    }
   });
 
   it('keeps administrative APIs behind a session in public mode', () => {

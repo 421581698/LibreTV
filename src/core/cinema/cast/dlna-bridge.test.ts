@@ -16,7 +16,7 @@ describe('Cinema Stage 09 DLNA bridge fail-closed client', () => {
     for (const endpoint of [
       'https://attacker.example/api/cinema/dlna',
       'http://preview.example.org/api/cinema/dlna',
-      'https://preview.example.org/api/proxy',
+      'https://preview.example.org/api/media-proxy',
       'https://preview.example.org/api/cinema/dlna?url=secret',
     ]) expect(createVerifiedDlnaBridge({ ...CONFIG, endpoint })).toBeNull();
     expect(createVerifiedDlnaBridge({ ...CONFIG, verified: false })).toBeNull();

@@ -19,11 +19,11 @@ describe('rewriteM3u8', () => {
 
     const out = rewriteM3u8(input, BASE);
 
-    expect(out).toContain('/api/proxy?url=' + encodeURIComponent('https://cdn.example.com/live/720p.m3u8'));
-    expect(out).toContain('/api/proxy?url=' + encodeURIComponent('https://cdn.example.com/key.bin'));
-    expect(out).toContain('/api/proxy?url=' + encodeURIComponent('https://cdn.example.com/live/init.mp4'));
-    expect(out).toContain('/api/proxy?url=' + encodeURIComponent('https://cdn.example.com/relative/seg1.ts'));
-    expect(out).toContain('/api/proxy?url=' + encodeURIComponent('https://cdn.example.com/live/seg2.ts'));
+    expect(out).toContain('/api/media-proxy?url=' + encodeURIComponent('https://cdn.example.com/live/720p.m3u8'));
+    expect(out).toContain('/api/media-proxy?url=' + encodeURIComponent('https://cdn.example.com/key.bin'));
+    expect(out).toContain('/api/media-proxy?url=' + encodeURIComponent('https://cdn.example.com/live/init.mp4'));
+    expect(out).toContain('/api/media-proxy?url=' + encodeURIComponent('https://cdn.example.com/relative/seg1.ts'));
+    expect(out).toContain('/api/media-proxy?url=' + encodeURIComponent('https://cdn.example.com/live/seg2.ts'));
     // 非地址行保持不变
     expect(out).toContain('#EXTM3U');
     expect(out).toContain('#EXT-X-ENDLIST');
@@ -44,7 +44,7 @@ describe('rewriteM3u8', () => {
       'https://cdn.example.com/live/keys/session.key',
       'https://cdn.example.com/keys/media.key',
     ]) {
-      expect(out).toContain('URI="' + '/api/proxy?url=' + encodeURIComponent(target) + '"');
+      expect(out).toContain('URI="' + '/api/media-proxy?url=' + encodeURIComponent(target) + '"');
     }
   });
 
@@ -54,9 +54,9 @@ describe('rewriteM3u8', () => {
   });
 
   it('已是代理地址的行（新旧两种形式）不重复改写', () => {
-    const legacy = '/api/proxy/' + encodeURIComponent('https://x.com/a.ts');
+    const legacy = '/api/media-proxy/' + encodeURIComponent('https://x.com/a.ts');
     expect(rewriteM3u8(legacy, BASE)).toBe(legacy);
-    const modern = '/api/proxy?url=' + encodeURIComponent('https://x.com/a.ts');
+    const modern = '/api/media-proxy?url=' + encodeURIComponent('https://x.com/a.ts');
     expect(rewriteM3u8(modern, BASE)).toBe(modern);
     const legacyLive = '/api/live/stream/' + encodeURIComponent('https://x.com/live.m3u8');
     expect(rewriteM3u8(legacyLive, BASE, 0, '/api/live/stream?url=')).toBe(legacyLive);
@@ -70,9 +70,9 @@ describe('rewriteM3u8', () => {
 
 describe('isProxiedUri', () => {
   it('新旧两种代理形式均识别', () => {
-    expect(isProxiedUri('/api/proxy/' + encodeURIComponent('https://x.com/a.ts'))).toBe(true);
-    expect(isProxiedUri('/api/proxy?url=' + encodeURIComponent('https://x.com/a.ts'))).toBe(true);
-    expect(isProxiedUri('/api/proxyevil?url=' + encodeURIComponent('https://x.com/a.ts'))).toBe(false);
+    expect(isProxiedUri('/api/media-proxy/' + encodeURIComponent('https://x.com/a.ts'))).toBe(true);
+    expect(isProxiedUri('/api/media-proxy?url=' + encodeURIComponent('https://x.com/a.ts'))).toBe(true);
+    expect(isProxiedUri('/api/media-proxyevil?url=' + encodeURIComponent('https://x.com/a.ts'))).toBe(false);
     expect(isProxiedUri('/api/live/streaming?url=' + encodeURIComponent('https://x.com/a.ts'))).toBe(false);
     expect(isProxiedUri('/api/live/stream?url=' + encodeURIComponent('https://x.com/live.m3u8'))).toBe(true);
     expect(isProxiedUri('https://cdn.example.com/seg1.ts')).toBe(false);

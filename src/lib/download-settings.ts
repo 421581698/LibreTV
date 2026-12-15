@@ -9,7 +9,7 @@ const SETTINGS_KEY = 'libretv-download-settings';
 
 export interface DownloadSettings {
   /**
-   * 经服务器中转下载：m3u8 与分片全部经 /api/proxy 转发，用于直连被 CORS /
+   * 经服务器中转下载：m3u8 与分片全部经 /api/media-proxy 转发，用于直连被 CORS /
    * 防盗链 / 混合内容拦下的源。开启后整集流量都会经过服务器，
    * 带宽成本由部署者承担，因此默认关闭、由用户显式开启。
    */

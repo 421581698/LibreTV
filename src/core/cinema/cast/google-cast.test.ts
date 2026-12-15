@@ -17,7 +17,7 @@ describe('Google Cast direct-media fail-closed policy', () => {
       'https://user:password@cdn.example.org/a.mp4',
       'https://cdn.example.org/a.m3u8?token=secret',
       'https://cdn.example.org/a.m3u8?signature=signed',
-      '/api/proxy?url=https://cdn.example.org/a.mp4',
+      '/api/media-proxy?url=https://cdn.example.org/a.mp4',
       'https://cdn.example.org/api/video?id=1',
       'javascript:alert(1)',
     ]) expect(resolvePublicCastMedia(url)).toBeNull();

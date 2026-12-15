@@ -1206,7 +1206,7 @@ export function PlayerShell({
 
   /**
    * 初始化/切换 HLS。allowProxyFallback：直连致命网络错误（CORS/防盗链/分片被拒）时，
-   * 自动改走同源 cookie 鉴权的 /api/proxy 重试一次。
+   * 自动改走同源 cookie 鉴权的 /api/media-proxy 重试一次。
    * 注意：不销毁 ArtPlayer，只销毁并重建 hls，从而保留网页全屏等播放器状态。
    */
   const setupHls = (
@@ -1762,11 +1762,11 @@ export function PlayerShell({
           // （同源 cookie 鉴权，规避 CORS/防盗链/分片被拒）
           if (
             allowProxyFallback &&
-            !mediaUrl.startsWith('/api/proxy') &&
+            !mediaUrl.startsWith('/api/media-proxy') && !mediaUrl.startsWith('/api/proxy') &&
             (effective.attempt >= 2 || data.details === 'manifestLoadError')
           ) {
             showHint('直连失败，改用代理重试...');
-            setupHls(video, `/api/proxy?url=${encodeURIComponent(mediaUrl)}`, false);
+            setupHls(video, `/api/media-proxy?url=${encodeURIComponent(mediaUrl)}`, false);
             return;
           }
           showHint(`${effective.reason}（第 ${effective.attempt} 次）...`);

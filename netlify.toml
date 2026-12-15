@@ -8,17 +8,15 @@
 # Production remains unchanged until separately reviewed and explicitly configured.
 #
 # Note: variables in this context are visible at build time; next.config.ts
-# inlines PUBLIC_BROWSE_MODE / PUBLIC_MEDIA_PROXY_HOSTS into the server bundle
-# so the deployed Netlify Functions enforce the same boundary at runtime.
+# inlines PUBLIC_BROWSE_MODE into the server bundle so the deployed Netlify
+# Functions enforce the same boundary at runtime.
 # Runtime-only secrets (TMDB_API_READ_ACCESS_TOKEN or TMDB_API_KEY for the
 # TMDB catalogue, ZHIPU_API_KEY for Friday AI, a private API_60S_BASE when the
 # public 60s instance rate-limits the site) must be set in the Netlify site's
 # environment variables for the Deploy Previews context; they are never committed.
 [context.deploy-preview.environment]
   PUBLIC_BROWSE_MODE = "true"
-  # Exact hosts allowed for anonymous media/image proxying (subdomains included).
-  # image.tmdb.org is the iPad Edition poster source; caiji.dyttzyapi.com is the
-  # frozen preview CMS; dytt-network.com (vip.dytt-network.com playback HLS) and
-  # img.dytt-tupian.com are that CMS's media/artwork CDNs; the rest are the
-  # China-probed image mirrors and media hosts carried over from PR #123.
-  PUBLIC_MEDIA_PROXY_HOSTS = "image.tmdb.org,caiji.dyttzyapi.com,dytt-network.com,img.dytt-tupian.com,devstreaming-cdn.apple.com,doubanio.com,img.doubanio.cmliussss.net,img.doubanio.cmliussss.com,bgm.tv,lain.bgm.tv"
+  # User-configured source/media hosts are validated per request (http/https,
+  # public DNS/IP only, no embedded credentials, every redirect re-checked), not
+  # frozen into a build-time host list. This restores the static LibreTV proxy's
+  # compatibility with arbitrary user resources without opening an SSRF path.

@@ -201,7 +201,7 @@ export interface DownloadJobOptions {
   /** 在用户手势内选好的保存目标 */
   target: import('./download-saver').SaveTarget;
   /**
-   * 经服务器中转下载：m3u8 改由 /api/proxy 拉取，返回内容里的分片/key 已按代理
+   * 经服务器中转下载：m3u8 改由 /api/media-proxy 拉取，返回内容里的分片/key 已按代理
    * 地址重写，于是整集流量同源经过服务器——源站跨域 / 防盗链 / 混合内容导致
    * 直连失败时的兜底。默认关闭（服务器带宽成本由部署者承担）。
    */
@@ -255,7 +255,7 @@ async function runStreamingJob(ctx: {
 /**
  * 把解析阶段的失败翻译成可操作的原因。浏览器直连被 CORS / 混合内容 / DNS 拦下时，
  * fetch 只会给出 `TypeError: Failed to fetch`——对用户没有任何信息量。而下载链路
- * 没有播放器那样的代理回退（player-shell 遇直连致命错误会改走 /api/proxy），
+ * 没有播放器那样的代理回退（player-shell 遇直连致命错误会改走 /api/media-proxy），
  * 所以「能播不能下」多半卡在这里，必须把下一步该做什么讲清楚。
  */
 function describeParseFailure(url: string, err: unknown): string {
@@ -426,7 +426,7 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
 
   // —— 解析（重试 2 次） ——
   report(0, 0, 'validating');
-  // 代理模式：m3u8 经 /api/proxy 拉取，代理会把内容里的分片/key 一并重写为代理
+  // 代理模式：m3u8 经 /api/media-proxy 拉取，代理会把内容里的分片/key 一并重写为代理
   // 地址，因此后续分片请求自动同源——这是直连被 CORS / 混合内容拦下时的兜底
   // （与播放器一致：player-shell 遇致命直连错误也会改走代理）。
   const playlistUrl = opts.proxy && !isProxiedUri(url) ? `${PROXY_BASE}${encodeURIComponent(url)}` : url;

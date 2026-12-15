@@ -6,7 +6,7 @@ describe('detectDownloadSourceFormat', () => {
     expect(detectDownloadSourceFormat('https://cdn.example/movie.m3u8?token=x')).toBe('HLS');
   });
   it('recognizes HLS nested inside an encoded proxy URL', () => {
-    expect(detectDownloadSourceFormat('/api/proxy?url=https%3A%2F%2Fcdn.example%2Fmovie.m3u8%3Ftoken%3Dx')).toBe('HLS');
+    expect(detectDownloadSourceFormat('/api/media-proxy?url=https%3A%2F%2Fcdn.example%2Fmovie.m3u8%3Ftoken%3Dx')).toBe('HLS');
   });
   it('recognizes direct MP4 files with query strings', () => {
     expect(detectDownloadSourceFormat('https://cdn.example/movie.mp4?sign=x')).toBe('MP4');

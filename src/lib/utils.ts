@@ -42,7 +42,7 @@ export function isDoubanImageUrl(value: string): boolean {
 /**
  * 封面图加载地址：direct 直连 / proxy 内置代理 / custom 自定义模板（{url} 占位符或直接拼接）。
  * 默认 proxy（内置代理），规避豆瓣防盗链与部分采集站图床直连失败。
- * 代理走查询串形式（/api/proxy?url=…）：路径里的 %2F 会被 EdgeOne 等网关
+ * 代理走查询串形式（/api/media-proxy?url=…）：路径里的 %2F 会被 EdgeOne 等网关
  * 在路由匹配前解码成 /，查询串不受影响，全平台行为一致。
  */
 export function buildImageUrl(
@@ -51,7 +51,7 @@ export function buildImageUrl(
   customTemplate: string
 ): string | undefined {
   if (!url) return undefined;
-  if (mode === 'proxy') return `/api/proxy?url=${encodeURIComponent(url)}`;
+  if (mode === 'proxy') return `/api/media-proxy?url=${encodeURIComponent(url)}`;
   if (mode === 'custom' && customTemplate) {
     return customTemplate.includes('{url}')
       ? customTemplate.replace('{url}', encodeURIComponent(url))
@@ -97,7 +97,7 @@ export function buildImageCandidates(
   }
   return [...new Set([
     ...variants,
-    ...urls.map((source) => `/api/proxy?url=${encodeURIComponent(source)}`),
+    ...urls.map((source) => `/api/media-proxy?url=${encodeURIComponent(source)}`),
   ])];
 }
 

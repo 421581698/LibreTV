@@ -348,7 +348,7 @@ describe('runDownloadJob · 源站缺片与存储错误', () => {
     expect(progress.at(-1)?.status).toBe('done');
   });
 
-  it('proxy 开启：m3u8 经 /api/proxy 拉取（直连被 CORS / 混合内容拦下时的兜底）', async () => {
+  it('proxy 开启：m3u8 经 /api/media-proxy 拉取（直连被 CORS / 混合内容拦下时的兜底）', async () => {
     stubCaches();
     const calls: string[] = [];
     vi.stubGlobal(
@@ -356,14 +356,14 @@ describe('runDownloadJob · 源站缺片与存储错误', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         calls.push(url);
-        if (url.startsWith('/api/proxy?')) return new Response(PLAYLIST, { status: 200 });
+        if (url.startsWith('/api/media-proxy?')) return new Response(PLAYLIST, { status: 200 });
         return new Response(new Uint8Array([0x47]), { status: 200 });
       })
     );
 
     await runDownloadJob(jobOptions({ proxy: true }));
 
-    expect(calls[0]).toBe(`/api/proxy?url=${encodeURIComponent('https://cdn.example.com/index.m3u8')}`);
+    expect(calls[0]).toBe(`/api/media-proxy?url=${encodeURIComponent('https://cdn.example.com/index.m3u8')}`);
     expect(calls).not.toContain('https://cdn.example.com/index.m3u8');
   });
 

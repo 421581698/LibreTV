@@ -14,7 +14,7 @@ import { documentBaseURI } from './m3u8';
  *
  * key 一致性是缓存命中的前提：hls.js loader 请求分片时的 context.url 与预取器
  * 解析出的分片地址，都必须经 `new URL()` 归一化（抹平默认端口/百分号编码差异）。
- * 播放列表走代理改写形式（/api/proxy?url=…）时分片也是**本站根相对串**，
+ * 播放列表走代理改写形式（/api/media-proxy?url=…）时分片也是**本站根相对串**，
  * 不带基址的 `new URL()` 会原样放过——必须锚到文档基址才与绝对形式收敛为同一个 key。
  */
 

@@ -19,7 +19,7 @@ describe('Cinema artwork policy', () => {
   });
   it('preserves original bytes first for opt-in iPad proxy media only', () => {
     const original = 'https://image.tmdb.org/t/p/original/sample.jpg';
-    const proxy = '/api/proxy?url=sample';
+    const proxy = '/api/media-proxy?url=sample';
     expect(preferOriginalCinemaImage([proxy, original], original, 'proxy', true)).toEqual([original, proxy]);
     expect(preferOriginalCinemaImage([proxy], original, 'proxy', false)).toEqual([proxy]);
     expect(preferOriginalCinemaImage([proxy], original, 'custom', true)).toEqual([proxy]);
@@ -27,7 +27,7 @@ describe('Cinema artwork policy', () => {
   });
   it('keeps the original fallback image ahead of transcoding proxy URLs', () => {
     const original = 'https://image.tmdb.org/t/p/original/fallback.jpg';
-    const proxy = '/api/proxy?url=fallback';
+    const proxy = '/api/media-proxy?url=fallback';
     expect(preferOriginalCinemaImage([proxy], original, 'proxy', true)).toEqual([original, proxy]);
     expect(preferOriginalCinemaImage([proxy], original, 'proxy', false)).toEqual([proxy]);
   });

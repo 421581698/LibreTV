@@ -31,41 +31,15 @@ const PUBLIC_BROWSE_GET_PATHS = new Set([
 ]);
 
 /**
- * Anonymous playback proxying is restricted to operator-approved media hosts.
- * This prevents the public player endpoint from becoming an open proxy.
- * Set PUBLIC_MEDIA_PROXY_HOSTS to a comma-separated list of exact domains;
- * subdomains of each listed domain are accepted.
+ * Proxy routes validate their own URL target inside the handler (protocol,
+ * no embedded credentials, SSRF/DNS checks on every redirect hop). Let the
+ * request reach that handler in public mode instead of returning a misleading
+ * "PASSWORD not configured" 503 for user-configured hosts or plain HTTP URLs.
  */
-function isApprovedPublicMediaTarget(rawTarget: string | null): boolean {
-  if (!rawTarget) return false;
-  let hostname: string;
-  try {
-    const target = new URL(rawTarget);
-    if (target.protocol !== 'https:') return false;
-    if (target.username || target.password) return false;
-    hostname = target.hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  const allowed = (process.env.PUBLIC_MEDIA_PROXY_HOSTS || '')
-    .split(',')
-    .map((host) => host.trim().toLowerCase().replace(/^[.]+|[.]+$/g, ''))
-    .filter(Boolean);
-  return allowed.some((host) => hostname === host || hostname.endsWith(`.${host}`));
-}
-
-function requestMediaTarget(req: Request, pathname: string): string | null {
-  const requestUrl = new URL(req.url);
-  const queryTarget = requestUrl.searchParams.get('url');
-  if (queryTarget) return queryTarget;
-  const prefixes = ['/api/media-proxy/', '/api/proxy/', '/api/live/stream/'];
-  const prefix = prefixes.find((value) => pathname.startsWith(value));
-  if (!prefix) return null;
-  try {
-    return decodeURIComponent(pathname.slice(prefix.length));
-  } catch {
-    return null;
-  }
+function isMediaProxyPath(pathname: string): boolean {
+  return pathname === '/api/media-proxy' || pathname.startsWith('/api/media-proxy/') ||
+    pathname === '/api/proxy' || pathname.startsWith('/api/proxy/') ||
+    pathname === '/api/live/stream' || pathname.startsWith('/api/live/stream/');
 }
 
 function isPublicBrowseRequest(req: Request): boolean {
@@ -73,16 +47,7 @@ function isPublicBrowseRequest(req: Request): boolean {
   const { pathname } = new URL(req.url);
   if (req.method === 'GET') {
     if (PUBLIC_BROWSE_GET_PATHS.has(pathname)) return true;
-    if (
-      pathname === '/api/media-proxy' ||
-      pathname.startsWith('/api/media-proxy/') ||
-      pathname === '/api/proxy' ||
-      pathname.startsWith('/api/proxy/') ||
-      pathname === '/api/live/stream' ||
-      pathname.startsWith('/api/live/stream/')
-    ) {
-      return isApprovedPublicMediaTarget(requestMediaTarget(req, pathname));
-    }
+    if (isMediaProxyPath(pathname)) return true;
   }
   // Searching, bounded source probing and quality/live probes are read-only;
   // these routes bound the request body, keyword, source count and URL shape
@@ -113,7 +78,10 @@ export function guardRequest(req: Request): NextResponse | null {
     );
   }
   if (!sessionFromCookieHeader(req.headers.get('cookie'))) {
-    return NextResponse.json({ error: '未登录' }, { status: 401 });
+    return NextResponse.json(
+      { error: '未登录' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
   return null;
 }

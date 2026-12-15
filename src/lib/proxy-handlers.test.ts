@@ -65,6 +65,7 @@ describe('handleProxyRequest source-specific headers', () => {
           'User-Agent': expect.stringContaining('Chrome/131.0.0.0'),
         }),
       }),
+      expect.objectContaining({ headerTimeoutMs: expect.any(Number) }),
     );
   });
 
@@ -84,6 +85,7 @@ describe('handleProxyRequest source-specific headers', () => {
       expect.objectContaining({
         headers: expect.not.objectContaining({ Referer: 'https://phimapi.com/' }),
       }),
+      expect.objectContaining({ headerTimeoutMs: expect.any(Number) }),
     );
   });
 });
@@ -181,6 +183,96 @@ describe('handleProxyRequest Netlify query-keyed cache isolation', () => {
     });
     const response = await handleProxyRequest(request(), target);
     expect(response.headers.get('netlify-vary')).toBe('query');
+  });
+});
+
+describe('handleProxyRequest compatibility guards and upstream errors', () => {
+  beforeEach(() => {
+    mocks.guardRequest.mockReturnValue(null);
+    mocks.isValidProxyUrl.mockReturnValue(true);
+    mocks.isBlockedByDNS.mockResolvedValue(false);
+    mocks.rewriteM3u8.mockClear();
+  });
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('rejects non-public URL structures and private DNS targets in the handler', async () => {
+    mocks.isValidProxyUrl.mockReturnValue(false);
+    const invalid = await handleProxyRequest(request(), 'file:///etc/passwd');
+    expect(invalid.status).toBe(400);
+
+    mocks.isValidProxyUrl.mockReturnValue(true);
+    mocks.isBlockedByDNS.mockResolvedValue(true);
+    const privateTarget = await handleProxyRequest(request(), 'http://127.0.0.1/secret');
+    expect(privateTarget.status).toBe(403);
+    expect(mocks.fetchWithSafeRedirects).not.toHaveBeenCalled();
+  });
+
+  it('adds baseline browser headers to generic user media hosts', async () => {
+    const target = 'https://media.example.test/live/index.m3u8';
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response('#EXTM3U\n#EXT-X-ENDLIST', {
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+      }),
+      finalUrl: target,
+    });
+    await handleProxyRequest(request(), target);
+    expect(mocks.fetchWithSafeRedirects).toHaveBeenCalledWith(
+      target,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          Referer: 'https://media.example.test/',
+        }),
+      }),
+      expect.objectContaining({ headerTimeoutMs: expect.any(Number) }),
+    );
+  });
+
+  it('sniffs #EXTM3U for mislabeled manifests and manifests with query tokens', async () => {
+    const target = 'https://media.example.test/play?token=abc';
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response('#EXTM3U\n#EXTINF:4,\nseg1.ts', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+      }),
+      finalUrl: target,
+    });
+    const response = await handleProxyRequest(request(), target);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('mpegurl');
+    expect(mocks.rewriteM3u8).toHaveBeenCalledWith('#EXTM3U\n#EXTINF:4,\nseg1.ts', target);
+  });
+
+  it('keeps non-manifest text bodies intact after sniffing', async () => {
+    const target = 'https://media.example.test/notes.txt';
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response('plain text body', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+      }),
+      finalUrl: target,
+    });
+    const response = await handleProxyRequest(request(), target);
+    expect(await response.text()).toBe('plain text body');
+  });
+
+  it('does not rewrite a 403 upstream HLS error body into proxied segment URLs', async () => {
+    const target = 'https://blocked.example.test/index.m3u8';
+    mocks.fetchWithSafeRedirects.mockResolvedValue({
+      res: new Response('<!DOCTYPE html><html>403</html>', {
+        status: 403,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+      }),
+      finalUrl: target,
+    });
+    const response = await handleProxyRequest(request(), target);
+    expect(response.status).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('netlify-vary')).toBe('query');
+    await expect(response.json()).resolves.toEqual({ error: '上游返回 403' });
+    expect(mocks.rewriteM3u8).not.toHaveBeenCalled();
   });
 });
 

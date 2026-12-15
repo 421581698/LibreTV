@@ -190,19 +190,19 @@ describe('VideoPrefetcher.ensure 幂等', () => {
 describe('缓存 key 归一（代理形态根相对地址）', () => {
   const APP = 'https://app.example.com';
   const UPSTREAM = 'https://cdn.example.com/live/index.m3u8';
-  const MANIFEST = `/api/proxy?url=${encodeURIComponent(UPSTREAM)}`;
+  const MANIFEST = `/api/media-proxy?url=${encodeURIComponent(UPSTREAM)}`;
 
   beforeEach(() => {
     vi.stubGlobal('document', { baseURI: `${APP}/watch` });
   });
 
   it('同一分片的相对形式与绝对形式收敛为同一个 key', () => {
-    const rel = '/api/proxy?url=https%3A%2F%2Fcdn.example.com%2Flive%2Fseg1.ts';
+    const rel = '/api/media-proxy?url=https%3A%2F%2Fcdn.example.com%2Flive%2Fseg1.ts';
     expect(buildSegmentCacheKey(rel)).toBe(buildSegmentCacheKey(`${APP}${rel}`));
   });
 
   it('代理回退下预取解析出的分片地址与 hls.js 解析同一行完全一致', async () => {
-    // 服务端 /api/proxy 下发给播放器的正是这个改写后的 body（分片为本站根相对地址）
+    // 服务端 /api/media-proxy 下发给播放器的正是这个改写后的 body（分片为本站根相对地址）
     const proxied = rewriteM3u8('#EXTM3U\n#EXTINF:5,\nseg1.ts', UPSTREAM);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(proxied, { status: 200 })));
 
