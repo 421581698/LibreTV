@@ -93,7 +93,6 @@ export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void 
               customProxy={customImageProxy}
               alt=""
               loading="eager"
-              fetchPriority="high"
               className="absolute inset-0 h-full w-full object-cover"
             />
           </div>
