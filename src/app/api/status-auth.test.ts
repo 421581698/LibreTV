@@ -31,6 +31,26 @@ describe('GET /api/status configuration visibility', () => {
     expect(data.defaultSubscriptions).toEqual([]);
   });
 
+  it('reports public browsing without exposing private deployment presets', async () => {
+    process.env.PUBLIC_BROWSE_MODE = 'true';
+    const response = await GET(new Request('https://local.test/api/status'));
+    const data = await response.json() as {
+      passwordRequired: boolean;
+      publicBrowseMode: boolean;
+      verified: boolean;
+      defaultSources: unknown[];
+      defaultLiveSources: unknown[];
+      defaultSubscriptions: unknown[];
+    };
+    expect(data.passwordRequired).toBe(false);
+    expect(data.publicBrowseMode).toBe(true);
+    expect(data.verified).toBe(false);
+    expect(data.defaultSources).toEqual([]);
+    expect(data.defaultLiveSources).toEqual([]);
+    expect(data.defaultSubscriptions).toEqual([]);
+    delete process.env.PUBLIC_BROWSE_MODE;
+  });
+
   it('returns deployment defaults to an authenticated session', async () => {
     const { token } = signSession();
     const response = await GET(new Request('https://local.test/api/status', {
