@@ -80,6 +80,13 @@ function HomeContent() {
   };
   
   const handleHomepagePick = (movie: DoubanItem) => {
+    // Douban fallback items have no TMDB identity and cannot open the TMDB
+    // detail page. Reuse the existing title search (same flow as legacy
+    // LibreTV) so configured sources can resolve the exact title to detail.
+    if (movie.provider === 'douban') {
+      router.push('/search/results?q=' + encodeURIComponent(movie.title));
+      return;
+    }
     // 首页推荐来自 TMDB：进入详情只传递元数据 ID，不触发 CMS 点播源搜索。
     const params = new URLSearchParams({
       tmdbId: movie.id,

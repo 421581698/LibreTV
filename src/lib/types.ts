@@ -87,6 +87,8 @@ export interface DoubanItem {
   id: string;
   title: string;
   cover: string;
+  /** Catalogue provider for metadata identity. Absent on legacy payloads (TMDB). */
+  provider?: 'tmdb' | 'douban' | 'bangumi';
   /** Optional wide cinematic artwork; when absent the UI derives atmosphere from the poster. */
   backdrop?: string;
   /** Optional native HDR / Ultra HDR image URL; SDR cover remains the universal fallback. */

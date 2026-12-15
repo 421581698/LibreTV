@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
+import { fetchDoubanRecommend } from '@/lib/douban';
 import { getCache, setCache } from '@/lib/fetch-utils';
 
 vi.mock('@/lib/api-guard', () => ({ guardRequest: vi.fn(() => null) }));
 vi.mock('@/lib/tmdb', () => ({
   fetchTmdbJson: vi.fn(),
   getTmdbPosterBase: vi.fn(),
+}));
+vi.mock('@/lib/douban', () => ({
+  fetchDoubanRecommend: vi.fn(),
 }));
 vi.mock('@/lib/fetch-utils', () => ({
   getCache: vi.fn(() => null),
@@ -17,11 +21,13 @@ const mockedFetchTmdbJson = vi.mocked(fetchTmdbJson);
 const mockedPosterBase = vi.mocked(getTmdbPosterBase);
 const mockedGetCache = vi.mocked(getCache);
 const mockedSetCache = vi.mocked(setCache);
+const mockedDouban = vi.mocked(fetchDoubanRecommend);
 
 describe('TMDB discover regional and global ranking', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedGetCache.mockReturnValue(undefined as never);
+    mockedDouban.mockRejectedValue(new Error('douban unavailable'));
     mockedPosterBase.mockResolvedValue('https://image.tmdb.org/t/p/w500');
     mockedFetchTmdbJson.mockResolvedValue({
       results: [{
@@ -110,6 +116,32 @@ describe('TMDB discover regional and global ranking', () => {
   it('does not pass a genre filter when none was requested', async () => {
     await GET(new Request('https://example.test/api/tmdb/discover?type=movie&region=GLOBAL'));
     expect(mockedFetchTmdbJson.mock.calls[0][1]).not.toHaveProperty('with_genres');
+  });
+
+  it('falls back to the key-free Douban catalogue when TMDB credentials are absent', async () => {
+    mockedFetchTmdbJson.mockRejectedValue(new Error('TMDB_NOT_CONFIGURED'));
+    mockedDouban.mockResolvedValue([{
+      id: '37854570', title: '以他人之名', cover: 'https://img3.doubanio.com/p.jpg',
+      provider: 'douban', rating: '8.4', isTv: false,
+    }]);
+    const response = await GET(new Request('https://example.test/api/tmdb/discover?type=movie&tag=最新&page=1'));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.source).toBe('douban');
+    expect(body.items).toEqual([expect.objectContaining({
+      id: '37854570', title: '以他人之名', provider: 'douban',
+      cover: 'https://img3.doubanio.com/p.jpg',
+    })]);
+    expect(mockedDouban).toHaveBeenCalledWith('movie', '最新', 0, 20);
+    expect(mockedSetCache).not.toHaveBeenCalled();
+  });
+
+  it('keeps genre-filtered requests fail-closed instead of returning unfiltered Douban items', async () => {
+    mockedFetchTmdbJson.mockRejectedValue(new Error('TMDB_NOT_CONFIGURED'));
+    const response = await GET(new Request('https://example.test/api/tmdb/discover?type=movie&region=GLOBAL&genre=28'));
+    expect(response.status).toBe(424);
+    expect((await response.json()).code).toBe('TMDB_NOT_CONFIGURED');
+    expect(mockedDouban).not.toHaveBeenCalled();
   });
 
 });

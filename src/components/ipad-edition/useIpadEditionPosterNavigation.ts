@@ -24,6 +24,9 @@ export function useIpadEditionPosterNavigation() {
     if (provider === 'tmdb' && /^\d{1,12}$/.test(movie.id)) {
       params.set('tmdbId', movie.id);
       params.set('tmdbType', movie.isTv ? 'tv' : 'movie');
+    } else if (provider === 'douban') {
+      router.push('/search/results?q=' + encodeURIComponent(movie.title));
+      return;
     } else if (/^\d{1,12}$/.test(movie.id)) {
       // Bangumi subject IDs are not TMDB IDs. Keep their metadata identity
       // separate and load the subject detail endpoint on the detail page.

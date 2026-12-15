@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
+import { fetchDoubanRecommend } from '@/lib/douban';
 import { combineRegionalTrending, type TrendingCandidate } from '@/lib/ipad-edition/home-trending';
 import { fetchLicensedRankings, rankWithLicensedSignals } from '@/lib/ipad-edition/licensed-douban-rankings';
 
@@ -26,8 +27,8 @@ interface TmdbPage { results?: TmdbEntry[] }
 interface HomeTrendingResponse {
   movies: ReturnType<typeof combineRegionalTrending>;
   series: ReturnType<typeof combineRegionalTrending>;
-  source: 'tmdb';
-  rankingSource: 'tmdb' | 'licensed-douban-tmdb';
+  source: 'tmdb' | 'douban';
+  rankingSource: 'tmdb' | 'licensed-douban-tmdb' | 'douban';
   updatedAt: string;
   stale: boolean;
 }
@@ -122,6 +123,27 @@ export async function GET(req: Request) {
     if (lastSuccess) {
       return NextResponse.json({ ...lastSuccess, stale: true },
         { headers: { 'Cache-Control': 'no-store' } });
+    }
+    // Cold start without TMDB credentials/connectivity: use the legacy
+    // LibreTV key-free Douban public catalogue so the iPad home rails and hero
+    // still display real posters and titles. The `source` field says `douban`;
+    // this is never labeled or scored as a TMDB/Douban licensed ranking.
+    try {
+      const [movies, series] = await Promise.all([
+        fetchDoubanRecommend('movie', '热门', 0, 10),
+        fetchDoubanRecommend('tv', '热门', 0, 10),
+      ]);
+      if (movies.length || series.length) {
+        const fallback: HomeTrendingResponse = {
+          movies, series, source: 'douban', rankingSource: 'douban',
+          updatedAt: new Date().toISOString(), stale: false,
+        };
+        lastSuccess = fallback;
+        cacheExpiresAt = Date.now() + REFRESH_MS;
+        return NextResponse.json(fallback, { headers: { 'Cache-Control': 'no-store' } });
+      }
+    } catch {
+      // Both providers failed; report the original trend unavailability.
     }
     return NextResponse.json({ error: '实时热榜暂不可用', code: 'TRENDING_UNAVAILABLE' },
       { status: 502, headers: { 'Cache-Control': 'no-store' } });
