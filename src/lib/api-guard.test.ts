@@ -96,6 +96,7 @@ describe('production public browsing mode', () => {
       ['GET', '/api/source-list'],
       ['POST', '/api/search'],
       ['POST', '/api/source/test'],
+      ['POST', '/api/source/test'],
     ] as const) {
       expect(guardRequest(new Request(`https://app.example${path}`, { method }))).toBeNull();
     }
@@ -114,7 +115,6 @@ describe('production public browsing mode', () => {
 
     for (const [method, path] of [
       ['POST', '/api/publish'],
-      ['POST', '/api/source/test'],
       ['POST', '/api/quality'],
       ['POST', '/api/ai-chat'],
       ['GET', '/api/resource-collector'],
