@@ -54,12 +54,22 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const targetHost = target.hostname.toLowerCase();
+    const isDoubanHost =
+      targetHost === 'douban.com' || targetHost.endsWith('.douban.com') ||
+      targetHost === 'doubanio.com' || targetHost.endsWith('.doubanio.com');
+    // 豆瓣图床没有 Referer 会返回 418（14 字节占位图），海报统一走同源缓存前
+    // 必须补齐与媒体代理一致的浏览器请求头；其余图床按来源站带 Referer。
+    const requestHeaders: Record<string, string> = {
+      'User-Agent': process.env.USER_AGENT ||
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      Referer: isDoubanHost ? 'https://movie.douban.com/' : `${target.origin}/`,
+    };
     const upstream = await fetchUpstream(target.toString(), {
       method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0',
-        Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-      },
+      headers: requestHeaders,
       timeoutMs: IMAGE_TIMEOUT_MS,
       signal: req.signal,
       retries: 0,
