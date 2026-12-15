@@ -51,6 +51,45 @@ describe('GET /api/status configuration visibility', () => {
     delete process.env.PUBLIC_BROWSE_MODE;
   });
 
+  it('does not let the legacy Preview-wide bypass authenticate public visitors', async () => {
+    process.env.AUTH_DISABLED = 'true';
+    process.env.PUBLIC_BROWSE_MODE = 'true';
+    const response = await GET(new Request('https://local.test/api/status'));
+    const data = await response.json() as {
+      passwordRequired: boolean;
+      publicBrowseMode: boolean;
+      verified: boolean;
+      defaultSources: unknown[];
+    };
+    expect(data.passwordRequired).toBe(false);
+    expect(data.publicBrowseMode).toBe(true);
+    expect(data.verified).toBe(false);
+    expect(data.defaultSources).toEqual([]);
+    delete process.env.AUTH_DISABLED;
+    delete process.env.PUBLIC_BROWSE_MODE;
+  });
+
+  it('recognizes an authenticated administrator in public browsing mode', async () => {
+    process.env.AUTH_DISABLED = 'true';
+    process.env.PUBLIC_BROWSE_MODE = 'true';
+    const { token } = signSession();
+    const response = await GET(new Request('https://local.test/api/status', {
+      headers: { cookie: `${SESSION_COOKIE}=${token}` },
+    }));
+    const data = await response.json() as {
+      passwordRequired: boolean;
+      publicBrowseMode: boolean;
+      verified: boolean;
+      defaultSources: Array<{ name: string }>;
+    };
+    expect(data.passwordRequired).toBe(false);
+    expect(data.publicBrowseMode).toBe(true);
+    expect(data.verified).toBe(true);
+    expect(data.defaultSources[0]?.name).toBe('Private CMS');
+    delete process.env.AUTH_DISABLED;
+    delete process.env.PUBLIC_BROWSE_MODE;
+  });
+
   it('returns deployment defaults to an authenticated session', async () => {
     const { token } = signSession();
     const response = await GET(new Request('https://local.test/api/status', {
