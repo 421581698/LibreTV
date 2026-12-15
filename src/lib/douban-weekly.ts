@@ -11,7 +11,9 @@ const CACHE_TTL = 60 * 60 * 1000;
 const UA = 'LibreTV (+https://github.com/LibreSpark/LibreTV)';
 
 function apiBase(): string {
-  return (process.env['API_60S_BASE'] || 'https://60s.viki.moe').replace(/\/+$/, '');
+  // Dot access lets next.config inline the Netlify deploy-preview value; on the
+  // Cloudflare Worker build the Wrangler [vars] value is used at runtime.
+  return (process.env.API_60S_BASE || 'https://60s.viki.moe').replace(/\/+$/, '');
 }
 
 /** 豆瓣榜单已停用；仅保留百度热播剧榜。 */

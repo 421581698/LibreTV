@@ -79,7 +79,6 @@ export async function fetchDoubanRecommend(
     id: s.id,
     title: s.title,
     cover: s.cover,
-    provider: 'douban',
     rating: s.rate && s.rate !== '0' ? s.rate : undefined,
     isTv: type === 'tv',
   }));

@@ -99,7 +99,7 @@ export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void 
             <p className="v4-hero-subtitle">从热门影片中，找到下一部值得看的作品</p>
             <div className="v4-hero-tags" aria-label="内容标签">
               <span>精选影片</span>
-              <span>{slide.provider === 'douban' ? '豆瓣' : 'TMDB'}</span>
+              <span>TMDB</span>
               {Number(slide.rating) > 0 ? <span>★ {slide.rating}</span> : null}
             </div>
             <div className="v4-hero-actions v4-apple-actions">

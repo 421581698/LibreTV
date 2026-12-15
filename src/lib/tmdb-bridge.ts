@@ -1,0 +1,77 @@
+import { NextResponse } from 'next/server';
+import { fetchUpstream } from '@/lib/fetch-utils';
+
+/**
+ * Netlify Deploy Preview 没有配置 TMDB 访问密钥，而原版 PR #99 独立 Preview
+ * Worker 仍保有原 TMDB 服务端配置。这里只作为服务端元数据桥接：浏览器始终访问
+ * Netlify 同源 /api/*，不会访问 Workers 域名。
+ *
+ * 配置了原生 TMDB_API_READ_ACCESS_TOKEN / TMDB_API_KEY 时完全绕过桥接，
+ * 直接走本站 TMDB 代理；桥接仅在公开浏览 Preview 且未配置原生密钥时启用。
+ * 它是原版 TMDB 数据的迁移过渡通道，不改变影视 ID、分类、海报来源或详情逻辑。
+ */
+const DEFAULT_TMDB_BRIDGE_BASE = 'https://libretv-ipad-edition-preview.bggdbh.workers.dev';
+const BRIDGE_MARKER = 'tmdb-product-restore-v1';
+
+function hasNativeTmdbCredentials(): boolean {
+  return Boolean(
+    process.env.TMDB_API_READ_ACCESS_TOKEN?.trim() ||
+    process.env.TMDB_API_KEY?.trim() ||
+    process.env.METADATA_API_KEY?.trim(),
+  );
+}
+
+export function getTmdbBridgeBase(): string | null {
+  const configured = process.env.TMDB_BRIDGE_BASE?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (process.env.PUBLIC_BROWSE_MODE === 'true') return DEFAULT_TMDB_BRIDGE_BASE;
+  return null;
+}
+
+export interface BridgeOptions {
+  /** 仅用于把同一查询转发给原版 Worker 的对应路由。 */
+  path: string;
+  /** 成功响应使用的 CDN 缓存头；失败响应始终 no-store。 */
+  cacheHeaders: Record<string, string>;
+}
+
+/**
+ * 当公开浏览 Preview 缺少原生 TMDB 密钥时，从原版 Preview Worker 的同一
+ * /api/tmdb/* 路由取回原版 TMDB 结构数据。任何网络/格式异常返回 null，交由
+ * 调用方继续原有的 TMDB 错误分类，不虚构内容。
+ */
+export async function bridgeTmdbResponse(req: Request, options: BridgeOptions): Promise<NextResponse | null> {
+  if (hasNativeTmdbCredentials()) return null;
+  const base = getTmdbBridgeBase();
+  if (!base) return null;
+
+  const incoming = new URL(req.url);
+  const target = new URL(options.path, `${base}/`);
+  incoming.searchParams.forEach((value, key) => {
+    if (key !== '__bridge') target.searchParams.append(key, value);
+  });
+  // 固定标记使新的桥接请求避开旧版本 Worker 的 CDN 缓存键，稳定读取当前
+  // 原版接口响应；Netlify 自己仍按下面的公开目录头做边缘缓存。
+  target.searchParams.set('__bridge', BRIDGE_MARKER);
+
+  try {
+    const response = await fetchUpstream(target.toString(), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      timeoutMs: 15_000,
+      retries: 1,
+      cache: 'no-store',
+    });
+    const text = await response.text();
+    JSON.parse(text);
+    return new NextResponse(text, {
+      status: response.status,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        ...(response.ok ? options.cacheHeaders : { 'Cache-Control': 'no-store' }),
+      },
+    });
+  } catch {
+    return null;
+  }
+}

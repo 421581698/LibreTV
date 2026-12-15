@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
 import { getCache, setCache } from '@/lib/fetch-utils';
 
@@ -50,6 +51,14 @@ function actualTheatricalReleaseDate(payload: TmdbReleaseDatesResponse, region: 
 export async function GET(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
+
+  // 公开浏览 Preview 缺少原生 TMDB 密钥时，服务端桥接原版 Preview Worker 的同一
+  // TMDB 接口，保持原版 TMDB 身份、海报与详情数据；配置原生密钥后自动绕过。
+  const bridged = await bridgeTmdbResponse(req, {
+    path: '/api/tmdb/search',
+    cacheHeaders: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' },
+  });
+  if (bridged) return bridged;
 
   const params = new URL(req.url).searchParams;
   const query = (params.get('query') || '').trim();

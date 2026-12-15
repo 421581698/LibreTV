@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
-import { fetchDoubanRecommend } from '@/lib/douban';
 import { getCache, setCache } from '@/lib/fetch-utils';
+import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,13 +29,6 @@ function sortForTag(tag: string, mediaType: 'movie' | 'tv'): string {
   if (tag === '最新') return mediaType === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc';
   if (tag === '高分') return 'vote_average.desc';
   return 'popularity.desc';
-}
-
-/** Legacy LibreTV homepage metadata path: Douban's public catalogue endpoint (no API key). */
-function doubanTagFor(tag: string): string {
-  if (tag === '最新') return '最新';
-  if (tag === '高分') return '豆瓣高分';
-  return '热门';
 }
 
 /**
@@ -146,32 +139,22 @@ export async function GET(req: Request) {
         provider: 'tmdb',
       }))
       .filter((item) => item.cover);
-    const result = { items, page, totalPages: Math.max(1, Math.min(500, payload.total_pages || 1)), country, mediaType, source: 'tmdb' as const };
+    const result = { items, page, totalPages: Math.max(1, Math.min(500, payload.total_pages || 1)), country, mediaType };
     setCache(cacheKey, result, CACHE_TTL);
     return NextResponse.json(result, { headers: { 'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600', 'Netlify-Vary': 'query' } });
   } catch (error) {
-    // When TMDB credentials are absent (or its upstream is unavailable), the
-    // homepage must still show real catalogue items. Douban's public search
-    // endpoint is the same key-free source the legacy LibreTV homepage used.
-    // Genre filters are TMDB-specific and stay fail-closed instead of being
-    // silently mislabeled as a filtered Douban list.
-    if (!genre) {
-      try {
-        const pageSize = 20;
-        const items = await fetchDoubanRecommend(mediaType, doubanTagFor(tag), (page - 1) * pageSize, pageSize);
-        if (items.length > 0) {
-          return NextResponse.json(
-            { items, page, totalPages: 1, country, mediaType, source: 'douban' },
-            { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=900, stale-while-revalidate=900', 'Netlify-Vary': 'query' } },
-          );
-        }
-      } catch {
-        // Preserve the TMDB failure classification below when fallback fails too.
-      }
-    }
-
     const notConfigured = error instanceof Error && error.message === 'TMDB_NOT_CONFIGURED';
     if (notConfigured) {
+      // Public-browse Netlify Preview 没有 TMDB 密钥时，从原版 Preview Worker
+      // 取回同一 TMDB 发现接口；配置原生密钥后不会经过此桥接。
+      const bridged = await bridgeTmdbResponse(req, {
+        path: '/api/tmdb/discover',
+        cacheHeaders: {
+          'Cache-Control': 'public, max-age=900, s-maxage=3600, stale-while-revalidate=3600',
+          'Netlify-Vary': 'query',
+        },
+      });
+      if (bridged) return bridged;
       return NextResponse.json(
         { error: 'TMDB 服务尚未配置，请在 Preview Worker 中设置访问密钥', code: 'TMDB_NOT_CONFIGURED' },
         { status: 424, headers: { 'Cache-Control': 'no-store' } },

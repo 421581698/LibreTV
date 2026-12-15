@@ -433,6 +433,7 @@ export async function searchSources(
     string,
     SourceConfig
   >();
+  const disabledOutcomes: SourceSearchOutcome[] = [];
 
   for (const source of sources) {
     if (!source || typeof source !== 'object') {
@@ -452,9 +453,18 @@ export async function searchSources(
     const url = source.url.trim();
 
     // BFZY/Storm is intentionally disabled, including aliases and custom source keys.
+    // Surface it as an explicit failed source instead of silently dropping it:
+    // otherwise an enabled-but-disabled source looks like a legitimate zero-result search.
     let sourceHost = '';
     try { sourceHost = new URL(url).hostname.toLowerCase(); } catch { /* invalid URL is rejected below */ }
     if (key.toLowerCase() === 'bfzy' || sourceHost === 'bfzyapi.com' || sourceHost.endsWith('.bfzyapi.com')) {
+      disabledOutcomes.push({
+        sourceKey: key,
+        ok: false,
+        list: [],
+        error: '风暴（BFZY）数据源已停用',
+        ms: 0,
+      });
       continue;
     }
 
@@ -567,7 +577,7 @@ export async function searchSources(
     options?.signal?.removeEventListener('abort', abortFromCaller);
   }
 
-  return outcomes;
+  return [...disabledOutcomes, ...outcomes];
 }
 
 export function mergeSearchResults(

@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { fetchMock, posterMock, doubanMock } = vi.hoisted(() => ({
+const { fetchMock, posterMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
   posterMock: vi.fn(),
-  doubanMock: vi.fn(),
 }));
 vi.mock('@/lib/api-guard', () => ({ guardRequest: vi.fn(() => null) }));
 vi.mock('@/lib/tmdb', () => ({
   fetchTmdbJson: fetchMock,
   getTmdbPosterBase: posterMock,
-}));
-vi.mock('@/lib/douban', () => ({
-  fetchDoubanRecommend: doubanMock,
 }));
 
 async function loadRoute() {
@@ -31,7 +27,6 @@ describe('PR99 15-minute homepage trend feed', () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    doubanMock.mockRejectedValue(new Error('douban unavailable'));
     posterMock.mockResolvedValue('https://image.tmdb.org/t/p/w500');
     fetchMock.mockImplementation(async (path) => ({
       results: [{
@@ -108,23 +103,4 @@ describe('PR99 15-minute homepage trend feed', () => {
     expect((await response.json()).code).toBe('TRENDING_UNAVAILABLE');
   });
 
-  it('falls back to real Douban popular movies and series when TMDB is not configured', async () => {
-    const { GET } = await loadRoute();
-    fetchMock.mockRejectedValue(new Error('TMDB_NOT_CONFIGURED'));
-    doubanMock.mockImplementation(async (type: 'movie' | 'tv') => [{
-      id: type === 'movie' ? '37854570' : '37069655',
-      title: type === 'movie' ? '以他人之名' : '云初令',
-      cover: 'https://img3.doubanio.com/p.jpg',
-      provider: 'douban',
-      isTv: type === 'tv',
-    }]);
-    const response = await GET(request());
-    const body = await response.json();
-    expect(response.status).toBe(200);
-    expect(body.source).toBe('douban');
-    expect(body.rankingSource).toBe('douban');
-    expect(body.stale).toBe(false);
-    expect(body.movies[0]).toMatchObject({ id: '37854570', provider: 'douban', cover: 'https://img3.doubanio.com/p.jpg' });
-    expect(body.series[0]).toMatchObject({ id: '37069655', provider: 'douban' });
-  });
 });

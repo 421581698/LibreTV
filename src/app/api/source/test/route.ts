@@ -43,6 +43,13 @@ export async function POST(req: Request) {
 
   // URLSearchParams preserves existing query parameters and replaces only CMS probe keys.
   const probeUrl = new URL(url);
+  const probeHost = probeUrl.hostname.toLowerCase();
+  // A disabled source must never report "alive": search/detail reject BFZY for
+  // product-policy reasons, so the probe returns the same explicit verdict
+  // instead of misleading users with an ok result that yields zero search hits.
+  if (probeHost === 'bfzyapi.com' || probeHost.endsWith('.bfzyapi.com')) {
+    return NextResponse.json({ ok: false, ms: 0, error: '风暴（BFZY）数据源已停用' });
+  }
   probeUrl.searchParams.set('ac', 'videolist');
   probeUrl.searchParams.set('wd', 'test');
   const verdict = await checkUpstreamAllowed(probeUrl.toString());

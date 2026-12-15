@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { fetchTmdbJson, isTmdbCountry, type TmdbCountry } from '@/lib/tmdb';
 import { getCache, setCache } from '@/lib/fetch-utils';
 
@@ -15,6 +16,14 @@ const CACHE_HEADERS = {
 export async function GET(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
+
+  // 公开浏览 Preview 缺少原生 TMDB 密钥时，服务端桥接原版 Preview Worker 的同一
+  // TMDB 接口，保持原版 TMDB 身份、海报与详情数据；配置原生密钥后自动绕过。
+  const bridged = await bridgeTmdbResponse(req, {
+    path: '/api/tmdb/countries',
+    cacheHeaders: { 'Cache-Control': 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400' },
+  });
+  if (bridged) return bridged;
 
   const cached = getCache<TmdbCountry[]>(CACHE_KEY);
   if (cached) {

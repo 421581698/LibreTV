@@ -28,6 +28,10 @@ const nextConfig: NextConfig = {
   env: {
     APP_VERSION: readAppVersion(),
     PUBLIC_BROWSE_MODE: process.env.PUBLIC_BROWSE_MODE === 'true' ? 'true' : 'false',
+    // Deploy-preview transport configuration only (non-secret URLs). Keep these
+    // out of the Worker build so Wrangler [vars] stay the runtime source there.
+    ...(process.env.TMDB_BRIDGE_BASE ? { TMDB_BRIDGE_BASE: process.env.TMDB_BRIDGE_BASE } : {}),
+    ...(process.env.API_60S_BASE ? { API_60S_BASE: process.env.API_60S_BASE } : {}),
   },
   // 采集站/豆瓣等上游地址在运行时由用户配置，构建期无法枚举，关闭图片优化改用 <img>
   images: { unoptimized: true },

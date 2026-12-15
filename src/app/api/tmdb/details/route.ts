@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { fetchTmdbJson } from '@/lib/tmdb';
 import { getCache, setCache } from '@/lib/fetch-utils';
 import { selectPreferredTmdbBackdrop, selectPreferredTmdbPoster, type TmdbPosterImage } from '@/lib/poster/tmdb-poster-preference';
@@ -13,6 +14,14 @@ const CACHE_TTL = 6 * 60 * 60 * 1000;
 export async function GET(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
+
+  // 公开浏览 Preview 缺少原生 TMDB 密钥时，服务端桥接原版 Preview Worker 的同一
+  // TMDB 接口，保持原版 TMDB 身份、海报与详情数据；配置原生密钥后自动绕过。
+  const bridged = await bridgeTmdbResponse(req, {
+    path: '/api/tmdb/details',
+    cacheHeaders: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
+  });
+  if (bridged) return bridged;
 
   const params = new URL(req.url).searchParams;
   const type = params.get('type');

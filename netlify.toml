@@ -16,6 +16,14 @@
 # environment variables for the Deploy Previews context; they are never committed.
 [context.deploy-preview.environment]
   PUBLIC_BROWSE_MODE = "true"
+  # Original PR #99 Preview services used by the public product:
+  # - TMDB metadata bridge: server-side only; browser traffic stays on Netlify.
+  #   Replaced automatically by native TMDB_API_READ_ACCESS_TOKEN / TMDB_API_KEY
+  #   once those environment variables are configured on Netlify.
+  # - 60s ranking upstream used by /api/hot-list (the original preview instance
+  #   instead of the rate-limited public 60s.viki.moe default).
+  TMDB_BRIDGE_BASE = "https://libretv-ipad-edition-preview.bggdbh.workers.dev"
+  API_60S_BASE = "https://60s.bggdbh.workers.dev"
   # User-configured source/media hosts are validated per request (http/https,
   # public DNS/IP only, no embedded credentials, every redirect re-checked), not
   # frozen into a build-time host list. This restores the static LibreTV proxy's

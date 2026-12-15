@@ -41,21 +41,33 @@ describe('buildSearchUrl', () => {
   });
 
 describe('disabled BFZY source', () => {
-  it('does not schedule the Storm source even when supplied in user configuration', async () => {
+  it('reports the disabled Storm source as a failed source instead of silently returning zero results', async () => {
     const outcomes = await searchSources('沙丘', [{
       key: 'bfzy',
       name: '风暴',
       url: 'https://bfzyapi.com/api.php/provide/vod',
     }]);
-    expect(outcomes).toEqual([]);
+    expect(outcomes).toEqual([{
+      sourceKey: 'bfzy',
+      ok: false,
+      list: [],
+      error: '风暴（BFZY）数据源已停用',
+      ms: 0,
+    }]);
   });
 
-  it('does not schedule BFZY when the source has a custom alias', async () => {
+  it('reports a custom alias of the disabled BFZY source with its own source key', async () => {
     const outcomes = await searchSources('沙丘', [{
       key: 'custom_storm',
       name: '自定义风暴',
       url: 'https://bfzyapi.com/api.php/provide/vod',
     }]);
-    expect(outcomes).toEqual([]);
+    expect(outcomes).toEqual([{
+      sourceKey: 'custom_storm',
+      ok: false,
+      list: [],
+      error: '风暴（BFZY）数据源已停用',
+      ms: 0,
+    }]);
   });
 });

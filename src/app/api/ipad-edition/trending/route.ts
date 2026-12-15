@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
 import { isPublicBrowseMode } from '@/lib/auth';
 import { publicCatalogCacheControl } from '@/lib/fetch-utils';
-import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
-import { fetchDoubanRecommend } from '@/lib/douban';
+import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { combineRegionalTrending, type TrendingCandidate } from '@/lib/ipad-edition/home-trending';
 import { fetchLicensedRankings, rankWithLicensedSignals } from '@/lib/ipad-edition/licensed-douban-rankings';
 
@@ -29,8 +29,8 @@ interface TmdbPage { results?: TmdbEntry[] }
 interface HomeTrendingResponse {
   movies: ReturnType<typeof combineRegionalTrending>;
   series: ReturnType<typeof combineRegionalTrending>;
-  source: 'tmdb' | 'douban';
-  rankingSource: 'tmdb' | 'licensed-douban-tmdb' | 'douban';
+  source: 'tmdb';
+  rankingSource: 'tmdb' | 'licensed-douban-tmdb';
   updatedAt: string;
   stale: boolean;
 }
@@ -104,8 +104,8 @@ async function fetchCurrentRankings(): Promise<HomeTrendingResponse> {
   };
 }
 
-// PR #123 的公开目录缓存适配到最新版热榜：公开浏览模式下让 Netlify Edge 调用缓存头，
-// 避免每次打开 iPad Edition 首页都跨境回源 TMDB/豆瓣。私有部署与错误响应保持 no-store。
+// 公开浏览模式下让 Netlify Edge 缓存公开目录响应，避免每次打开 iPad Edition
+// 首页都跨境回源 TMDB；私有部署与错误响应保持 no-store。
 function publicCacheHeaders(): { 'Cache-Control': string } {
   return {
     'Cache-Control': publicCatalogCacheControl(isPublicBrowseMode()) ?? 'no-store',
@@ -134,27 +134,14 @@ export async function GET(req: Request) {
       return NextResponse.json({ ...lastSuccess, stale: true },
         { headers: publicCacheHeaders() });
     }
-    // Cold start without TMDB credentials/connectivity: use the legacy
-    // LibreTV key-free Douban public catalogue so the iPad home rails and hero
-    // still display real posters and titles. The `source` field says `douban`;
-    // this is never labeled or scored as a TMDB/Douban licensed ranking.
-    try {
-      const [movies, series] = await Promise.all([
-        fetchDoubanRecommend('movie', '热门', 0, 10),
-        fetchDoubanRecommend('tv', '热门', 0, 10),
-      ]);
-      if (movies.length || series.length) {
-        const fallback: HomeTrendingResponse = {
-          movies, series, source: 'douban', rankingSource: 'douban',
-          updatedAt: new Date().toISOString(), stale: false,
-        };
-        lastSuccess = fallback;
-        cacheExpiresAt = Date.now() + REFRESH_MS;
-        return NextResponse.json(fallback, { headers: publicCacheHeaders() });
-      }
-    } catch {
-      // Both providers failed; report the original trend unavailability.
-    }
+    // 公开浏览 Preview 未配置 TMDB 密钥时，从原版 Preview Worker 取回原版
+    // TMDB 热榜数据；桥接失败则仍明确返回不可用，不返回虚构或替代数据。
+    const cacheHeaders = publicCacheHeaders();
+    const bridged = await bridgeTmdbResponse(req, {
+      path: '/api/ipad-edition/trending',
+      cacheHeaders,
+    });
+    if (bridged) return bridged;
     return NextResponse.json({ error: '实时热榜暂不可用', code: 'TRENDING_UNAVAILABLE' },
       { status: 502, headers: { 'Cache-Control': 'no-store' } });
   }
