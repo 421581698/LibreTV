@@ -36,7 +36,7 @@ function isApprovedPublicMediaTarget(rawTarget: string | null): boolean {
   }
   const allowed = (process.env.PUBLIC_MEDIA_PROXY_HOSTS || '')
     .split(',')
-    .map((host) => host.trim().toLowerCase().replace(/^\\.+|\\.+$/g, ''))
+    .map((host) => host.trim().toLowerCase().replace(/^[.]+|[.]+$/g, '')
     .filter(Boolean);
   return allowed.some((host) => hostname === host || hostname.endsWith(`.${host}`));
 }
