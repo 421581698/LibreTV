@@ -26,7 +26,9 @@ export function isPublicBrowseMode(): boolean {
 }
 
 export function isPasswordConfigured(): boolean {
-  return !isAuthDisabled() && getPassword().length > 0;
+  // Scoped public mode overrides the legacy Preview-wide bypass so protected
+  // administration can still use a configured password in Deploy Previews.
+  return (!isAuthDisabled() || isPublicBrowseMode()) && getPassword().length > 0;
 }
 
 function getSecret(): string {
