@@ -2,3 +2,4 @@
 # Production remains unchanged until separately reviewed and explicitly configured.
 [context.deploy-preview.environment]
   PUBLIC_BROWSE_MODE = "true"
+  PUBLIC_MEDIA_PROXY_HOSTS = "devstreaming-cdn.apple.com"
