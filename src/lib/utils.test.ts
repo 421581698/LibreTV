@@ -20,11 +20,11 @@ describe('buildImageUrl', () => {
 describe('buildImageCandidates', () => {
   const DOUBAN = 'https://img3.doubanio.com/view/photo/m/poster.jpg';
 
-  it('direct 模式豆瓣图：直连 → 双镜像 → 内置代理', () => {
+  it('direct 模式豆瓣图：优先经过三网验证的镜像，再直连与内置代理', () => {
     expect(buildImageCandidates(DOUBAN, 'direct', '')).toEqual([
-      DOUBAN,
       'https://img.doubanio.cmliussss.net/view/photo/m/poster.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/m/poster.jpg',
+      DOUBAN,
       '/api/proxy?url=' + encodeURIComponent(DOUBAN),
     ]);
   });
@@ -42,11 +42,11 @@ describe('buildImageCandidates', () => {
     expect(cands[0]).toBe('https://doubanio.com/a.jpg');
   });
 
-  it('proxy 模式豆瓣图：内置代理 → 双镜像 → 直连（代理故障可回退）', () => {
+  it('proxy 模式豆瓣图：优先镜像，再内置代理与直连回退', () => {
     expect(buildImageCandidates(DOUBAN, 'proxy', '')).toEqual([
-      '/api/proxy?url=' + encodeURIComponent(DOUBAN),
       'https://img.doubanio.cmliussss.net/view/photo/m/poster.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/m/poster.jpg',
+      '/api/proxy?url=' + encodeURIComponent(DOUBAN),
       DOUBAN,
     ]);
   });
@@ -62,12 +62,12 @@ describe('buildImageCandidates', () => {
     const small = 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p123.jpg';
     const large = 'https://img3.doubanio.com/view/photo/l_ratio_poster/public/p123.jpg';
     expect(buildImageCandidates(small, 'direct', '')).toEqual([
-      large,
-      small,
       'https://img.doubanio.cmliussss.net/view/photo/l_ratio_poster/public/p123.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/l_ratio_poster/public/p123.jpg',
       'https://img.doubanio.cmliussss.net/view/photo/s_ratio_poster/public/p123.jpg',
       'https://img.doubanio.cmliussss.com/view/photo/s_ratio_poster/public/p123.jpg',
+      large,
+      small,
       '/api/proxy?url=' + encodeURIComponent(large),
       '/api/proxy?url=' + encodeURIComponent(small),
     ]);
