@@ -29,7 +29,7 @@ function isApprovedPublicMediaTarget(rawTarget: string | null): boolean {
   let hostname: string;
   try {
     const target = new URL(rawTarget);
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+    if (target.protocol !== 'https:') return false;
     if (target.username || target.password) return false;
     hostname = target.hostname.toLowerCase();
   } catch {
