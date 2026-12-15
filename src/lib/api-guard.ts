@@ -35,9 +35,14 @@ function isPublicBrowseRequest(req: Request): boolean {
 
 /** API Route 共享守卫：未配置密码返回 503，未登录返回 401 */
 export function guardRequest(req: Request): NextResponse | null {
-  // Legacy preview bypass remains separate and unchanged.
-  if (isAuthDisabled()) return null;
-  if (isPublicBrowseRequest(req)) return null;
+  // When the scoped mode is enabled, it takes precedence over the legacy
+  // preview-wide bypass so deploy previews exercise the same API boundary as
+  // production. AUTH_DISABLED remains unchanged when scoped mode is not set.
+  if (isPublicBrowseMode()) {
+    if (isPublicBrowseRequest(req)) return null;
+  } else if (isAuthDisabled()) {
+    return null;
+  }
   if (!isPasswordConfigured()) {
     return NextResponse.json(
       { error: '服务器未设置 PASSWORD 环境变量' },
@@ -61,9 +66,18 @@ export function jsonError(message: string, status: number): NextResponse {
  * operations always require a password-protected session.
  */
 export function guardPrivateFeatureRequest(req: Request): NextResponse | null {
+  if (isPublicBrowseMode()) {
+    const action = new URL(req.url).searchParams.get('action');
+    // Keep only the existing bounded, read-only SeedHub catalogue/detail
+    // endpoints public; every Collector mutation/operation remains protected.
+    if (req.method === 'GET' && (action === 'seedhub-catalog' || action === 'seedhub-detail')) {
+      return null;
+    }
+    return guardRequest(req);
+  }
   if (!isAuthDisabled()) return guardRequest(req);
 
-  // Public preview: website login is disabled, but Collector still requires
+  // Legacy public preview: website login is disabled, but Collector still requires
   // its own HTTPS endpoint + bearer token (browser-local or server-side).
   const browserBase = req.headers.get('x-scrapling-api-base')?.trim() ?? '';
   const browserToken = req.headers.get('x-scrapling-api-token')?.trim() ?? '';
