@@ -218,3 +218,20 @@ export function setCache(key: string, value: unknown, ttlMs: number): void {
   }
   cache.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
+
+/**
+ * 公开目录数据的边缘共享缓存头（Bangumi 放送表 / 热榜等）。
+ *
+ * 这些数据对全体访客完全一致、不依赖会话，且更新频率为小时级；
+ * 进程内 setCache 只在单实例热请求有效（无服务器冷启动即空、实例间不共享），
+ * 因此公开浏览模式下额外允许 CDN 边缘共享缓存，消除每访客跨境回源。
+ *
+ * 安全约束：仅在 publicBrowseMode 开启时返回缓存头。私有部署保持 no-cache，
+ * 避免任何鉴权响应被边缘缓存串给其他访客。错误响应同样不套用。
+ *
+ * Ported from PR #123 (fix/libretv-public-browse-cn).
+ */
+export function publicCatalogCacheControl(publicBrowseMode: boolean): string | null {
+  // 30 分钟边缘共享缓存 + 10 分钟后台刷新，与数据源进程内 TTL 一致。
+  return publicBrowseMode ? 'public, s-maxage=1800, stale-while-revalidate=600' : null;
+}

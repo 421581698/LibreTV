@@ -18,8 +18,12 @@ type SetupRequired = boolean;
 interface AuthContextValue {
   checked: boolean;
   verified: boolean;
+  /** 公开浏览模式下，匿名访客无需登录即可浏览点播/直播页面 */
+  canBrowse: boolean;
   /** 服务器未设置 PASSWORD，需要管理员配置 */
   setupRequired: SetupRequired;
+  /** Server-side admin password availability, separate from guest access. */
+  adminLoginAvailable: boolean;
   /** /api/status 返回的应用版本（构建时从 package.json 注入） */
   version: string | null;
   openLogin: () => void;
@@ -29,7 +33,9 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   checked: false,
   verified: false,
+  canBrowse: false,
   setupRequired: false,
+  adminLoginAvailable: false,
   version: null,
   openLogin: () => {},
   logout: async () => {},
@@ -39,10 +45,22 @@ export function useAuth(): AuthContextValue {
   return useContext(AuthContext);
 }
 
+/**
+ * 是否允许浏览点播/直播等页面。
+ * 公开浏览模式（PUBLIC_BROWSE_MODE=true）下，匿名访客 verified 为 false，
+ * 但仍应能直接进入公开页面；管理员登录会话（verified=true）始终可浏览。
+ * 后台管理鉴权由各 API 独立负责，不受此函数影响。
+ */
+export function computeCanBrowse(verified: boolean, publicBrowseMode: boolean): boolean {
+  return verified || publicBrowseMode;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [checked, setChecked] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [publicBrowseMode, setPublicBrowseMode] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
+  const [adminLoginAvailable, setAdminLoginAvailable] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const { toast } = useToast();
@@ -56,7 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((s) => {
         if (cancelled) return;
         setVerified(s.verified);
-        setSetupRequired(!s.passwordRequired);
+        setPublicBrowseMode(s.publicBrowseMode);
+        setAdminLoginAvailable(s.adminPasswordConfigured ?? s.passwordRequired);
+        setSetupRequired(!s.passwordRequired && !s.publicBrowseMode);
         setVersion(s.version);
         setChecked(true);
       })
@@ -79,7 +99,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const openLogin = useCallback(() => setModalOpen(true), []);
+  const openLogin = useCallback(() => {
+    setSetupRequired(!adminLoginAvailable);
+    setModalOpen(true);
+  }, [adminLoginAvailable]);
 
   const logout = useCallback(async () => {
     try {
@@ -92,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleLoginSuccess = useCallback(async () => {
     setVerified(true);
+    setAdminLoginAvailable(true);
     setSetupRequired(false);
     setModalOpen(false);
     // 登录前以 401 失败的查询（如豆瓣推荐）需要重新拉取
@@ -114,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [toast, queryClient]);
 
   return (
-    <AuthContext.Provider value={{ checked, verified, setupRequired, version, openLogin, logout }}>
+    <AuthContext.Provider value={{ checked, verified, canBrowse: computeCanBrowse(verified, publicBrowseMode), setupRequired, adminLoginAvailable, version, openLogin, logout }}>
       {children}
       {modalOpen && (
         <LoginModal

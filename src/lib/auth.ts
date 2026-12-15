@@ -20,8 +20,15 @@ export function isAuthDisabled(): boolean {
   return process.env.AUTH_DISABLED === 'true';
 }
 
+/** Public-facing browsing mode: only explicitly allow-listed read/playback APIs are anonymous. */
+export function isPublicBrowseMode(): boolean {
+  return process.env.PUBLIC_BROWSE_MODE === 'true';
+}
+
 export function isPasswordConfigured(): boolean {
-  return !isAuthDisabled() && getPassword().length > 0;
+  // Scoped public mode overrides the legacy Preview-wide bypass so protected
+  // administration can still use a configured password in Deploy Previews.
+  return (!isAuthDisabled() || isPublicBrowseMode()) && getPassword().length > 0;
 }
 
 function getSecret(): string {

@@ -1,0 +1,14 @@
+# LibreTV iPad Edition — China-accessible Deploy Preview configuration.
+# Ported from PR #123 (fix/libretv-public-browse-cn) and adapted to PR #99's
+# TMDB-based catalogue and frozen preview CMS host.
+#
+# The Workers domain (libretv-ipad-edition-preview.bggdbh.workers.dev) is not
+# reliably reachable from mainland China. Netlify Deploy Previews are, so the
+# scoped anonymous browsing mode is enabled on the deploy-preview context only.
+# Production remains unchanged until separately reviewed and explicitly configured.
+[context.deploy-preview.environment]
+  PUBLIC_BROWSE_MODE = "true"
+  # Exact hosts allowed for anonymous media/image proxying (subdomains included).
+  # image.tmdb.org is the iPad Edition poster source; the rest are the
+  # China-probed image mirrors and frozen preview CMS/media hosts from PR #123.
+  PUBLIC_MEDIA_PROXY_HOSTS = "image.tmdb.org,caiji.dyttzyapi.com,devstreaming-cdn.apple.com,doubanio.com,img.doubanio.cmliussss.net,img.doubanio.cmliussss.com,bgm.tv,lain.bgm.tv"

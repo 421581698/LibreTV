@@ -83,6 +83,9 @@ function isAnonymousImageHost(host: string): boolean {
   return (
     isDoubanHost(h) ||
     h === 'doubanio.viki.moe' || h.endsWith('.doubanio.viki.moe') ||
+    // China-probed Douban image mirrors from PR #123; passing them through the
+    // same-origin proxy keeps anonymous poster fallback working on CN networks.
+    h === 'img.doubanio.cmliussss.net' || h === 'img.doubanio.cmliussss.com' ||
     h === 'bgm.tv' || h.endsWith('.bgm.tv')
   );
 }

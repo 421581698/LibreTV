@@ -1,9 +1,53 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, signSession } from './auth';
-import { guardPrivateFeatureRequest } from './api-guard';
+import { guardPrivateFeatureRequest, guardRequest } from './api-guard';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe('guardRequest — scoped public browsing (PR #123 port)', () => {
+  it('allows anonymous read-only catalogue/playback APIs in public mode', () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    for (const path of [
+      '/api/detail',
+      '/api/hot-list',
+      '/api/bangumi/calendar',
+      '/api/source-list',
+      '/api/tmdb/configuration',
+    ]) {
+      expect(guardRequest(new Request(`https://preview.example${path}`))).toBeNull();
+    }
+  });
+
+  it('allows anonymous bounded search POST in public mode', () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    expect(guardRequest(new Request('https://preview.example/api/search', { method: 'POST' }))).toBeNull();
+  });
+
+  it('allows anonymous media proxy only for approved HTTPS hosts', () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PUBLIC_MEDIA_PROXY_HOSTS', 'image.tmdb.org,cdn.example.com');
+    const allowed = new Request('https://preview.example/api/proxy?url=' + encodeURIComponent('https://image.tmdb.org/poster.jpg'));
+    const denied = new Request('https://preview.example/api/proxy?url=' + encodeURIComponent('https://evil.example/track.ts'));
+    const plainHttp = new Request('https://preview.example/api/proxy?url=' + encodeURIComponent('http://image.tmdb.org/track.ts'));
+    expect(guardRequest(allowed)).toBeNull();
+    expect(guardRequest(denied)?.status).toBe(503);
+    expect(guardRequest(plainHttp)?.status).toBe(503);
+  });
+
+  it('keeps administrative APIs behind a session in public mode', () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    vi.stubEnv('PASSWORD', 'admin-password');
+    const publish = guardRequest(new Request('https://preview.example/api/publish'));
+    expect(publish?.status).toBe(401);
+  });
+
+  it('keeps legacy AUTH_DISABLED behaviour when public mode is off', () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'false');
+    vi.stubEnv('AUTH_DISABLED', 'true');
+    expect(guardRequest(new Request('https://preview.example/api/publish'))).toBeNull();
+  });
 });
 
 describe('guardPrivateFeatureRequest', () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchUpstream, fetchWithSafeRedirects } from './fetch-utils';
+import { fetchUpstream, fetchWithSafeRedirects, publicCatalogCacheControl } from './fetch-utils';
 
 /**
  * 安全跳转测试：mock 全局 fetch，验证 302 跳转到内网地址会被拒绝，
@@ -129,4 +129,24 @@ describe('fetchUpstream 安全跳转', () => {
     ));
     await expect(fetchUpstream(PUBLIC_URL)).rejects.toThrow(/重定向次数过多/);
   });
+});
+
+describe('publicCatalogCacheControl — 公开目录边缘缓存头', () => {
+
+  it('公开浏览模式返回可共享缓存头(降低跨境回源)', () => {
+
+    expect(publicCatalogCacheControl(true)).toContain('s-maxage=1800');
+
+    expect(publicCatalogCacheControl(true)).toContain('public');
+
+  });
+
+
+
+  it('私有部署不返回缓存头(保护鉴权隔离)', () => {
+
+    expect(publicCatalogCacheControl(false)).toBeNull();
+
+  });
+
 });

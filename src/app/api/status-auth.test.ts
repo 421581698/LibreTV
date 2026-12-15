@@ -15,6 +15,8 @@ describe('GET /api/status configuration visibility', () => {
       'https://subscriptions.example/sources.json?token=private',
     ]);
     delete process.env.PROXY_SECRET;
+    delete process.env.PUBLIC_BROWSE_MODE;
+    delete process.env.AUTH_DISABLED;
   });
 
   it('does not expose deployment source URLs to unauthenticated visitors', async () => {
@@ -29,6 +31,62 @@ describe('GET /api/status configuration visibility', () => {
     expect(data.defaultSources).toEqual([]);
     expect(data.defaultLiveSources).toEqual([]);
     expect(data.defaultSubscriptions).toEqual([]);
+  });
+
+  it('reports public browsing without exposing private deployment presets', async () => {
+    process.env.PUBLIC_BROWSE_MODE = 'true';
+    const response = await GET(new Request('https://local.test/api/status'));
+    const data = await response.json() as {
+      passwordRequired: boolean;
+      publicBrowseMode: boolean;
+      verified: boolean;
+      adminPasswordConfigured: boolean;
+      defaultSources: unknown[];
+      defaultLiveSources: unknown[];
+      defaultSubscriptions: unknown[];
+    };
+    expect(data.passwordRequired).toBe(false);
+    expect(data.publicBrowseMode).toBe(true);
+    expect(data.verified).toBe(false);
+    expect(data.adminPasswordConfigured).toBe(true);
+    expect(data.defaultSources).toEqual([]);
+    expect(data.defaultLiveSources).toEqual([]);
+    expect(data.defaultSubscriptions).toEqual([]);
+  });
+
+  it('does not let the legacy Preview-wide bypass authenticate public visitors', async () => {
+    process.env.AUTH_DISABLED = 'true';
+    process.env.PUBLIC_BROWSE_MODE = 'true';
+    const response = await GET(new Request('https://local.test/api/status'));
+    const data = await response.json() as {
+      passwordRequired: boolean;
+      publicBrowseMode: boolean;
+      verified: boolean;
+      defaultSources: unknown[];
+    };
+    expect(data.passwordRequired).toBe(false);
+    expect(data.publicBrowseMode).toBe(true);
+    expect(data.verified).toBe(false);
+    expect(data.defaultSources).toEqual([]);
+  });
+
+  it('recognizes an authenticated administrator in public browsing mode', async () => {
+    process.env.AUTH_DISABLED = 'true';
+    process.env.PUBLIC_BROWSE_MODE = 'true';
+    const { token } = signSession();
+    const response = await GET(new Request('https://local.test/api/status', {
+      headers: { cookie: `${SESSION_COOKIE}=${token}` },
+    }));
+    const data = await response.json() as {
+      passwordRequired: boolean;
+      publicBrowseMode: boolean;
+      verified: boolean;
+      defaultSources: Array<{ name: string }>;
+    };
+    expect(data.passwordRequired).toBe(false);
+    expect(data.publicBrowseMode).toBe(true);
+    expect(data.verified).toBe(true);
+    expect(data.defaultSources[0]?.name).toBe('Private CMS');
   });
 
   it('returns deployment defaults to an authenticated session', async () => {

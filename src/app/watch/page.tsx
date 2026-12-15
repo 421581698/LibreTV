@@ -117,7 +117,10 @@ function WatchContent() {
     setQuality: state.setQuality,
     updateSettings: state.updateSettings,
   })));
-  const { verified } = useAuth();
+  // `verified` remains the admin-session gate for trusted cinema/asset features.
+  // `canBrowse` is the access gate: in PUBLIC_BROWSE_MODE anonymous guests are
+  // not "verified" by design but may still watch public playback pages.
+  const { verified, canBrowse } = useAuth();
   const { toast } = useToast();
   const sourceKey = searchParams.get('source') || '';
   const vodId = searchParams.get('id') || '';
@@ -278,7 +281,7 @@ function WatchContent() {
   const detailQuery = useQuery({
     queryKey: ['detail', sourceKey, vodId, source?.url],
     queryFn: ({ signal }) => api.detail(vodId, source!, signal),
-    enabled: Boolean(source && !sourceUrlInvalid && vodId && verified),
+    enabled: Boolean(source && !sourceUrlInvalid && vodId && canBrowse),
     staleTime: 5 * 60_000,
   });
   const episodes = useMemo(
@@ -306,13 +309,13 @@ function WatchContent() {
   // Identity mismatch fails closed; users select another route manually.
   const identityExitRef = useRef('');
   useEffect(() => {
-    if (!verified || !identityMismatch) return;
+    if (!canBrowse || !identityMismatch) return;
     const key = searchParams.toString();
     if (identityExitRef.current === key) return;
     identityExitRef.current = key;
     toast('暂时没有可确认的播放资源，请稍后重试。', 'info');
     router.replace(catalogueReturnHref || '/ipad-edition/search?q=' + encodeURIComponent(titleParam));
-  }, [verified, identityMismatch, searchParams, toast, router, catalogueReturnHref, titleParam]);
+  }, [canBrowse, identityMismatch, searchParams, toast, router, catalogueReturnHref, titleParam]);
   const videoTitle = isReadableTitle(titleParam) ? titleParam.trim() : isReadableTitle(detailTitle) ? detailTitle : '未知视频';
   const displayedPosition = scrubbingPosition ?? watchClock.position;
   const hasFiniteDuration = Number.isFinite(watchClock.duration) && watchClock.duration > 0;
@@ -1081,7 +1084,7 @@ function WatchContent() {
   }, [searchParams, sourceKey, vodId, currentUrl, currentIndex]);
   // 写入观看历史（进入页面即记录，进度后续增量更新）
   useEffect(() => {
-    if (!verified || !sourceKey || !currentUrl) return;
+    if (!canBrowse || !sourceKey || !currentUrl) return;
     const timer = setTimeout(() => {
       upsertHistory({
         sourceKey,
@@ -1106,7 +1109,7 @@ function WatchContent() {
     }, 2000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verified, sourceKey, vodId, currentIndex, videoTitle, currentUrl, detailQuery.data?.videoInfo?.cover, detailQuery.data?.videoInfo?.typeName, detailQuery.data?.videoInfo?.year, detailQuery.data?.videoInfo?.area, catalogueIdHint, isIpadEditionPlayback, identityAssessment?.status]);
+  }, [canBrowse, sourceKey, vodId, currentIndex, videoTitle, currentUrl, detailQuery.data?.videoInfo?.cover, detailQuery.data?.videoInfo?.typeName, detailQuery.data?.videoInfo?.year, detailQuery.data?.videoInfo?.area, catalogueIdHint, isIpadEditionPlayback, identityAssessment?.status]);
   // Pre-validate a single user-selected alternate AFTER sustained playback is observed.
   // Discovery is bounded and abortable; only a real segment-confirmed alternate can
   // enter the native, muted decoder. This never competes with initial startup.
@@ -1530,7 +1533,7 @@ function WatchContent() {
   const orderedEpisodes = reversed
     ? [...episodes].map((_, i) => episodes.length - 1 - i)
     : episodes.map((_, i) => i);
-  if (!verified) {
+  if (!canBrowse) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p className="text-faint text-sm">等待访问验证...</p>

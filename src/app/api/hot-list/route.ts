@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { publicCatalogCacheControl } from '@/lib/fetch-utils';
 import { fetchHotList, isHotListId } from '@/lib/douban-weekly';
 
 export const runtime = 'nodejs';
@@ -16,7 +18,10 @@ export async function GET(req: Request) {
 
   try {
     const items = await fetchHotList(id);
-    return NextResponse.json({ items });
+    const res = NextResponse.json({ items });
+    const cacheControl = publicCatalogCacheControl(isPublicBrowseMode());
+    if (cacheControl) res.headers.set('Cache-Control', cacheControl);
+    return res;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : '榜单获取失败' },
