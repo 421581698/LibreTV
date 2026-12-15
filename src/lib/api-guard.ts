@@ -45,7 +45,7 @@ function requestMediaTarget(req: Request, pathname: string): string | null {
   const requestUrl = new URL(req.url);
   const queryTarget = requestUrl.searchParams.get('url');
   if (queryTarget) return queryTarget;
-  const prefixes = ['/api/proxy/', '/api/live/stream/'];
+  const prefixes = ['/api/media-proxy/', '/api/live/stream/'];
   const prefix = prefixes.find((value) => pathname.startsWith(value));
   if (!prefix) return null;
   try {
@@ -61,8 +61,8 @@ function isPublicBrowseRequest(req: Request): boolean {
   if (req.method === 'GET') {
     if (PUBLIC_BROWSE_GET_PATHS.has(pathname)) return true;
     if (
-      pathname === '/api/proxy' ||
-      pathname.startsWith('/api/proxy/') ||
+      pathname === '/api/media-proxy' ||
+      pathname.startsWith('/api/media-proxy/') ||
       pathname === '/api/live/stream' ||
       pathname.startsWith('/api/live/stream/')
     ) {
