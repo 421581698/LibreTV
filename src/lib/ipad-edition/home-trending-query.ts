@@ -10,8 +10,12 @@ export interface HomeTrendingResponse {
 }
 
 async function fetchHomeTrending(signal?: AbortSignal): Promise<HomeTrendingResponse> {
-  // Retain the existing homepage revalidation and server cache policy.
-  const response = await fetch('/api/ipad-edition/trending', { signal, cache: 'no-cache' });
+  // Match the public HTML fetch preload (same-origin credentials and default
+  // cache mode). Private browsing keeps explicit revalidation.
+  const response = await fetch('/api/ipad-edition/trending', {
+    signal,
+    cache: process.env.PUBLIC_BROWSE_MODE === 'true' ? 'default' : 'no-cache',
+  });
   if (!response.ok) throw new Error('当前热榜暂时不可用');
   return response.json() as Promise<HomeTrendingResponse>;
 }

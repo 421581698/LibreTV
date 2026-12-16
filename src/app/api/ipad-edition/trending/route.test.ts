@@ -47,6 +47,8 @@ describe('PR99 15-minute homepage trend feed', () => {
     expect(response.headers.get('cache-control')).toContain('public');
     expect(response.headers.get('cache-control')).toContain('s-maxage=1800');
     expect(response.headers.get('cache-control')).toContain('stale-while-revalidate=600');
+    expect(response.headers.get('netlify-cdn-cache-control')).toBe('public, durable, s-maxage=900, stale-while-revalidate=60');
+    expect(response.headers.get('netlify-vary')).toBe('query');
   });
 
   it('keeps no-store when public browse mode is disabled', async () => {
@@ -54,6 +56,7 @@ describe('PR99 15-minute homepage trend feed', () => {
     const response = await GET(request());
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('netlify-cdn-cache-control')).toBe('no-store');
   });
 
   it('merges worldwide daily trends and Chinese-origin popularity without changing posters', async () => {
@@ -102,6 +105,7 @@ describe('PR99 15-minute homepage trend feed', () => {
     const { GET } = await loadRoute();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
     const initial = await (await GET(request())).json();
     vi.advanceTimersByTime(15 * 60_000 + 1);
     fetchMock.mockRejectedValue(new Error('temporary outage'));
@@ -109,6 +113,7 @@ describe('PR99 15-minute homepage trend feed', () => {
     const body = await failed.json();
     expect(failed.status).toBe(200);
     expect(body.stale).toBe(true);
+    expect(failed.headers.get('netlify-cdn-cache-control')).toBe('no-store');
     expect(body.updatedAt).toBe(initial.updatedAt);
     expect(body.movies).toEqual(initial.movies);
     vi.useRealTimers();
@@ -119,6 +124,7 @@ describe('PR99 15-minute homepage trend feed', () => {
     fetchMock.mockRejectedValue(new Error('down'));
     const response = await GET(request());
     expect(response.status).toBe(502);
+    expect(response.headers.get('netlify-cdn-cache-control')).toBe('no-store');
     expect((await response.json()).code).toBe('TRENDING_UNAVAILABLE');
   });
 

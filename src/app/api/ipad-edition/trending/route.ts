@@ -110,9 +110,14 @@ async function fetchCurrentRankings(): Promise<HomeTrendingResponse> {
 
 // 公开浏览模式下让 Netlify Edge 缓存公开目录响应，避免每次打开 iPad Edition
 // 首页都跨境回源 TMDB；私有部署与错误响应保持 no-store。
-function publicCacheHeaders(): { 'Cache-Control': string } {
+function publicCacheHeaders(): Record<string, string> {
+  // The feed is identical for every anonymous visitor. Target Netlify's own
+  // cache explicitly; do not depend on the framework's generic cache defaults.
+  if (!isPublicBrowseMode()) return { 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store' };
   return {
-    'Cache-Control': publicCatalogCacheControl(isPublicBrowseMode()) ?? 'no-store',
+    'Cache-Control': publicCatalogCacheControl(true) ?? 'no-store',
+    'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=900, stale-while-revalidate=60',
+    'Netlify-Vary': 'query',
   };
 }
 
@@ -136,7 +141,7 @@ export async function GET(req: Request) {
     // outage. Stale must be explicit, never presented as a current refresh.
     if (lastSuccess) {
       return NextResponse.json({ ...lastSuccess, stale: true },
-        { headers: publicCacheHeaders() });
+        { headers: { 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store' } });
     }
     // 公开浏览 Preview 未配置 TMDB 密钥时，从原版 Preview Worker 取回原版
     // TMDB 热榜数据；桥接失败则仍明确返回不可用，不返回虚构或替代数据。
@@ -145,8 +150,24 @@ export async function GET(req: Request) {
       path: '/api/ipad-edition/trending',
       cacheHeaders,
     });
-    if (bridged) return bridged;
+    if (bridged) {
+      // Never extend the lifetime of a stale or malformed bridge response.
+      // Return its original body unchanged; only fresh real rankings may be cached.
+      try {
+        const body = await bridged.clone().json();
+        if (!bridged.ok || body.stale !== false || body.source !== 'tmdb' ||
+            !Array.isArray(body.movies) || !Array.isArray(body.series) ||
+            !(body.movies.length || body.series.length)) {
+          bridged.headers.set('Cache-Control', 'no-store');
+          bridged.headers.set('Netlify-CDN-Cache-Control', 'no-store');
+        }
+      } catch {
+        bridged.headers.set('Cache-Control', 'no-store');
+        bridged.headers.set('Netlify-CDN-Cache-Control', 'no-store');
+      }
+      return bridged;
+    }
     return NextResponse.json({ error: '实时热榜暂不可用', code: 'TRENDING_UNAVAILABLE' },
-      { status: 502, headers: { 'Cache-Control': 'no-store' } });
+      { status: 502, headers: { 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store' } });
   }
 }
