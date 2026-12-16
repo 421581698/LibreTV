@@ -84,6 +84,8 @@ export interface VideoDetail {
 }
 
 export interface DoubanItem {
+  /** Authoritative catalogue identity, not inferred from a numeric ID. */
+  provider?: 'tmdb' | 'bangumi';
   id: string;
   title: string;
   cover: string;

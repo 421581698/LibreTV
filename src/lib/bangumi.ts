@@ -37,6 +37,7 @@ export function subjectToItem(subject: BangumiSubject): DoubanItem | undefined {
   if (!subject.id || !title || !cover) return undefined;
   const score = subject.rating?.score ?? 0;
   return {
+    provider: 'bangumi',
     id: String(subject.id),
     title,
     cover,

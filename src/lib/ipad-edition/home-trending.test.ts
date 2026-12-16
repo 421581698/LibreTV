@@ -14,6 +14,7 @@ describe('iPad current-trending ordering', () => {
     expect(result.map(x => x.id)).toEqual(['cn-1', 'cn-2', 'global-1', 'global-2', 'global-3']);
     expect(result[0].cover).toBe(cn[0].cover);
     expect(result[0].rating).toBe(cn[0].rating);
+    expect(result.every(item => item.provider === 'tmdb')).toBe(true);
     expect(result[0]).not.toHaveProperty('voteCount');
   });
 

@@ -41,7 +41,7 @@ export function combineRegionalTrending(
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       // The existing poster rendering contract uses the TMDB artwork unchanged.
-      results.push({ id: item.id, title: item.title, cover: item.cover,
+      results.push({ provider: 'tmdb', id: item.id, title: item.title, cover: item.cover,
         ...(item.backdrop ? { backdrop: item.backdrop } : {}),
         ...(item.coverHdr ? { coverHdr: item.coverHdr } : {}),
         ...(item.rating ? { rating: item.rating } : {}),
