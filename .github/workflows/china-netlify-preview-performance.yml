@@ -1,0 +1,44 @@
+name: LibreTV China Netlify Preview Performance
+on:
+  push:
+    branches:
+      - feature/libretv-ipad-edition-product
+permissions:
+  contents: read
+  statuses: read
+concurrency:
+  group: libretv-china-netlify-performance
+  cancel-in-progress: true
+jobs:
+  measure:
+    if: github.ref == 'refs/heads/feature/libretv-ipad-edition-product'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned browser measurement tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/china-perf"
+          npm install --prefix "$RUNNER_TEMP/china-perf" --no-save --no-package-lock lighthouse@12.8.2 playwright@1.56.1
+          echo "CHINA_PERF_TOOLS=$RUNNER_TEMP/china-perf" >> "$GITHUB_ENV"
+          echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          google-chrome --version
+          node --check scripts/china-preview-performance.mjs
+      - name: Measure exact Preview deployments with identical conditions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/china-preview-performance.mjs
+      - name: Upload sanitized measured evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: china-netlify-preview-performance
+          path: artifacts/china-preview-performance/
+          if-no-files-found: warn
+          retention-days: 14
