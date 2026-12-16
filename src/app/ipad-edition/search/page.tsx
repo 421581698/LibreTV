@@ -21,39 +21,51 @@ function IpadSearchContent() {
   const router = useRouter();
   const initial = params.get('q') ?? '';
   const [query, setQuery] = useState(initial);
-  const [phone, setPhone] = useState(false);
+  const [phone, setPhone] = useState<boolean | null>(null);
+  const browsingCategories = !query.trim();
   const [scrolled, setScrolled] = useState(false);
   const composing = useRef(false);
   const [genreItems, setGenreItems] = useState<Record<number, DoubanItem[]>>({});
   const [popular, setPopular] = useState<DoubanItem[]>([]);
   useEffect(() => {
-    if (phone) return;
+    if (phone !== false || !browsingCategories) return;
     const controller = new AbortController();
     void fetch('/api/ipad-edition/trending', { signal: controller.signal }).then(r => r.ok ? r.json() : null).then((data: { movies?: DoubanItem[] } | null) => { if (!controller.signal.aborted && Array.isArray(data?.movies)) setPopular(data.movies.filter(item => item.cover).slice(0, 8)); }).catch(() => {});
     return () => controller.abort();
-  }, [phone]);
+  }, [phone, browsingCategories]);
   const [genre, setGenre] = useState<number | null>(null);
   const [genreLoading, setGenreLoading] = useState(false);
   const { openPoster, error: posterError } = useIpadEditionPosterNavigation();
+  const loadedGenres = useRef(new Set<number>());
   useEffect(() => {
+    // Do not let hidden category artwork compete with a real keyword search.
+    if (phone === null || !browsingCategories) {
+      setGenreLoading(false);
+      return;
+    }
+    const desktopGenres = new Set([28, 18, 35, 878, 53, 10749, 16, 99]);
+    const visibleGenres = phoneGenres.filter(([, id]) => (phone || desktopGenres.has(id)) && !loadedGenres.current.has(id));
     const controller = new AbortController();
     setGenreLoading(true);
     void (async () => {
-      for (let i = 0; i < phoneGenres.length; i += 3) {
+      for (let i = 0; i < visibleGenres.length; i += 3) {
         if (controller.signal.aborted) return;
-        await Promise.all(phoneGenres.slice(i, i + 3).map(async ([, id]) => {
+        await Promise.all(visibleGenres.slice(i, i + 3).map(async ([, id]) => {
           try {
             const response = await fetch('/api/tmdb/discover?type=movie&region=GLOBAL&genre=' + id, { signal: controller.signal });
             if (!response.ok) return;
             const data = await response.json() as { items?: DoubanItem[] };
-            if (!controller.signal.aborted && Array.isArray(data.items)) setGenreItems(prev => ({ ...prev, [id]: data.items! }));
+            if (!controller.signal.aborted && Array.isArray(data.items)) {
+              loadedGenres.current.add(id);
+              setGenreItems(prev => ({ ...prev, [id]: data.items! }));
+            }
           } catch { /* Missing artwork remains a labeled fallback. */ }
         }));
       }
       if (!controller.signal.aborted) setGenreLoading(false);
     })();
     return () => controller.abort();
-  }, []);
+  }, [phone, browsingCategories]);
   useEffect(() => {
     setPhone(/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent));
     const update = () => setScrolled(window.scrollY > 48 || (document.scrollingElement?.scrollTop ?? 0) > 48);
