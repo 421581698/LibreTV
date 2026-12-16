@@ -7,6 +7,21 @@ export const REGIONAL_POSTER_SLOTS = 32;
 export const REGIONAL_POSTER_MAX_BYTES = 2 * 1024 * 1024;
 const CACHE_NAME = 'libretv-poster-regional-v1';
 const MAX_TTL_MS = 60 * 60_000;
+export const REGIONAL_CACHE_DEADLINE_MS = 250;
+
+/** The remote cache is an optimization, never a dependency of image delivery.
+ * The platform API has no AbortSignal option; late completion is ignored.
+ */
+async function withinDeadline<T>(operation: () => Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise<undefined>(resolve => { timer = setTimeout(resolve, ms); }),
+    ]);
+  } catch { return undefined; }
+  finally { if (timer !== undefined) clearTimeout(timer); }
+}
 type CachePort = Pick<Cache, 'match' | 'put'>;
 export interface RegionalPosterStore {
   read(target: string): Promise<Response | undefined>;
@@ -26,8 +41,11 @@ function slot(key: string): string {
 const raster = (value: string) => ['image/jpeg','image/png','image/webp','image/avif'].includes(value.split(';')[0].trim().toLowerCase());
 
 export class NetlifyRegionalPosterStore implements RegionalPosterStore {
-  constructor(private readonly open: () => Promise<CachePort | undefined>, private readonly now = Date.now) {}
+  constructor(private readonly open: () => Promise<CachePort | undefined>, private readonly now = Date.now, private readonly deadlineMs = REGIONAL_CACHE_DEADLINE_MS) {}
   async read(target: string): Promise<Response | undefined> {
+    return withinDeadline(() => this.readVerified(target), this.deadlineMs);
+  }
+  private async readVerified(target: string): Promise<Response | undefined> {
     try {
       const id = tmdbImageIdentity(target);
       if (!id) return undefined;
@@ -44,7 +62,7 @@ export class NetlifyRegionalPosterStore implements RegionalPosterStore {
           !Number.isFinite(expires) || remaining <= 0 || expires-this.now()>MAX_TTL_MS ||
           !Number.isSafeInteger(length) || length<=0 || length>REGIONAL_POSTER_MAX_BYTES ||
           !/^[a-f0-9]{64}$/.test(digest) || !raster(type) || !hit.body) {
-        await hit.body?.cancel();
+        void hit.body?.cancel().catch(() => undefined);
         return undefined;
       }
       const buffer = new ArrayBuffer(length);
@@ -55,7 +73,7 @@ export class NetlifyRegionalPosterStore implements RegionalPosterStore {
         for (;;) {
           const {done,value}=await reader.read();
           if(done)break;
-          if(offset+value.byteLength>length){await reader.cancel();return undefined;}
+          if(offset+value.byteLength>length){void reader.cancel().catch(() => undefined);return undefined;}
           view.set(value,offset);offset+=value.byteLength;
         }
       } finally {reader.releaseLock();}
@@ -68,6 +86,9 @@ export class NetlifyRegionalPosterStore implements RegionalPosterStore {
     } catch { return undefined; }
   }
   async write(target: string, bytes: ArrayBuffer, digest: string, originHeaders: Headers, expiresAt: number): Promise<void> {
+    await withinDeadline(() => this.writeVerified(target, bytes, digest, originHeaders, expiresAt), this.deadlineMs);
+  }
+  private async writeVerified(target: string, bytes: ArrayBuffer, digest: string, originHeaders: Headers, expiresAt: number): Promise<void> {
     try {
       const id=tmdbImageIdentity(target);
       const ttl=Math.floor((Math.min(expiresAt,this.now()+MAX_TTL_MS)-this.now())/1000);

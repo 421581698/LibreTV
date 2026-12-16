@@ -34,9 +34,12 @@ try {
   for(const movie of data.movies.slice(4,6))add('next-movie-poster',movie.cover);
   if(!picks.length)throw Error('no valid popular artwork');
   for(const asset of picks.slice(0,report.maxAssets)) {
-    const r=await getImage(candidate.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url),budget);
-    const check=r.ok&&budget.used<budget.limit ? await getImage(candidate.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url),budget) : null;
-    report.assets.push({kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],initial:r,verification:check,byteIdentical:Boolean(r.ok&&check?.ok&&r.digest===check.digest)});
+    const url=candidate.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url);
+    const initial=await getImage(url,budget);
+    const recovery=!initial.ok&&['timeout','network error'].includes(initial.reason)&&budget.used<budget.limit ? await getImage(url,budget) : null;
+    const ready=initial.ok?initial:recovery;
+    const check=ready?.ok&&budget.used<budget.limit ? await getImage(url,budget) : null;
+    report.assets.push({kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],initial,recovery,verification:check,byteIdentical:Boolean(ready?.ok&&check?.ok&&ready.digest===check.digest)});
     if(budget.used>=budget.limit)break;
   }
   // A successful image response is not proof of warming the edge cache.
@@ -44,7 +47,7 @@ try {
   report.plannedAssets=Math.min(picks.length,report.maxAssets);
   report.verifiedHits=report.assets.filter(a=>a.byteIdentical&&(a.verification?.cacheState==='hit'||a.verification?.durableState==='hit')).length;
   report.verifiedHitRate=report.plannedAssets?report.verifiedHits/report.plannedAssets:null;
-  report.status=report.assets.length===report.plannedAssets&&report.assets.every(a=>a.byteIdentical&&a.initial.cachePolicy==='public-tmdb-v1')?'WARM_REQUESTS_COMPLETE':'INCOMPLETE';
+  report.status=report.assets.length===report.plannedAssets&&report.assets.every(a=>a.byteIdentical&&(a.initial.ok?a.initial:a.recovery)?.cachePolicy==='public-tmdb-v1')?'WARM_REQUESTS_COMPLETE':'INCOMPLETE';
 } catch {report.error='deployment, catalogue or cache warm-up unavailable';}
 finally {
   report.usedBytes=budget.used;

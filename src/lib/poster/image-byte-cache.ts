@@ -84,7 +84,7 @@ export class PosterByteCache {
     const task = (async (): Promise<Entry | undefined> => {
       const started = this.now();
       try {
-        const regionalHit = await this.regional?.read(targetUrl);
+        const regionalHit = this.regional ? await this.regional.read(targetUrl) : undefined;
         const upstream = regionalHit ? {res: regionalHit, finalUrl: targetUrl} : await load(controller.signal);
         const { res, finalUrl } = upstream;
         const headers = publicTmdbImageCacheHeaders({ publicBrowse, request, targetUrl, finalUrl, response: res });
@@ -141,7 +141,11 @@ export class PosterByteCache {
           if (value) entry.headers = {...entry.headers,[name]:value};
         }
         this.entries.set(key,entry);
-        if (!regionalHit) await this.regional?.write(targetUrl,buffer,digest,res.headers,sharedExpiresAt);
+        if (!regionalHit && this.regional) {
+          // A remote write failure must not discard an already verified image.
+          try { await this.regional.write(targetUrl,buffer,digest,res.headers,sharedExpiresAt); }
+          catch { /* continue with the verified local image */ }
+        }
         return entry;
       } catch {
         // An incomplete body or rejected fetch is never stored. The existing

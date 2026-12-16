@@ -37,6 +37,18 @@ jobs:
       - name: Warm real popular artwork on the measured isolated deploy
         timeout-minutes: 3
         run: node scripts/prewarm-popular-posters.mjs
+      - name: Check image measurement completeness
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const root='artifacts/china-preview-performance/';
+          const perf=JSON.parse(readFileSync(root+'poster-distribution.json','utf8'));
+          const warm=JSON.parse(readFileSync(root+'poster-prewarm.json','utf8'));
+          if(perf.status!=='MEASURED'||warm.status!=='WARM_REQUESTS_COMPLETE'||!(warm.verifiedHitRate>=0.95)){
+            throw Error('Image evidence incomplete or prewarm hit target not met; inspect uploaded reports');
+          }
+          NODE
       - name: Upload sanitized measured evidence
         if: always()
         uses: actions/upload-artifact@v4

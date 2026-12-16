@@ -17,8 +17,9 @@ describe('original poster byte cache',()=>{
     const wait=new Promise<void>(resolve=>{release=resolve;});
     const load=vi.fn(async()=>{await wait;return upstream(url());});
     const a=call(cache,url(),load), b=call(cache,url(),load);
-    expect(load).toHaveBeenCalledTimes(1);
-    release();
+    // Wait for the load to start; a regional lookup may add a microtask.
+    try { await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1)); }
+    finally { release(); }
     const results=await Promise.all([a,b,call(cache,url(),load)]);
     for(const r of results) {
       expect(r && 'response' in r).toBe(true);

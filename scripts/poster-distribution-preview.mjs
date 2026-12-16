@@ -29,7 +29,13 @@ export async function getImage(url,budget) {
   const imageLimit=budget.imageLimit??MAX_IMAGE_BYTES;
   if (budget.used>=byteLimit) return {ok:false,reason:'sample byte budget exhausted'};
   try {
-    const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+    // Match the existing proxy's ordinary image request headers for the
+    // official reference, without changing live proxy behavior or image bytes.
+    const headers=officialImage(url)?{
+      'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      'Accept':'*/*','Accept-Language':'zh-CN,zh;q=0.9,en;q=0.8','Referer':'https://image.tmdb.org/',
+    }:undefined;
+    const response=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(15000)});
     const ttfbMs=Math.round(performance.now()-started);
     const cacheStatus=response.headers.get('cache-status');
     const metadata={status:response.status,ttfbMs,cacheState:cacheLayerState(cacheStatus,'edge'),durableState:cacheLayerState(cacheStatus,'durable'),cacheStatus,cachePolicy:response.headers.get('x-libretv-image-cache-policy'),originResult:response.headers.get('x-libretv-image-origin-result'),cacheControl:response.headers.get('cache-control'),type:response.headers.get('content-type')?.split(';')[0]??null};
@@ -54,7 +60,7 @@ export async function getImage(url,budget) {
       }
     } finally {reader.releaseLock();}
     return {...metadata,ok:bytes>0,bytes,totalMs:Math.round(performance.now()-started),digest:hash.digest('hex')};
-  } catch {return {ok:false,reason:'network/timeout'};}
+  } catch(error) {return {ok:false,reason:error?.name==='TimeoutError'||error?.name==='AbortError'?'timeout':'network error',elapsedMs:Math.round(performance.now()-started)};}
 }
 export async function measurePosterDistribution({baseline,candidate}) {
   const budget={used:0};
@@ -90,15 +96,23 @@ export async function measurePosterDistribution({baseline,candidate}) {
         record.versions[name]={initial,repeat,observedWarmEdgeHitRate:repeat.filter(x=>x.ok&&x.cacheState!=='unknown').length?repeat.filter(x=>x.ok&&x.cacheState==='hit').length/repeat.filter(x=>x.ok&&x.cacheState!=='unknown').length:null,observedWarmCdnHitRate:known.length?known.filter(x=>x.cacheState==='hit'||x.durableState==='hit').length/known.length:null,knownWarmSamples:known.length,successful:samples.filter(x=>x.ok).length,total:samples.length,byteIdentical:direct.ok&&samples.every(x=>x.ok&&x.digest===direct.digest),ttfbMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.ttfbMs)),totalMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.totalMs))};
       }
     }
+    for (const asset of report.assets) {
+      const original=asset.versions.baseline;
+      const current=asset.versions.candidate;
+      const reference=original?.initial;
+      asset.proxyByteIdentical=Boolean(reference?.ok&&original&&current&&[original.initial,...original.repeat,current.initial,...current.repeat].every(s=>s.ok&&s.digest===reference.digest));
+    }
     const aggregate={};
     for(const name of ['baseline','candidate']){
       const repeats=report.assets.flatMap(a=>a.versions[name]?.repeat??[]);
       const all=report.assets.flatMap(a=>[a.versions[name]?.initial,...(a.versions[name]?.repeat??[])]).filter(Boolean);
       const known=repeats.filter(x=>x.ok&&(x.cacheState!=='unknown'||x.durableState!=='unknown'));
       const hits=known.filter(x=>x.cacheState==='hit'||x.durableState==='hit').length;
-      aggregate[name]={assets:report.assets.length,requests:all.length,successful:all.filter(x=>x.ok).length,knownWarmSamples:known.length,warmCdnHits:hits,warmCdnHitRate:known.length?hits/known.length:null,unknownOrFailedWarm:repeats.length-known.length,byteIdenticalAssets:report.assets.filter(a=>a.versions[name]?.byteIdentical).length,regionalFunctionHits:all.filter(x=>x.ok&&x.cacheState==='miss'&&x.durableState!=='hit'&&x.originResult==='regional-hit').length};
+      aggregate[name]={assets:report.assets.length,requests:all.length,successful:all.filter(x=>x.ok).length,knownWarmSamples:known.length,warmCdnHits:hits,warmCdnHitRate:known.length?hits/known.length:null,warmCdnHitRateAllAttempts:repeats.length?hits/repeats.length:null,unknownOrFailedWarm:repeats.length-known.length,byteIdenticalAssets:report.assets.filter(a=>a.versions[name]?.byteIdentical).length,regionalFunctionHits:all.filter(x=>x.ok&&x.cacheState==='miss'&&x.durableState!=='hit'&&x.originResult==='regional-hit').length};
     }
     report.aggregate=aggregate;
+    report.proxyByteIdenticalAssets=report.assets.filter(a=>a.proxyByteIdentical).length;
+    report.directReferenceMatches=report.assets.filter(a=>a.versions.candidate?.byteIdentical).length;
     if(report.assets.length>=6&&report.assets.every(a=>a.direct.ok&&Object.values(a.versions).every(v=>v.byteIdentical)))report.status='MEASURED';
   } catch {report.error='catalogue or sample unavailable';}
   finally {report.usedSampleBytes=budget.used;}
