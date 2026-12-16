@@ -12,3 +12,10 @@ describe('native Bangumi identity',()=>{
     expect(()=>normalizeBangumiPart({error:'bad'},'characters',42)).toThrow('BANGUMI_INVALID_PAYLOAD');
   });
 });
+
+it('paginates beyond 100 using upstream offsets and stops at total',()=>{
+ const data=Array.from({length:100},(_,i)=>({id:i+1,type:0,name:'episode',subject_id:42}));
+ expect(normalizeBangumiPart({total:201,data},'episodes',42).nextOffset).toBe(100);
+ expect(normalizeBangumiPart({total:201,data},'episodes',42,100).nextOffset).toBe(200);
+ expect(normalizeBangumiPart({total:201,data:data.slice(0,1)},'episodes',42,200).nextOffset).toBeUndefined();
+});

@@ -9,18 +9,23 @@ import { retryDeadline } from '@/lib/tmdb-request-gate';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 let auxiliaryActive=0;
+const MAX_ACTIVE=5;
 let auxiliaryUntil=0;
-async function loadAuxiliary(id:string,part:BangumiPart){
+async function gatedBangumi(path:string){
   if(Date.now()<auxiliaryUntil)throw new MetadataHttpError(429,'BANGUMI_HTTP_429');
-  if(auxiliaryActive>=4)throw new MetadataHttpError(503,'BANGUMI_BUSY');
+  if(auxiliaryActive>=MAX_ACTIVE)throw new MetadataHttpError(503,'BANGUMI_BUSY');
   auxiliaryActive++;
   try{
-    const path=part==='episodes'?'/v0/episodes?subject_id='+id+'&type=0&limit=100&offset=0':'/v0/subjects/'+id+'/'+(part==='relations'?'subjects':part);
     const response=await fetchUpstream('https://api.bgm.tv'+path,{timeoutMs:4000,retries:0,headers:{'User-Agent':'LibreTV (+https://github.com/LibreSpark/LibreTV)',Accept:'application/json'}});
     if(response.status===429)auxiliaryUntil=Math.max(auxiliaryUntil,retryDeadline(response.headers.get('retry-after')));
     if(!response.ok)throw new MetadataHttpError(response.status,'BANGUMI_HTTP_'+response.status);
-    return {data:{...normalizeBangumiPart(await response.json(),part,Number(id))}};
+    return await response.json() as unknown;
   }finally{auxiliaryActive--;}
+}
+
+async function loadAuxiliary(id:string,part:BangumiPart,offset:number){
+  const path=part==='episodes'?'/v0/episodes?subject_id='+id+'&type=0&limit=100&offset='+offset:'/v0/subjects/'+id+'/'+(part==='relations'?'subjects':part);
+  return {data:{...normalizeBangumiPart(await gatedBangumi(path),part,Number(id),offset)}};
 }
 
 export async function GET(request: Request) {
@@ -29,16 +34,14 @@ export async function GET(request: Request) {
   const params=new URL(request.url).searchParams;
   const id = params.get('id') || '';
   const part=params.get('part');
+  const rawOffset=params.get('offset');
+  const offset=rawOffset===null?0:Number(rawOffset);
+  if(rawOffset!==null&&(part!=='episodes'||params.getAll('offset').length!==1||!/^\d{1,9}$/.test(rawOffset)||offset%100!==0))return NextResponse.json({error:'剧集分页参数无效'},{status:400,headers:{'Cache-Control':'no-store'}});
   if((part!==null&&!isBangumiPart(part))||params.getAll('part').length>1||params.getAll('id').length!==1)return NextResponse.json({error:'Bangumi 资料参数无效'},{status:400,headers:{'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'}});
   if (!/^[1-9]\d{0,11}$/.test(id)) return NextResponse.json({ error: 'Bangumi subject ID 无效' }, { status:400, headers:{'Cache-Control':'no-store'} });
   try {
-    const result=isBangumiPart(part)?await loadDetail('bangumi:subject-part:v1:'+id+':'+part,60*60_000,()=>loadAuxiliary(id,part)):await loadDetail('bangumi:subject:v3:'+id,60*60_000,async()=>{
-      const response=await fetchUpstream('https://api.bgm.tv/v0/subjects/' + id, {
-        timeoutMs:5000, retries:1,
-        headers:{'User-Agent':'LibreTV (+https://github.com/LibreSpark/LibreTV)',Accept:'application/json'},
-      });
-      if(!response.ok) throw new MetadataHttpError(response.status,'BANGUMI_HTTP_'+response.status);
-      const subject:unknown=await response.json();
+    const result=isBangumiPart(part)?await loadDetail('bangumi:subject-part:v2:'+id+':'+part+':'+offset,60*60_000,()=>loadAuxiliary(id,part,offset)):await loadDetail('bangumi:subject:v3:'+id,60*60_000,async()=>{
+      const subject=await gatedBangumi('/v0/subjects/'+id);
       assertMetadataIdentity(subject,id,['name','name_cn']);
       return {data:subject};
     });

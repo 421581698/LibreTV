@@ -2,7 +2,7 @@
  * provider's character/person IDs are never used as TMDB IDs or media IDs. */
 export type BangumiPart='characters'|'persons'|'relations'|'episodes';
 export type NativeRow={id:number;name:string;role?:string;imageUrl?:string;sort?:number;airdate?:string;actors?:NativeRow[]};
-export type NativePart={subjectId:number;part:BangumiPart;items:NativeRow[];total?:number};
+export type NativePart={subjectId:number;part:BangumiPart;items:NativeRow[];total?:number;nextOffset?:number};
 export const isBangumiPart=(value:string|null):value is BangumiPart=>value==='characters'||value==='persons'||value==='relations'||value==='episodes';
 const record=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const str=(value:unknown,max=240)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -34,7 +34,7 @@ function row(value:unknown,part:BangumiPart,id:number):NativeRow|undefined{
   }
   return result;
 }
-export function normalizeBangumiPart(input:unknown,part:BangumiPart,id:number):NativePart{
+export function normalizeBangumiPart(input:unknown,part:BangumiPart,id:number,offset=0):NativePart{
   const envelope=record(input),raw=part==='episodes'?envelope.data:input;
   if(!Array.isArray(raw))throw Error('BANGUMI_INVALID_PAYLOAD');
   const seen=new Set<number>(),items:NativeRow[]=[];
@@ -42,7 +42,7 @@ export function normalizeBangumiPart(input:unknown,part:BangumiPart,id:number):N
     const projected=row(item,part,id);
     if(projected&&!seen.has(projected.id)){seen.add(projected.id);items.push(projected);}
   }
-  return {subjectId:id,part,items,...(part==='episodes'&&typeof envelope.total==='number'&&Number.isSafeInteger(envelope.total)&&envelope.total>=0?{total:envelope.total}:{})};
+  return {subjectId:id,part,items,...(part==='episodes'&&raw.length===100&&(typeof envelope.total!=='number'||offset+100<envelope.total)?{nextOffset:offset+100}:{}),...(part==='episodes'&&typeof envelope.total==='number'&&Number.isSafeInteger(envelope.total)&&envelope.total>=0?{total:envelope.total}:{})};
 }
 export function nativeVoiceCast(characters:NativeRow[]):NativeRow[]{
   const result=new Map<number,NativeRow>();

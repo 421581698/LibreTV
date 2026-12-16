@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { nativeVoiceCast, type BangumiPart, type NativePart } from '@/lib/ipad-edition/bangumi-native';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { fromBangumiMedia } from '@/core/adapters/bangumi';
@@ -56,11 +56,23 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const customImageProxy = useAppStore((state) => state.customImageProxy);
   const qualityMap = useAppStore((state) => state.qualityMap);
   const [subject, setSubject] = useState<BangumiSubject | null>(null);
-  const nativeEnabled=subject?.id===Number(id);
+  const nativeEnabled=/^[1-9]\d{0,11}$/.test(id);
   const characters=useBangumiPart(id,'characters',nativeEnabled);
   const persons=useBangumiPart(id,'persons',nativeEnabled);
   const relations=useBangumiPart(id,'relations',nativeEnabled);
-  const episodes=useBangumiPart(id,'episodes',nativeEnabled);
+  const episodes=useInfiniteQuery({
+    queryKey:['bangumi-subject-part',id,'episodes'],enabled:nativeEnabled,initialPageParam:0,staleTime:60*60_000,retry:false,
+    queryFn:async({signal,pageParam})=>{
+      const response=await fetch('/api/bangumi/subject?'+new URLSearchParams({id,part:'episodes',offset:String(pageParam)}),{signal});
+      if(!response.ok)throw Error('剧集资料暂不可用');
+      const value=await response.json() as NativePart;
+      if(value.subjectId!==Number(id)||value.part!=='episodes'||!Array.isArray(value.items))throw Error('剧集身份不一致');
+      return value;
+    },
+    getNextPageParam:(last)=>last.nextOffset,
+  });
+  const episodeItems=useMemo(()=>Array.from(new Map(episodes.data?.pages.flatMap(page=>page.items).map(item=>[item.id,item])??[]).values()),[episodes.data]);
+  const episodeTotal=episodes.data?.pages[0]?.total;
   const voiceCast=useMemo(()=>nativeVoiceCast(characters.data?.items??[]),[characters.data]);
   const coreType = /剧场版|电影|movie|film/i.test(subject?.platform || '') ? 'movie' : 'tv';
   const coreMedia = useMemo(() => subject ? fromBangumiMedia(subject,id,coreType) : null, [subject,id,coreType]);
@@ -144,6 +156,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
       })
       .then(async ({ match }) => {
         if (!match || !Number.isInteger(match.id) || match.id <= 0) return;
+        if (!controller.signal.aborted) setTmdbArtwork({id:match.id,poster:match.posterUrl||'',backdrop:match.backdropUrl||'',cast:[]});
         const response = await fetch('/api/tmdb/details?' + new URLSearchParams({ id: String(match.id), type: mediaType }), { signal: controller.signal });
         if (!response.ok) throw new Error('TMDB artwork details unavailable');
         const metadata = await response.json() as {
@@ -277,7 +290,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         const work=relations.data?.items.find(item=>item.id===relatedId);
         if(work)router.push('/ipad-edition/detail?'+new URLSearchParams({bangumiId:String(work.id),title:work.name,...(work.imageUrl?{pic:work.imageUrl}:{})}).toString());
       }} />
-      {episodes.data?.items.length ? <section className="ipad-cinema-info" aria-label="剧集资料"><h2>剧集资料</h2><dl>{episodes.data.items.map(episode=><div key={episode.id}><dt>{episode.sort!==undefined?'第 '+episode.sort+' 集':'剧集'}{episode.airdate?' · '+episode.airdate:''}</dt><dd>{episode.name||'暂无标题'}</dd></div>)}</dl>{typeof episodes.data.total==='number'&&episodes.data.total>episodes.data.items.length?<p>已展示 {episodes.data.items.length} / {episodes.data.total} 集资料</p>:null}</section>:null}
+      {episodeItems.length ? <section className="ipad-cinema-info" aria-label="剧集资料"><h2>剧集资料</h2><dl>{episodeItems.map(episode=><div key={episode.id}><dt>{episode.sort!==undefined?'第 '+episode.sort+' 集':'剧集'}{episode.airdate?' · '+episode.airdate:''}</dt><dd>{episode.name||'暂无标题'}</dd></div>)}</dl>{typeof episodeTotal==='number'&&episodeTotal>episodeItems.length?<p>已展示 {episodeItems.length} / {episodeTotal} 集资料</p>:null}{episodes.hasNextPage?<button type="button" disabled={episodes.isFetchingNextPage} onClick={()=>void episodes.fetchNextPage()}>{episodes.isFetchingNextPage?'加载中…':episodes.isFetchNextPageError?'重试加载更多剧集':'加载更多剧集'}</button>:null}</section>:null}
       {tags.length ? (
         <section className="ipad-cinema-tags ipad-cinema-section">
           <h2>作品标签</h2>
