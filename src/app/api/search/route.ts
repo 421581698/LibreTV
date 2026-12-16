@@ -373,6 +373,9 @@ function ndjsonResponse(
             onOutcome: (outcome) => send({ type: 'source', ...outcome }),
           });
 
+          // Replay cached source outcomes before waiting for supplemental catalogues.
+          if (cached) for (const outcome of cached) send({ type: 'source', ...outcome });
+
           if (!cached && !abortController.signal.aborted) {
             if (outcomes.every((outcome) => outcome.ok)) setCachedOutcomes(cacheKey, outcomes);
           }

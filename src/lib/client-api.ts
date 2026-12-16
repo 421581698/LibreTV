@@ -143,7 +143,7 @@ export const api = {
     wd: string,
     sources: SourceConfig[],
     filterAdult: boolean,
-    opts?: { signal?: AbortSignal; onSource?: (outcome: SourceSearchOutcome) => void }
+    opts?: { signal?: AbortSignal; onSource?: (outcome: SourceSearchOutcome) => void; requireComplete?: boolean }
   ): Promise<SearchResponse> => {
     const signal = opts?.signal;
     const onSource = opts?.onSource;
@@ -155,7 +155,7 @@ export const api = {
         signal,
       });
     }
-    return searchStream(wd, sources, filterAdult, onSource, signal);
+    return searchStream(wd, sources, filterAdult, onSource, signal, opts?.requireComplete);
   },
 
   detail: (id: string, source: SourceConfig, signal?: AbortSignal) => {
@@ -348,7 +348,8 @@ async function searchStream(
   sources: SourceConfig[],
   filterAdult: boolean,
   onSource: (outcome: SourceSearchOutcome) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireComplete = false,
 ): Promise<SearchResponse> {
   const res = await fetch('/api/search?stream=1', {
     method: 'POST',
@@ -360,14 +361,17 @@ async function searchStream(
     if (!res.ok || !res.body) throw new ApiError(`请求失败 (${res.status})`, res.status);
 
     // done 事件缺失（流被截断）时退化为空结果，不让整次搜索报错
+    let complete = false;
     let final: SearchResponse = { list: [], failures: [] };
     await consumeNdjson<SearchStreamEvent>(res, (event) => {
       if (event.type === 'source') {
         onSource(event);
       } else if (event.type === 'done') {
+        complete = true;
         final = { list: event.list, failures: event.failures, ...(event.registryResources?.length ? { registryResources: event.registryResources } : {}), ...(event.seedhubItems?.length ? { seedhubItems: event.seedhubItems } : {}) };
       }
     });
+    if (requireComplete && !complete) throw new ApiError('搜索流提前结束', 0);
     return final;
   }
 

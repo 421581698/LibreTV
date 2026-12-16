@@ -127,8 +127,21 @@ function IpadSearchContent() {
     const controller = new AbortController();
     activeController.current = controller;
     setLoading(true);
+    const partial = new Map<string, SearchResultItem>();
     try {
-      const response = await api.search(value, sources, yellowFilter, { signal: controller.signal });
+      const response = await api.search(value, sources, yellowFilter, {
+        signal: controller.signal,
+        requireComplete: true,
+        onSource: (outcome) => {
+          if (controller.signal.aborted || currentRequest !== requestId.current || !outcome.ok) return;
+          for (const item of outcome.list) {
+            if (!item.sourceKey || !item.vodId) continue;
+            const key = JSON.stringify([item.sourceKey, item.vodId]);
+            if (!partial.has(key)) partial.set(key, item);
+          }
+          setResults(Array.from(partial.values()));
+        },
+      });
       if (controller.signal.aborted || currentRequest !== requestId.current) return;
       setResults(response.list ?? []);
       const failures = response.failures ?? [];
@@ -136,8 +149,12 @@ function IpadSearchContent() {
       else if (failures.length) setWarning(`${failures.length} 个资源源请求失败，结果可能不完整。`);
     } catch (reason) {
       if (controller.signal.aborted || currentRequest !== requestId.current) return;
-      setResults([]);
-      setError(reason instanceof Error ? reason.message : '搜索失败，请稍后重试。');
+      if (partial.size) {
+        setWarning('搜索连接提前中断，已显示真实返回的结果，结果可能不完整。');
+      } else {
+        setResults([]);
+        setError(reason instanceof Error ? reason.message : '搜索失败，请稍后重试。');
+      }
     } finally {
       if (currentRequest === requestId.current) {
         activeController.current = null;

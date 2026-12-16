@@ -1,5 +1,8 @@
 'use client';
 
+// Both classic /watch and iPad /ipad-edition/watch render this common entry.
+import '../pr84-watch-mobile-fix.css';
+
 import { assessIpadMovieIdentity } from '@/core/identity/assess-media';
 import { readIpadIdentityParams } from '@/core/playback/route-identity';
 import { isDistinctIpadEpisode, resolveIpadEpisodeUrl } from '@/core/playback/episode-navigation';

@@ -7,11 +7,9 @@ import { db, type DownloadTaskEntry } from '@/lib/db';
 import {
   PauseResumeController,
   clearDownloadChunks,
-  runDownloadJob,
-  runDirectDownloadJob,
   supportsChunkCache,
-  type DownloadProgress,
-} from '@/lib/m3u8-downloader';
+} from '@/lib/download-runtime';
+import type { DownloadProgress } from '@/lib/m3u8-downloader';
 import { loadDownloadSettings, saveDownloadSettings } from '@/lib/download-settings';
 import { detectSavingCapability, pickSaveTarget, suggestDownloadFilename } from '@/lib/download-saver';
 import { detectDownloadSourceFormat, recoverInterruptedDownloadStatus } from '@/lib/download-task-state';
@@ -139,9 +137,12 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
           abort: async () => {},
         },
       };
-      const job = entry.sourceFormat === 'HLS'
-        ? runDownloadJob(jobOptions)
-        : runDirectDownloadJob(jobOptions);
+      // Save target has already been obtained in the user's gesture. Only the
+      // actual media engine is lazy; cancellation remains live during import.
+      const job = import('@/lib/m3u8-downloader').then(({ runDownloadJob, runDirectDownloadJob }) => {
+        if (abort.signal.aborted) return;
+        return entry.sourceFormat === 'HLS' ? runDownloadJob(jobOptions) : runDirectDownloadJob(jobOptions);
+      });
 
       void job
         .then(async () => {
