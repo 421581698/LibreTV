@@ -72,6 +72,25 @@ describe('PR99 15-minute homepage trend feed', () => {
     expect(body.movies[0].cover).toBe('https://image.tmdb.org/t/p/w500/real-poster.jpg');
   });
 
+  it('starts poster configuration while the ranking requests are still pending', async () => {
+    const { GET } = await loadRoute();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    fetchMock.mockImplementation(async () => {
+      await gate;
+      return { results: [{ id: 11, title: '真实影片', poster_path: '/poster.jpg' }] };
+    });
+    const response = GET(request());
+    try {
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(posterMock).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      await response;
+    }
+    expect((await response).status).toBe(200);
+  });
+
   it('does not refetch within the 15-minute cache window', async () => {
     const { GET } = await loadRoute();
     await GET(request());
