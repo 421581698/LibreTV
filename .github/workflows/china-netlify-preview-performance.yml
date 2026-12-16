@@ -34,6 +34,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/china-preview-performance.mjs
+      - name: Warm real popular artwork on the measured isolated deploy
+        timeout-minutes: 3
+        run: node scripts/prewarm-popular-posters.mjs
       - name: Upload sanitized measured evidence
         if: always()
         uses: actions/upload-artifact@v4
