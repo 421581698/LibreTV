@@ -5,6 +5,7 @@ import { fetchLiveWithSafeRedirects, fetchWithSafeRedirects } from '@/lib/fetch-
 import { rewriteM3u8, LIVE_STREAM_BASE } from '@/lib/m3u8';
 import { isPublicBrowseMode } from '@/lib/auth';
 import { publicTmdbImageCacheHeaders } from '@/lib/poster/image-cache-policy';
+import { posterByteCache } from '@/lib/poster/image-byte-cache';
 
 /**
  * 代理目标地址的两种传入形式：
@@ -225,7 +226,18 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   let response: Response | undefined;
   let finalUrl = targetUrl;
   let lastError: unknown = null;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  // Same validated upstream and headers as the original proxy; eligible
+  // anonymous TMDB images can reuse a complete original byte buffer.
+  const image = await posterByteCache.acquire({
+    publicBrowse: isPublicBrowseMode(), request: req, targetUrl,
+    load: signal => fetchWithSafeRedirects(targetUrl, { headers, signal }, { headerTimeoutMs: TIMEOUT_MS }),
+  });
+  if (image && 'response' in image) return image.response;
+  if (image && 'upstream' in image) {
+    response = image.upstream.res;
+    finalUrl = image.upstream.finalUrl;
+  }
+  for (let attempt = 0; !response && attempt <= MAX_RETRIES; attempt++) {
     try {
       // Only bound connection/header wait here. A whole-body AbortSignal
       // timeout would cut a slow but healthy MP4/segment stream mid-transfer

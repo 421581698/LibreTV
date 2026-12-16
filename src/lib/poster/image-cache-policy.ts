@@ -1,5 +1,18 @@
 import { tmdbImageIdentity } from './image-registry';
 
+/** Exact anonymous image requests only. Never share signed, ranged or conditional requests. */
+export function publicTmdbImageRequestKey(publicBrowse: boolean, request: Request, targetUrl: string): string | undefined {
+  const source = tmdbImageIdentity(targetUrl);
+  const url = new URL(request.url);
+  if (!publicBrowse || request.method !== 'GET' || !source ||
+      url.pathname !== '/api/media-proxy' || url.searchParams.size !== 1 ||
+      url.searchParams.get('url') !== targetUrl ||
+      ['authorization','cookie','range','if-match','if-none-match','if-modified-since','if-unmodified-since','if-range'].some(name => request.headers.has(name))) return undefined;
+  if (/(?:^|,)\s*(?:no-cache|no-store|max-age=0)(?:\s*[,=]|$)/i.test(request.headers.get('cache-control') ?? '') ||
+      /no-cache/i.test(request.headers.get('pragma') ?? '')) return undefined;
+  return source.key;
+}
+
 /** Shared caching only for an already validated, explicitly public TMDB raster.
  * Preserve origin cache restrictions; never cache private, partial or negotiated
  * user-dependent content. Never change the original image bytes.
@@ -10,10 +23,8 @@ export function publicTmdbImageCacheHeaders(input: {
   const { publicBrowse, request, targetUrl, finalUrl, response } = input;
   const source = tmdbImageIdentity(targetUrl);
   const final = tmdbImageIdentity(finalUrl);
-  if (!publicBrowse || request.method !== 'GET' || !source || source.key !== final?.key ||
-      new URL(request.url).pathname !== '/api/media-proxy' ||
-      request.headers.has('authorization') || request.headers.has('cookie') ||
-      request.headers.has('range') || response.status !== 200 ||
+  if (!publicTmdbImageRequestKey(publicBrowse, request, targetUrl) || !source || source.key !== final?.key ||
+      response.status !== 200 ||
       response.headers.has('set-cookie') || !response.body) return undefined;
   const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   if (!['image/jpeg','image/png','image/webp','image/avif'].includes(contentType)) return undefined;

@@ -1,0 +1,166 @@
+import { publicTmdbImageCacheHeaders, publicTmdbImageRequestKey } from './image-cache-policy';
+
+type Upstream = { res: Response; finalUrl: string };
+type BlobRecord = { blob: Blob; refs: number };
+type Entry = { digest: string; headers: Record<string,string>; expiresAt: number };
+type Outcome = { response: Response } | { upstream: Upstream } | undefined;
+export const IMAGE_BYTE_CACHE_LIMITS = { bytes: 16*1024*1024, imageBytes: 2*1024*1024, entries: 128, pending: 4, ttlMs: 15*60_000, timeoutMs: 12_000 } as const;
+type Limits = { [K in keyof typeof IMAGE_BYTE_CACHE_LIMITS]: number };
+
+/** Separate in-process image-byte store. No disk, external storage or new service.
+ * Every cache lookup is called only after the existing route guard and DNS
+ * validation. Cached data is public, original, explicitly origin-cacheable,
+ * and immutable within its remaining freshness period.
+ */
+export class PosterByteCache {
+  private entries = new Map<string, Entry>();
+  private objects = new Map<string, BlobRecord>();
+  private pending = new Map<string, Promise<Entry | undefined>>();
+  private bytes = 0;
+  constructor(private readonly limits: Limits = IMAGE_BYTE_CACHE_LIMITS, private readonly now = Date.now) {}
+
+  private remove(key: string): void {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    const object = this.objects.get(entry.digest);
+    if (object && --object.refs === 0) {
+      this.bytes -= object.blob.size;
+      this.objects.delete(entry.digest);
+    }
+  }
+
+  private prune(): void {
+    for (const [key, entry] of this.entries) if (entry.expiresAt <= this.now()) this.remove(key);
+  }
+
+  snapshot() {
+    this.prune();
+    return { entries: this.entries.size, objects: this.objects.size, bytes: this.bytes, pending: this.pending.size };
+  }
+
+  private response(entry: Entry, state: 'memory-hit'|'coalesced'|'origin'): Response | undefined {
+    const object = this.objects.get(entry.digest);
+    const ttl = Math.floor((entry.expiresAt - this.now())/1000);
+    if (!object || ttl <= 0) return undefined;
+    return new Response(object.blob, { headers: {
+      ...entry.headers,
+      'Cache-Control': 'public, max-age='+ttl+', no-transform',
+      'Netlify-CDN-Cache-Control': 'public, durable, max-age='+ttl+', no-transform',
+      'Access-Control-Allow-Origin': '*',
+      'X-LibreTV-Image-Origin-Result': state,
+    } });
+  }
+
+  async acquire(input: {
+    publicBrowse: boolean; request: Request; targetUrl: string;
+    load: (signal: AbortSignal) => Promise<Upstream>;
+  }): Promise<Outcome> {
+    const { publicBrowse, request, targetUrl, load } = input;
+    const key = publicTmdbImageRequestKey(publicBrowse, request, targetUrl);
+    if (!key || request.signal.aborted) return undefined;
+    this.prune();
+    const cached = this.entries.get(key);
+    if (cached) {
+      const hit = this.response(cached, 'memory-hit');
+      if (hit) {
+        this.entries.delete(key);
+        this.entries.set(key,cached);
+        return { response: hit };
+      }
+      this.remove(key);
+    }
+    const existing = this.pending.get(key);
+    if (existing) {
+      const result = await existing;
+      const response = result && this.response(result, 'coalesced');
+      return response ? { response } : undefined;
+    }
+    if (this.pending.size >= this.limits.pending) return undefined;
+    let passthrough: Upstream | undefined;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.limits.timeoutMs);
+    const task = (async (): Promise<Entry | undefined> => {
+      const started = this.now();
+      try {
+        const upstream = await load(controller.signal);
+        const { res, finalUrl } = upstream;
+        const headers = publicTmdbImageCacheHeaders({ publicBrowse, request, targetUrl, finalUrl, response: res });
+        const length = Number(res.headers.get('content-length') ?? 0);
+        // Stream large, unknown-length or non-cacheable objects exactly as before.
+        // Only the owning request receives the original stream, never waiters.
+        if (!headers || !Number.isSafeInteger(length) || length <= 0 ||
+            length > this.limits.imageBytes || length > this.limits.bytes ||
+            (res.headers.has('content-encoding') && res.headers.get('content-encoding') !== 'identity')) {
+          passthrough = upstream;
+          return undefined;
+        }
+        const reader = res.body!.getReader();
+        const buffer = new ArrayBuffer(length);
+        const view = new Uint8Array(buffer);
+        let offset = 0;
+        try {
+          for (;;) {
+            const {done,value} = await reader.read();
+            if (done) break;
+            if (offset + value.byteLength > length) {
+              await reader.cancel();
+              return undefined;
+            }
+            view.set(value,offset);
+            offset += value.byteLength;
+          }
+        } finally { reader.releaseLock(); }
+        if (offset !== length || controller.signal.aborted) return undefined;
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',buffer));
+        const digest = Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+        const maxAge = Number(/max-age=(\d+)/.exec(headers['Cache-Control'])?.[1] ?? 0);
+        const expiresAt = Math.min(started + maxAge*1000, started + this.limits.ttlMs);
+        if (expiresAt - this.now() < 1000) return undefined;
+        this.prune();
+        this.remove(key);
+        while (this.entries.size >= this.limits.entries ||
+            this.bytes + (this.objects.has(digest) ? 0 : length) > this.limits.bytes) {
+          const oldest = this.entries.keys().next().value;
+          if (oldest === undefined) return undefined;
+          this.remove(oldest);
+        }
+        let object = this.objects.get(digest);
+        const contentType = res.headers.get('content-type')!;
+        if (!object) {
+          object = {blob:new Blob([buffer]),refs:0};
+          this.objects.set(digest,object);
+          this.bytes += object.blob.size;
+        }
+        object.refs++;
+        const entry = {digest,expiresAt,headers:{...headers,'Content-Type':contentType}};
+        for (const name of ['etag','last-modified']) {
+          const value = res.headers.get(name);
+          if (value) entry.headers = {...entry.headers,[name]:value};
+        }
+        this.entries.set(key,entry);
+        return entry;
+      } catch {
+        // An incomplete body or rejected fetch is never stored. The existing
+        // proxy can retry independently with its normal stream semantics.
+        return undefined;
+      }
+    })().finally(() => {
+      clearTimeout(timeout);
+      this.pending.delete(key);
+    });
+    this.pending.set(key,task);
+    const result = await task;
+    if (passthrough) {
+      // Only the passthrough owner controls this upstream after the shared
+      // header phase. Do not let one waiter cancel other consumers.
+      if (request.signal.aborted) controller.abort();
+      else request.signal.addEventListener('abort',()=>controller.abort(),{once:true});
+      return {upstream:passthrough};
+    }
+    const response = result && this.response(result,'origin');
+    return response ? {response} : undefined;
+  }
+}
+
+export const posterByteCache = new PosterByteCache();
