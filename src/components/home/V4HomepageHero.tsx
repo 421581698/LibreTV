@@ -12,7 +12,7 @@ const AUTOPLAY_INTERVAL = 6_000;
 const MANUAL_PAUSE = 9_000;
 const SWIPE_THRESHOLD = 42;
 
-export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void }) {
+export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem, type: 'movie' | 'tv') => void }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [manualPause, setManualPause] = useState(false);
   const pointerStartX = useRef<number | null>(null);
@@ -103,7 +103,7 @@ export function V4HomepageHero({ onPick }: { onPick: (item: DoubanItem) => void 
               {Number(slide.rating) > 0 ? <span>★ {slide.rating}</span> : null}
             </div>
             <div className="v4-hero-actions v4-apple-actions">
-              <button type="button" className="v4-hero-primary" aria-label={`查看详情：${slide.title}`} onClick={() => onPick(slide)}>
+              <button type="button" className="v4-hero-primary" aria-label={`查看详情：${slide.title}`} onClick={() => onPick(slide, 'movie')}>
                 查看详情
               </button>
               <span className="v4-hero-plus" aria-hidden="true">+</span>

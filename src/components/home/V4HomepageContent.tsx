@@ -14,7 +14,7 @@ import { formatTime } from '@/lib/utils';
 const CONTINUE_LIMIT = 8;
 const RAIL_LIMIT = 10;
 
-export function V4HomepageContent({ onPick }: { onPick: (item: DoubanItem) => void }) {
+export function V4HomepageContent({ onPick }: { onPick: (item: DoubanItem, type: 'movie' | 'tv') => void }) {
   const imageProxyMode = useAppStore((s) => s.imageProxyMode);
   const customImageProxy = useAppStore((s) => s.customImageProxy);
   const history = useLiveQuery(
@@ -114,7 +114,7 @@ function HomepagePosterRail({
   items: DoubanItem[];
   loading: boolean;
   error: boolean;
-  onPick: (item: DoubanItem) => void;
+  onPick: (item: DoubanItem, type: 'movie' | 'tv') => void;
   imageProxyMode: ReturnType<typeof useAppStore.getState>['imageProxyMode'];
   customImageProxy: string;
 }) {
@@ -134,7 +134,7 @@ function HomepagePosterRail({
       ) : items.length > 0 ? (
         <div className="v4-apple-rail" aria-label={`${title}，可横向滑动`}>
           {items.map((item, index) => (
-            <button className="v4-apple-poster-card" key={item.id} type="button" onClick={() => onPick(item)}>
+            <button className="v4-apple-poster-card" key={item.id} type="button" onClick={() => onPick(item, id === 'apple-tv-top10' ? 'tv' : 'movie')}>
               <span className="v4-apple-poster-art">
                 <SmartImage
                   asset={fromTmdbItem(item)}

@@ -1,5 +1,7 @@
 'use client';
 
+import { buildPosterDetailParams } from '@/lib/ipad-edition/detail-route-identity';
+
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -79,17 +81,9 @@ function HomeContent() {
     router.push('/detail?' + params.toString());
   };
   
-  const handleHomepagePick = (movie: DoubanItem) => {
-    // 首页推荐来自 TMDB：进入详情只传递元数据 ID，不触发 CMS 点播源搜索。
-    const params = new URLSearchParams({
-      tmdbId: movie.id,
-      tmdbType: movie.isTv ? 'tv' : 'movie',
-      title: movie.title,
-      pic: movie.cover,
-      rating: movie.rating || '',
-      backdrop: movie.backdrop || '',
-    });
-    router.push('/ipad-edition/detail?' + params.toString());
+  const handleHomepagePick = (movie: DoubanItem, type: 'movie' | 'tv') => {
+    const params = buildPosterDetailParams(movie, { provider: 'tmdb', type });
+    if (params) router.push('/ipad-edition/detail?' + params.toString());
   };
 
   const openedFridayDetailRef = useRef<string | null>(null);

@@ -846,14 +846,22 @@ describe('poster → metadata detail → explicit playback flow', () => {
   const watchRoute = source('src/app/watch/page.tsx');
 
   it('opens each TMDB poster directly into its own detail page without searching CMS sources', () => {
-    const handlerStart = ipadHome.indexOf('const handleHomepagePick = (movie: DoubanItem) => {');
+    const handlerStart = ipadHome.indexOf('const handleHomepagePick = (movie: DoubanItem, type:');
     const handlerEnd = ipadHome.indexOf('const openedFridayDetailRef', handlerStart);
     const handler = ipadHome.slice(handlerStart, handlerEnd);
     expect(handler).toContain("router.push('/ipad-edition/detail?' + params.toString())");
-    expect(handler).toContain('tmdbId: movie.id');
-    expect(handler).toContain("tmdbType: movie.isTv ? 'tv' : 'movie'");
+    expect(handler).toContain("buildPosterDetailParams(movie, { provider: 'tmdb', type })");
     expect(handler).not.toContain('api.search');
-    expect(detailRoute).toContain('/^\\d{1,12}$/');
+    expect(detailRoute).toContain('parseDetailIdentity(params)');
+    const identity = source('src/lib/ipad-edition/detail-route-identity.ts');
+    expect(identity).toContain('/^[1-9]\\d{0,11}$/');
+    expect(source('src/components/home/V4HomepageHero.tsx')).toContain("onPick(slide, 'movie')");
+    expect(source('src/components/home/V4HomepageContent.tsx')).toContain("onPick(item, id === 'apple-tv-top10' ? 'tv' : 'movie')");
+    const v4 = source('src/components/home/V4SpatialScreen.tsx');
+    expect(v4).toContain('buildPosterDetailParams(movie, origin)');
+    expect(v4).not.toContain('api.search(movie.title, selectedSources, yellowFilter)');
+    expect(v4).toContain('catalogueIdFromFavorite(item.sourceKey, item.vodId)');
+    expect(v4).toContain('buildCoreFavoriteDetailUrl(item)');
     expect(tmdbDetail).toContain("fetch('/api/tmdb/details?'");
   });
 

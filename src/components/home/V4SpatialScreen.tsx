@@ -17,6 +17,9 @@ import { isInDisabledSubscription, isSourceDisabled, resolveSource, useAppStore 
 import type { DoubanItem, SearchResultItem, SourceConfig } from '@/lib/types';
 import { api } from '@/lib/client-api';
 import { fromTmdbItem } from '@/lib/poster';
+import { buildPosterDetailParams, type PosterOrigin } from '@/lib/ipad-edition/detail-route-identity';
+import { catalogueIdFromFavorite } from '@/core/state/catalogue-id';
+import { buildCoreFavoriteDetailUrl } from '@/core/state/saved-media';
 import { collectorFetch } from '@/lib/collector-browser-config';
 import { validateSourceUrl } from '@/lib/utils';
 import { formatTime } from '@/lib/utils';
@@ -36,12 +39,6 @@ const COPY: Record<Screen, { eyebrow: string; title: string; subtitle: string }>
 export function V4SpatialScreen({ screen }: { screen: Screen }) {
   const copy = COPY[screen];
   const router = useRouter();
-  const selectedKeys = useAppStore((s) => s.selectedKeys);
-  const customAPIs = useAppStore((s) => s.customAPIs);
-  const envSources = useAppStore((s) => s.envSources);
-  const yellowFilter = useAppStore((s) => s.yellowFilter);
-  const sourceHealth = useAppStore((s) => s.sourceHealth);
-  const subscriptions = useAppStore((s) => s.subscriptions);
   const [playbackError, setPlaybackError] = useState('');
   const openDetail = (item: SearchResultItem, extra?: { rating?: string; poster?: string }) => {
     const params = new URLSearchParams({ source: item.sourceKey, id: item.vodId, title: item.name, sourceName: item.sourceName });
@@ -50,32 +47,14 @@ export function V4SpatialScreen({ screen }: { screen: Screen }) {
     if (item.sourceUrl) params.set('sourceUrl', item.sourceUrl);
     router.push('/detail?' + params.toString());
   };
-  const selectedSources = selectedKeys
-    .map((key) => resolveSource({ customAPIs, envSources }, key))
-    .filter((source): source is SourceConfig => Boolean(
-      source && validateSourceUrl(source.url) &&
-      !isSourceDisabled({ sourceHealth }, source.key) &&
-      !isInDisabledSubscription({ subscriptions }, source.key)
-    ));
-  const openRecommendation = async (movie: DoubanItem) => {
+  const openRecommendation = (movie: DoubanItem, origin: PosterOrigin) => {
     setPlaybackError('');
-    if (selectedSources.length === 0) {
-      setPlaybackError('请先在设置中启用至少一个可用点播源。');
+    const params = buildPosterDetailParams(movie, origin);
+    if (!params) {
+      setPlaybackError('无法识别这张海报的资料编号，请稍后重试。');
       return;
     }
-    try {
-      const response = await api.search(movie.title, selectedSources, yellowFilter);
-      const normalize = (value: string) => value.replace(/[\s\p{P}\p{S}]/gu, '').toLocaleLowerCase();
-      const target = normalize(movie.title);
-      const match = response.list.find((entry) => normalize(entry.name) === target);
-      if (!match) {
-        setPlaybackError('暂未在已启用的点播源中找到《' + movie.title + '》的准确资源，请更换点播源后重试。');
-        return;
-      }
-      openDetail(match, { rating: movie.rating, poster: movie.cover });
-    } catch (error) {
-      setPlaybackError(error instanceof Error ? error.message : '获取影片详情失败，请稍后重试。');
-    }
+    router.push('/ipad-edition/detail?' + params.toString());
   };
   return (
     <div className="v4-spatial-screen min-h-screen" data-screen={screen}>
@@ -144,7 +123,7 @@ const CATALOG_TAGS: Record<CatalogCategory, string[]> = {
   overseas: ['热门', '最新', '高分'],
 };
 
-function CatalogScreen({ category, onPick }: { category: CatalogCategory; onPick: (item: DoubanItem) => void }) {
+function CatalogScreen({ category, onPick }: { category: CatalogCategory; onPick: (item: DoubanItem, origin: PosterOrigin) => void }) {
   const tags = CATALOG_TAGS[category];
   const [tag, setTag] = useState(tags[0]);
   const type = category === 'movie' ? 'movie' : 'tv';
@@ -197,19 +176,19 @@ function CatalogScreen({ category, onPick }: { category: CatalogCategory; onPick
         <div className="v4-spatial-empty">该分类暂无推荐内容。</div>
       ) : (
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
-          {items.map((item) => <button key={item.id} type="button" onClick={() => onPick(item)} className="group min-w-0 overflow-hidden rounded-xl text-left"><div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-chip"><SmartImage asset={fromTmdbItem(item)} url={item.cover} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title} className="absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-105" /></div><strong className="mt-2 block line-clamp-2 text-xs text-content">{item.title}</strong><span className="mt-1 block text-[10px] text-faint">{item.rating ? '★ ' + item.rating : 'TMDB'}</span></button>)}
+          {items.map((item) => <button key={item.id} type="button" onClick={() => onPick(item, { provider: 'tmdb', type })} className="group min-w-0 overflow-hidden rounded-xl text-left"><div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-chip"><SmartImage asset={fromTmdbItem(item)} url={item.cover} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title} className="absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-105" /></div><strong className="mt-2 block line-clamp-2 text-xs text-content">{item.title}</strong><span className="mt-1 block text-[10px] text-faint">{item.rating ? '★ ' + item.rating : 'TMDB'}</span></button>)}
         </div>
       )}
     </section>
   );
 }
 
-function AnimeScreen({ onPick }: { onPick: (item: DoubanItem) => void }) {
+function AnimeScreen({ onPick }: { onPick: (item: DoubanItem, origin: PosterOrigin) => void }) {
   return (
     <>
       <section className="v4-spatial-panel v4-anime-feature">
         <div className="v4-spatial-panel-head"><h2>每日放送</h2><span>Bangumi · 当季日历</span></div>
-        <AnimeRecommendationSection onPick={onPick} />
+        <AnimeRecommendationSection onPick={(item) => onPick(item, { provider: 'bangumi' })} />
       </section>
       <p className="v4-spatial-footnote">新番数据来自现有 Bangumi 日历接口；无数据时显示空状态，不使用示例海报填充。</p>
     </>
@@ -410,7 +389,9 @@ function MeFavoriteCard({ item }: { item: FavoriteEntry }) {
   if (item.pic) params.set('pic', item.pic);
   const sourceUrl = source?.url ?? item.sourceUrl;
   if (sourceUrl) params.set('sourceUrl', sourceUrl);
-  const href = '/detail?' + params.toString();
+  const href = catalogueIdFromFavorite(item.sourceKey, item.vodId)
+    ? buildCoreFavoriteDetailUrl(item)
+    : '/detail?' + params.toString();
   return (
     <article className="v4-me-history-card relative">
       <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
