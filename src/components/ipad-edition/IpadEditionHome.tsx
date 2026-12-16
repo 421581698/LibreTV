@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { homeTrendingQueryOptions } from '@/lib/ipad-edition/home-trending-query';
 import { IpadEditionHero } from '@/components/ipad-edition/IpadEditionHero';
 import { PosterRenderer } from '@/components/ipad-edition/PosterRenderer';
 import { useAppStore } from '@/lib/store';
@@ -37,21 +38,6 @@ function mergeLatestRegionalReleases(usItems: DoubanItem[], cnItems: DoubanItem[
     (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '') ||
     a.title.localeCompare(b.title, 'zh-CN'),
   );
-}
-
-interface HomeTrendingResponse {
-  movies: DoubanItem[];
-  series: DoubanItem[];
-  source: 'tmdb';
-  updatedAt: string;
-  stale: boolean;
-}
-
-async function fetchHomeTrending(signal?: AbortSignal): Promise<HomeTrendingResponse> {
-  // Respect the server's public/private cache policy while revalidating on demand.
-  const response = await fetch('/api/ipad-edition/trending', { signal, cache: 'no-cache' });
-  if (!response.ok) throw new Error('当前热榜暂时不可用');
-  return response.json() as Promise<HomeTrendingResponse>;
 }
 
 export function IpadEditionHome() {
@@ -95,13 +81,10 @@ export function IpadEditionHome() {
   // Automatic background polling: keep previously fetched posters visible
   // while refreshing the rankings. TMDB remains the poster/metadata provider.
   const trending = useQuery({
-    queryKey: ['ipad-edition-home-trending'],
-    queryFn: ({ signal }) => fetchHomeTrending(signal),
-    staleTime: 15 * 60_000,
+    ...homeTrendingQueryOptions(),
     refetchInterval: 15 * 60_000,
     refetchOnWindowFocus: true,
     placeholderData: (previous) => previous,
-    retry: 1,
   });
 
   // Existing TMDB discovery remains a fallback for failed or empty ranking

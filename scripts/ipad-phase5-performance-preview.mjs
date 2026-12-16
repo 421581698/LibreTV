@@ -25,12 +25,15 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   const page = await browser.newPage({ viewport: { width: 1194, height: 834 },
     deviceScaleFactor: 2, reducedMotion: 'no-preference' });
-  const requests = { featured: 0, secondary: 0, image: 0 };
+  const requests = { featured: 0, secondary: 0, trending: 0, image: 0, script: 0, stylesheet: 0 };
   const images = new Map();
   page.on('request', request => {
     // Only count; never serialize full paths/query strings or external identifiers.
     let path;
     try { path = new URL(request.url()).pathname; } catch { return; }
+    if (path === '/api/ipad-edition/trending') requests.trending++;
+    if (request.resourceType() === 'script') requests.script++;
+    if (request.resourceType() === 'stylesheet') requests.stylesheet++;
     if (path.startsWith('/api/tmdb/') || path.startsWith('/api/bangumi/')) {
       if (path.includes('discover')) requests.featured++;
       else requests.secondary++;
@@ -65,7 +68,23 @@ try {
   const begin = now();
   await page.goto(base + '/ipad-edition', { waitUntil: 'domcontentloaded', timeout: 40000 });
   await page.locator('.ipad-edition__cinema-hero').waitFor({ state: 'visible', timeout: 20000 });
+  // Layout visibility is not real catalogue or artwork readiness.
   report.navigation.domHeroVisibleMs = now() - begin;
+  report.navigation.heroAndFirstPosterReadyMs = null;
+  try {
+    const ready = await page.waitForFunction(() => {
+      const hero = document.querySelector('.ipad-edition__cinema-hero:not(.ipad-edition__cinema-hero--empty)');
+      const poster = document.querySelector('#ipad-popular-movies .ipad-edition__poster-card img');
+      const artwork = hero?.querySelector('.ipad-edition__cinema-hero-media img');
+      const decoded = img => img instanceof HTMLImageElement && img.complete &&
+        img.naturalWidth > 0 && img.dataset.cinemaImageTier !== 'placeholder';
+      return decoded(artwork) && decoded(poster) ? Math.round(performance.now()) : false;
+    }, undefined, { timeout: 20000 });
+    report.navigation.heroAndFirstPosterReadyMs = await ready.jsonValue();
+    await ready.dispose();
+  } catch {
+    report.metricsMissing.push('heroAndFirstPosterReadyMs');
+  }
   await page.waitForTimeout(1200);
   const first = await page.evaluate(() => {
     const paints = performance.getEntriesByType('paint');
@@ -88,6 +107,21 @@ try {
     throw new Error('Home layout or deferred anchor missing');
   report.paint = first;
   report.requests.beforeScroll = { ...requests };
+  // Browser transfer bytes for same-origin resources only; cross-origin timing
+  // can be unavailable without Timing-Allow-Origin. Never expose asset URLs.
+  report.requests.sameOriginAssetsBeforeScroll = await page.evaluate(() => {
+    const totals = { js: { count: 0, transferBytes: 0, encodedBodyBytes: 0 }, css: { count: 0, transferBytes: 0, encodedBodyBytes: 0 } };
+    for (const entry of performance.getEntriesByType('resource')) {
+      const url = new URL(entry.name, location.href);
+      if (url.origin !== location.origin) continue;
+      const bucket = url.pathname.endsWith('.js') ? totals.js : url.pathname.endsWith('.css') ? totals.css : null;
+      if (!bucket) continue;
+      bucket.count++;
+      bucket.transferBytes += entry.transferSize;
+      bucket.encodedBodyBytes += entry.encodedBodySize;
+    }
+    return totals;
+  });
   await page.locator('#ipad-new-releases').scrollIntoViewIfNeeded();
   await page.waitForTimeout(1400);
   report.requests.afterScroll = { ...requests };

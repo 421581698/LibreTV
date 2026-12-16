@@ -3,13 +3,20 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const home = readFileSync(resolve(process.cwd(), 'src/components/ipad-edition/IpadEditionHome.tsx'), 'utf8');
+const search = readFileSync(resolve(process.cwd(), 'src/app/ipad-edition/search/page.tsx'), 'utf8');
+const trending = readFileSync(resolve(process.cwd(), 'src/lib/ipad-edition/home-trending-query.ts'), 'utf8');
 const image = readFileSync(resolve(process.cwd(), 'src/components/smart-image.tsx'), 'utf8');
 const shell = readFileSync(resolve(process.cwd(), 'src/components/ipad-edition/IpadEditionShell.tsx'), 'utf8');
 const optics = readFileSync(resolve(process.cwd(), 'src/components/friday/FridayNativeOptics.tsx'), 'utf8');
 
 describe('P5 iPad homepage and Friday no-regression contracts', () => {
   it('keeps the current trending query primary and stages non-critical content, without changing visible labels', () => {
-    expect(home).toContain("queryKey: ['ipad-edition-home-trending']");
+    expect(home).toContain('...homeTrendingQueryOptions()');
+    expect(search).toContain('...homeTrendingQueryOptions()');
+    expect(search).toContain('enabled: phone === false && browsingCategories');
+    expect(search).not.toContain("fetch('/api/ipad-edition/trending'");
+    expect(trending).toContain("queryKey: ['ipad-edition-home-trending']");
+    expect(trending).toContain("staleTime: 15 * 60_000");
     expect(home).toContain("queryKey: ['ipad-edition-home-featured', 'GLOBAL']");
     expect(home).not.toContain('fetchRegionalMovieSearch');
     expect(home).toContain('enabled: secondaryVisible');

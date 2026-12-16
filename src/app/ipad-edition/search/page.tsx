@@ -1,6 +1,8 @@
 'use client';
 
 import './search.css';
+import { useQuery } from '@tanstack/react-query';
+import { homeTrendingQueryOptions } from '@/lib/ipad-edition/home-trending-query';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PosterRenderer } from '@/components/ipad-edition/PosterRenderer';
@@ -26,13 +28,11 @@ function IpadSearchContent() {
   const [scrolled, setScrolled] = useState(false);
   const composing = useRef(false);
   const [genreItems, setGenreItems] = useState<Record<number, DoubanItem[]>>({});
-  const [popular, setPopular] = useState<DoubanItem[]>([]);
-  useEffect(() => {
-    if (phone !== false || !browsingCategories) return;
-    const controller = new AbortController();
-    void fetch('/api/ipad-edition/trending', { signal: controller.signal }).then(r => r.ok ? r.json() : null).then((data: { movies?: DoubanItem[] } | null) => { if (!controller.signal.aborted && Array.isArray(data?.movies)) setPopular(data.movies.filter(item => item.cover).slice(0, 8)); }).catch(() => {});
-    return () => controller.abort();
-  }, [phone, browsingCategories]);
+  const trending = useQuery({
+    ...homeTrendingQueryOptions(),
+    enabled: phone === false && browsingCategories,
+  });
+  const popular = (trending.data?.movies ?? []).filter(item => item.cover).slice(0, 8);
   const [genre, setGenre] = useState<number | null>(null);
   const [genreLoading, setGenreLoading] = useState(false);
   const { openPoster, error: posterError } = useIpadEditionPosterNavigation();
