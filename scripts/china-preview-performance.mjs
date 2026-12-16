@@ -76,6 +76,9 @@ async function browserSample(page, origin) {
     const response = await page.goto(origin+'/ipad-edition',{waitUntil:'domcontentloaded',timeout:40000});
     if (!response?.ok() || new URL(page.url()).origin !== origin || new URL(page.url()).pathname.replace(/\/$/,'') !== '/ipad-edition') throw new Error('Wrong route');
     result.status = response.status();
+    const html=await response.text();
+    result.serverCatalogue=html.includes('data-server-catalogue="true"')&&html.includes('data-poster-url=');
+    result.serverCataloguePosterCount=(html.match(/data-poster-url="/g)||[]).length;
     try {
       const ready = await page.waitForFunction(() => {
         const hero = document.querySelector('.ipad-edition__cinema-hero:not(.ipad-edition__cinema-hero--empty)');

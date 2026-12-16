@@ -37,7 +37,7 @@ try{
   page.on('response',response=>{
     try{
       const u=new URL(response.url());
-      if(u.origin===origin&&/^\/api\/(tmdb\/details|bangumi\/subject|search|status)(\/|$)/.test(u.pathname))
+      if(u.origin===origin&&/^\/api\/(tmdb\/details|tmdb\/search|bangumi\/subject|search|status)(\/|$)/.test(u.pathname))
         report.apiOutcomes.push({phase,path:u.pathname,status:response.status(),retryAfter:response.headers()['retry-after']??null,metadataTransport:response.headers()['x-libretv-metadata-transport']??null,localBackpressure:response.headers()['x-libretv-metadata-backpressure']??null,stale:response.headers()['x-libretv-metadata-stale']==='true',partial:response.headers()['x-libretv-metadata-partial']==='true'});
     }catch{}
   });
@@ -120,8 +120,13 @@ try{
       const identityOk=provider==='tmdb'?Boolean(params.get('tmdbId')&&params.get('tmdbType')===type&&!params.has('bangumiId')):Boolean(params.get('bangumiId')&&!params.has('tmdbId'));
       await measure(label,'.ipad-cinema-hero__poster,.ipad-cinema-hero__image');
       const item=report.pages.at(-1);
+      if(provider==='bangumi'&&item.ready){
+        // Auxiliary data is independent; do not turn a successful core
+        // detail page into a false claim of complete credits.
+        await page.waitForFunction(()=>document.querySelector('[aria-label="动漫角色"]')&&document.querySelector('[aria-label="关联作品"]'),undefined,{timeout:5000}).catch(()=>{});
+      }
       item.identityOk=identityOk;
-      item.metadata=await page.evaluate(()=>({detail:Boolean(document.querySelector('[data-ipad-detail-page="true"]')),info:Boolean(document.querySelector('.ipad-cinema-info')),overview:Boolean(document.querySelector('.ipad-cinema-overview')),cast:Boolean(document.querySelector('.ipad-cinema-hero-credits')),playButton:Boolean(document.querySelector('.ipad-cinema-play'))}));
+      item.metadata=await page.evaluate(()=>({nativeCharacters:Boolean(document.querySelector('[aria-label="动漫角色"]')),nativeRelations:Boolean(document.querySelector('[aria-label="关联作品"]')),nativeEpisodes:Boolean(document.querySelector('[aria-label="剧集资料"]')),detail:Boolean(document.querySelector('[data-ipad-detail-page="true"]')),info:Boolean(document.querySelector('.ipad-cinema-info')),overview:Boolean(document.querySelector('.ipad-cinema-overview')),cast:Boolean(document.querySelector('.ipad-cinema-hero-credits')),playButton:Boolean(document.querySelector('.ipad-cinema-play'))}));
       item.titleContextPresent=Boolean(expectedTitle&&params.get('title')===expectedTitle);
       item.ready=item.ready&&item.identityOk&&item.titleContextPresent&&item.metadata.detail&&item.metadata.info&&item.metadata.playButton;
     }catch{report.pages.push({page:label,ready:false,images:[],reason:'detail navigation or metadata unavailable'});}
@@ -166,8 +171,17 @@ try{
   if(title){
     phase='search-results';
     await page.getByRole('textbox',{name:'搜索影视内容'}).fill(title);
+    const searchStart=Date.now();
     await page.locator('.ipad-search-submit').click();
     await measure('search-results','.ipad-edition__result-card img');
+    report.platformSearch={elapsedMs:Date.now()-searchStart,ready:report.pages.at(-1)?.ready===true,catalogueResults:await page.locator('[data-catalogue-result="tmdb"]').count()};
+    if(report.platformSearch.catalogueResults>0){
+      const card=page.locator('[data-catalogue-result="tmdb"]').first();
+      const expected=(await card.locator('small').textContent())?.includes('电视剧')?'tv':'movie';
+      await checkDetail('detail-platform-search','[data-catalogue-result="tmdb"]','tmdb',expected);
+    }
+    report.thirdPartyPlayback={status:'NOT_REQUIRED_FOR_NETWORK_SCOPE',reason:'user-configured authorized source'};
+
   }
   phase='collection-movie';
   await page.goto(origin+'/ipad-edition/movies',{waitUntil:'domcontentloaded',timeout:25000});
@@ -219,5 +233,5 @@ try{
 finally{
   await browser?.close();
   await writeFile(join(out,'poster-browser-paths.json'),JSON.stringify(report,null,2));
-  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length,identityOk:p.identityOk,metadata:p.metadata,diagnostics:p.diagnostics,reason:p.reason})),summary:report.summary,favoriteRoundTrip:report.favoriteRoundTrip,failedRequests:report.requests.filter(r=>!r.ok).map(r=>({phase:r.phase,route:r.route,status:r.status,error:r.error,rendition:r.rendition})),manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
+  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length,identityOk:p.identityOk,metadata:p.metadata,diagnostics:p.diagnostics,reason:p.reason})),summary:report.summary,platformSearch:report.platformSearch,thirdPartyPlayback:report.thirdPartyPlayback,favoriteRoundTrip:report.favoriteRoundTrip,failedRequests:report.requests.filter(r=>!r.ok).map(r=>({phase:r.phase,route:r.route,status:r.status,error:r.error,rendition:r.rendition})),manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
 }

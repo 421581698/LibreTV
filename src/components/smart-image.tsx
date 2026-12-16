@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { SeededArtworkReadyContext } from '@/components/ipad-edition/SeededArtworkReadyContext';
 import { buildImageCandidates } from '@/lib/utils';
 import { preferOriginalCinemaImage } from '@/lib/ipad-edition/cinema-artwork-policy';
 import type { PosterAsset } from '@/lib/poster';
@@ -89,6 +90,7 @@ export function SmartImage({
   minimumWidth,
   expectedOrientation,
 }: SmartImageProps) {
+  const seededArtworkReady=useContext(SeededArtworkReadyContext);
   const sourceUrl = asset?.originalUrl ?? url;
   const manuallySelected = useAppStore(s => s.imageProxyModeTouched);
   const candidates = useMemo(() => {
@@ -96,12 +98,12 @@ export function SmartImage({
     // Only the existing untouched setting on public iPad artwork is eligible.
     // Do not switch a mounted image when the plan or timing observations change.
     const automatic = process.env.PUBLIC_BROWSE_MODE === 'true' && preferNativeImage &&
-      !manuallySelected && mode !== 'custom' && useAppStore.persist?.hasHydrated();
+      !manuallySelected && mode !== 'custom' && seededArtworkReady !== false && useAppStore.persist?.hasHydrated();
     const primary = automatic ? preferAutomaticPosterPath(original) : preferObservedPosterPath(original, mode);
     const fallback = [...new Set(preferOriginalCinemaImage(buildImageCandidates(fallbackUrl, mode, customProxy), fallbackUrl, mode, preferNativeImage))]
       .filter(candidate => !primary.includes(candidate));
     return [...primary, ...fallback];
-  }, [sourceUrl, fallbackUrl, mode, customProxy, preferNativeImage, manuallySelected]);
+  }, [sourceUrl, fallbackUrl, mode, customProxy, preferNativeImage, manuallySelected, seededArtworkReady]);
   const hdrCandidates = useMemo(
     () => preferOriginalCinemaImage(buildImageCandidates(hdrUrl, mode, customProxy), hdrUrl, mode, preferNativeImage),
     [hdrUrl, mode, customProxy, preferNativeImage],
@@ -127,7 +129,7 @@ export function SmartImage({
     if (measureNaturalSize) setNaturalSize(null);
   }, [sourceUrl, fallbackUrl, hdrUrl, mode, customProxy, preferNativeImage, supportsHdr, measureNaturalSize, minimumWidth, expectedOrientation, manuallySelected]);
 
-  if (!src) return null;
+  if (seededArtworkReady === false || !src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img

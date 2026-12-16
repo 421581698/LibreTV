@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { nativeVoiceCast, type BangumiPart, type NativePart } from '@/lib/ipad-edition/bangumi-native';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { fromBangumiMedia } from '@/core/adapters/bangumi';
 import { resolveMedia } from '@/core/media/resolve-media';
@@ -26,6 +28,16 @@ type BangumiSubject = {
   infobox?: { key?: string; value?: unknown }[];
 };
 
+function useBangumiPart(id:string,part:BangumiPart,enabled:boolean){
+  return useQuery({queryKey:['bangumi-subject-part',id,part],enabled,staleTime:60*60_000,retry:false,queryFn:async({signal})=>{
+    const response=await fetch('/api/bangumi/subject?'+new URLSearchParams({id,part}),{signal});
+    if(!response.ok)throw Error('Bangumi 辅助资料暂不可用');
+    const value=await response.json() as NativePart;
+    if(value.subjectId!==Number(id)||value.part!==part||!Array.isArray(value.items))throw Error('Bangumi 辅助资料身份不一致');
+    return value;
+  }});
+}
+
 export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: {
   id: string;
   titleFallback: string;
@@ -44,6 +56,12 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const customImageProxy = useAppStore((state) => state.customImageProxy);
   const qualityMap = useAppStore((state) => state.qualityMap);
   const [subject, setSubject] = useState<BangumiSubject | null>(null);
+  const nativeEnabled=subject?.id===Number(id);
+  const characters=useBangumiPart(id,'characters',nativeEnabled);
+  const persons=useBangumiPart(id,'persons',nativeEnabled);
+  const relations=useBangumiPart(id,'relations',nativeEnabled);
+  const episodes=useBangumiPart(id,'episodes',nativeEnabled);
+  const voiceCast=useMemo(()=>nativeVoiceCast(characters.data?.items??[]),[characters.data]);
   const coreType = /剧场版|电影|movie|film/i.test(subject?.platform || '') ? 'movie' : 'tv';
   const coreMedia = useMemo(() => subject ? fromBangumiMedia(subject,id,coreType) : null, [subject,id,coreType]);
   const coreDisplay = useMemo(() => coreMedia ? resolveMedia(coreMedia,titleFallback) : null, [coreMedia,titleFallback]);
@@ -199,6 +217,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   };
 
   const title = coreDisplay?.title || titleFallback;
+  const directors=(persons.data?.items??[]).filter(person=>/^(导演|監督|监督|Director)$/i.test(person.role??'')).map(person=>person.name);
   const poster = tmdbArtwork?.poster || subject?.images?.large || subject?.images?.common || subject?.images?.medium || posterFallback;
   const year = subject?.date?.slice(0, 4) || '';
   const tags = (subject?.tags || []).slice(0, 16).map((tag) => tag.name).filter((tag): tag is string => Boolean(tag));
@@ -223,6 +242,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         </>
       }
       overview={subject.summary || undefined}
+      credits={directors.length?<p><span>导演</span>{directors.join('、')}</p>:undefined}
       actions={
         <>
           <button type="button" onClick={() => void startPlayback()} disabled={starting} className="ipad-cinema-play">
@@ -242,7 +262,7 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         </dl>
       </section>
       <IpadCinemaCastRow
-        actors={(tmdbArtwork?.cast || []).map((actor) => ({
+        actors={voiceCast.length?voiceCast:(tmdbArtwork?.cast || []).map((actor) => ({
           id: actor.id,
           name: actor.name,
           role: actor.character,
@@ -251,6 +271,13 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         imageMode={imageProxyMode}
         customImageProxy={customImageProxy}
       />
+      <IpadCinemaCastRow heading="动漫角色" actors={characters.data?.items??[]} imageMode={imageProxyMode} customImageProxy={customImageProxy} />
+      <IpadCinemaCastRow heading="制作人员" actors={persons.data?.items??[]} imageMode={imageProxyMode} customImageProxy={customImageProxy} />
+      <IpadCinemaCastRow heading="关联作品" actors={relations.data?.items??[]} imageMode={imageProxyMode} customImageProxy={customImageProxy} onSelect={(relatedId)=>{
+        const work=relations.data?.items.find(item=>item.id===relatedId);
+        if(work)router.push('/ipad-edition/detail?'+new URLSearchParams({bangumiId:String(work.id),title:work.name,...(work.imageUrl?{pic:work.imageUrl}:{})}).toString());
+      }} />
+      {episodes.data?.items.length ? <section className="ipad-cinema-info" aria-label="剧集资料"><h2>剧集资料</h2><dl>{episodes.data.items.map(episode=><div key={episode.id}><dt>{episode.sort!==undefined?'第 '+episode.sort+' 集':'剧集'}{episode.airdate?' · '+episode.airdate:''}</dt><dd>{episode.name||'暂无标题'}</dd></div>)}</dl>{typeof episodes.data.total==='number'&&episodes.data.total>episodes.data.items.length?<p>已展示 {episodes.data.items.length} / {episodes.data.total} 集资料</p>:null}</section>:null}
       {tags.length ? (
         <section className="ipad-cinema-tags ipad-cinema-section">
           <h2>作品标签</h2>

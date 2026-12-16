@@ -11,11 +11,13 @@ export type IpadCinemaCastMember = {
 
 export function IpadCinemaCastRow({
   actors,
+  heading = '演员阵容',
   imageMode,
   customImageProxy,
   onSelect,
 }: {
   actors: IpadCinemaCastMember[];
+  heading?: string;
   imageMode: 'direct' | 'proxy' | 'custom';
   customImageProxy?: string;
   onSelect?: (personId: number) => void;
@@ -23,8 +25,8 @@ export function IpadCinemaCastRow({
   if (!actors.length) return null;
 
   return (
-    <section className="ipad-cinema-cast ipad-cinema-section" aria-label="演员阵容">
-      <h2>演员阵容</h2>
+    <section className="ipad-cinema-cast ipad-cinema-section" aria-label={heading}>
+      <h2>{heading}</h2>
       <div className="ipad-cinema-cast__rail" role="list">
         {actors.map((actor) => {
           const content = (

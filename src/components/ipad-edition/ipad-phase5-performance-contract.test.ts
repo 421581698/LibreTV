@@ -19,6 +19,10 @@ describe('P5 iPad homepage and Friday no-regression contracts', () => {
     expect(trending).toContain("staleTime: 15 * 60_000");
     const page = readFileSync(resolve(process.cwd(), 'src/app/ipad-edition/page.tsx'), 'utf8');
     expect(page).toContain("process.env.PUBLIC_BROWSE_MODE === 'true'");
+    expect(page).toContain('export const revalidate = 900');
+    expect(page).toContain('initialTrending={initialTrending}');
+    expect(home).toContain('initialDataUpdatedAt:Date.parse(initialTrending.updatedAt)');
+    expect(image).toContain('seededArtworkReady === false || !src');
     expect(page).toContain('rel="preload" as="fetch" href="/api/ipad-edition/trending" crossOrigin="anonymous"');
     expect(trending).toContain("process.env.PUBLIC_BROWSE_MODE === 'true' ? 'default' : 'no-cache'");
     expect(home).toContain("queryKey: ['ipad-edition-home-featured', 'GLOBAL']");

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { homeTrendingQueryOptions } from '@/lib/ipad-edition/home-trending-query';
+import { homeTrendingQueryOptions, type HomeTrendingResponse } from '@/lib/ipad-edition/home-trending-query';
+import { SeededArtworkReadyContext } from '@/components/ipad-edition/SeededArtworkReadyContext';
+import { registerPopularPosterPlan } from '@/lib/poster/image-registry';
 import { IpadEditionHero } from '@/components/ipad-edition/IpadEditionHero';
 import { PosterRenderer } from '@/components/ipad-edition/PosterRenderer';
 import { useAppStore } from '@/lib/store';
@@ -40,7 +42,22 @@ function mergeLatestRegionalReleases(usItems: DoubanItem[], cnItems: DoubanItem[
   );
 }
 
-export function IpadEditionHome() {
+export function IpadEditionHome({initialTrending}: {initialTrending?:HomeTrendingResponse} = {}) {
+  const [seedReady,setSeedReady]=useState(!initialTrending);
+  useEffect(()=>{
+    if(!initialTrending)return;
+    const ready=()=>{
+      // Don't present a stale snapshot as a currently warmed cohort.
+      registerPopularPosterPlan(Date.now()-Date.parse(initialTrending.updatedAt)<15*60_000?initialTrending:null);
+      setSeedReady(true);
+    };
+    const unsubscribe=useAppStore.persist.onFinishHydration(ready);
+    if(useAppStore.persist.hasHydrated())ready();
+    // Inaccessible browser storage must not leave every image blank.
+    // The automatic selector still requires successful store hydration.
+    const fallback=window.setTimeout(()=>setSeedReady(true),1500);
+    return ()=>{window.clearTimeout(fallback);unsubscribe();};
+  },[initialTrending]);
   const [activeHero, setActiveHero] = useState(0);
   // The first featured query is critical. Defer below-fold requests until the
   // lower rails approach the viewport, keeping their DOM skeletons in place.
@@ -82,6 +99,7 @@ export function IpadEditionHome() {
   // while refreshing the rankings. TMDB remains the poster/metadata provider.
   const trending = useQuery({
     ...homeTrendingQueryOptions(),
+    ...(initialTrending?{initialData:initialTrending,initialDataUpdatedAt:Date.parse(initialTrending.updatedAt)}:{}),
     refetchInterval: 15 * 60_000,
     refetchOnWindowFocus: true,
     placeholderData: (previous) => previous,
@@ -205,7 +223,8 @@ export function IpadEditionHome() {
   );
 
   return (
-    <div className="ipad-edition__home">
+    <SeededArtworkReadyContext.Provider value={initialTrending?seedReady:undefined}>
+    <div className="ipad-edition__home" data-server-catalogue={initialTrending?'true':undefined}>
       {hero ? (
         <IpadEditionHero items={heroItems} activeIndex={activeHero % heroItems.length} onSelect={setActiveHero} onOpen={(item) => openPoster(item, { provider: 'tmdb', type: 'movie' })} pendingTitle={pendingTitle} />
       ) : (
@@ -254,5 +273,6 @@ export function IpadEditionHome() {
         )}
       </section>
     </div>
+    </SeededArtworkReadyContext.Provider>
   );
 }

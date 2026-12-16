@@ -12,7 +12,7 @@ import { resolveSource, useAppStore } from '@/lib/store';
 import { validateSourceUrl } from '@/lib/utils';
 import { useIpadEditionPosterNavigation } from '@/components/ipad-edition/useIpadEditionPosterNavigation';
 import type { DoubanItem, SearchResultItem } from '@/lib/types';
-import { fromCmsSearchResult } from '@/lib/poster';
+import { fromCmsSearchResult, fromTmdbItem } from '@/lib/poster';
 import { appendIpadIdentityParams } from '@/core/playback/route-identity';
 
 const phoneGenres = [['动作',28],['剧情',18],['儿童与家庭',10751],['喜剧',35],['爱情',10749],['科幻',878],['动画',16],['悬疑惊悚',53],['纪录片',99],['冒险',12],['奇幻',14],['恐怖',27]] as const;
@@ -74,6 +74,7 @@ function IpadSearchContent() {
     return () => window.removeEventListener('scroll', update, true);
   }, []);
   const [results, setResults] = useState<SearchResultItem[]>([]);
+  const [catalogueResults,setCatalogueResults]=useState<DoubanItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
@@ -106,27 +107,35 @@ function IpadSearchContent() {
     const currentRequest = ++requestId.current;
     activeController.current = null;
     if (!value) {
-      setResults([]);
+      setResults([]); setCatalogueResults([]);
       setError(''); setWarning('');
       setHasSearched(false);
       setLoading(false);
       return;
     }
     setHasSearched(true);
-    setResults([]);
+    setResults([]); setCatalogueResults([]);
     setError(''); setWarning('');
     if (value !== initial) {
       ownUrlUpdate.current = value;
       router.replace('/ipad-edition/search?' + new URLSearchParams({ q: value }).toString(), { scroll: false });
     }
-    if (!sources.length) {
-      setError('尚未启用可用的点播源，请先在 LibreTV 设置中添加或启用资源源。');
-      setLoading(false);
-      return;
-    }
     const controller = new AbortController();
     activeController.current = controller;
     setLoading(true);
+    if(!sources.length){
+      try{
+        const response=await fetch('/api/tmdb/search?'+new URLSearchParams({mode:'catalogue',query:value}),{signal:controller.signal});
+        const payload=await response.json() as {mode?:string;items?:DoubanItem[];error?:string};
+        if(!response.ok||payload.mode!=='catalogue'||!Array.isArray(payload.items))throw Error(payload.error||'影视目录暂不可用');
+        if(!controller.signal.aborted&&currentRequest===requestId.current)setCatalogueResults(payload.items.filter(item=>item.provider==='tmdb'&&typeof item.isTv==='boolean'));
+      }catch(reason){
+        if(!controller.signal.aborted&&currentRequest===requestId.current)setError(reason instanceof Error?reason.message:'影视目录检索失败');
+      }finally{
+        if(currentRequest===requestId.current){activeController.current=null;setLoading(false);}
+      }
+      return;
+    }
     const partial = new Map<string, SearchResultItem>();
     try {
       const response = await api.search(value, sources, yellowFilter, {
@@ -152,7 +161,7 @@ function IpadSearchContent() {
       if (partial.size) {
         setWarning('搜索连接提前中断，已显示真实返回的结果，结果可能不完整。');
       } else {
-        setResults([]);
+        setResults([]); setCatalogueResults([]);
         setError(reason instanceof Error ? reason.message : '搜索失败，请稍后重试。');
       }
     } finally {
@@ -177,7 +186,7 @@ function IpadSearchContent() {
       activeController.current = null;
       requestId.current += 1;
       setQuery('');
-      setResults([]);
+      setResults([]); setCatalogueResults([]);
       setError(''); setWarning('');
       setHasSearched(false);
       setLoading(false);
@@ -231,7 +240,7 @@ function IpadSearchContent() {
       <header className="ipad-edition__page-heading">
         <p className="ipad-edition__eyebrow">DISCOVER SOMETHING NEW</p>
         <h1>搜索</h1>
-        <p>跨已启用的点播源搜索电影、剧集与动画。</p>
+        <p>{sources.length?'跨已启用的点播源搜索电影、剧集与动画。':'搜索真实影视目录；播放需自行配置点播源。'}</p>
       </header>
       <form className="ipad-edition__search-form" data-friday-material={preferences.material} onSubmit={(event) => { event.preventDefault(); if (!composing.current) { void runSearch(query); if (phone && document.activeElement instanceof HTMLElement) document.activeElement.blur(); } }}>
         <span aria-hidden="true">
@@ -240,8 +249,8 @@ function IpadSearchContent() {
             <path d="m15.8 15.8 4.2 4.2" />
           </svg>
         </span>
-        <input value={query} maxLength={50} onChange={(event) => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(event.target.value); if (phone) setGenre(null); setHasSearched(false); setResults([]); setError(''); setWarning(''); if (!event.target.value.trim() && initial) { ownUrlUpdate.current = ''; router.replace('/ipad-edition/search', { scroll: false }); } }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} enterKeyHint="search" placeholder={phone ? "节目、电影等" : "搜索片名、演员或关键词…"} aria-label="搜索影视内容" />
-        {query ? <button type="button" onClick={() => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(''); setResults([]); setError(''); setWarning(''); setHasSearched(false); router.replace('/ipad-edition/search'); }} aria-label="清空搜索">{phone ? "×" : "清空"}</button> : null}
+        <input value={query} maxLength={50} onChange={(event) => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(event.target.value); if (phone) setGenre(null); setHasSearched(false); setResults([]); setCatalogueResults([]); setError(''); setWarning(''); if (!event.target.value.trim() && initial) { ownUrlUpdate.current = ''; router.replace('/ipad-edition/search', { scroll: false }); } }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} enterKeyHint="search" placeholder={phone ? "节目、电影等" : "搜索片名、演员或关键词…"} aria-label="搜索影视内容" />
+        {query ? <button type="button" onClick={() => { activeController.current?.abort(); activeController.current = null; requestId.current += 1; setLoading(false); setQuery(''); setResults([]); setCatalogueResults([]); setError(''); setWarning(''); setHasSearched(false); router.replace('/ipad-edition/search'); }} aria-label="清空搜索">{phone ? "×" : "清空"}</button> : null}
         <button type="submit" className="ipad-search-submit" disabled={loading || !query.trim()}>{loading ? '搜索中…' : '搜索'}</button>
       </form>
       {!query.trim() && phone ? (
@@ -259,16 +268,14 @@ function IpadSearchContent() {
       {error ? (
         <div className="ipad-edition__rail-message" role="alert">
           <p>{error}</p>
-          {sources.length ? (
-            <button type="button" onClick={() => void runSearch(query)}>重试搜索</button>
-          ) : (
-            <a href="/ipad-edition/settings">前往设置资源源</a>
-          )}
+          <button type="button" onClick={() => void runSearch(query)}>重试搜索</button>
+          {!sources.length?<a href="/ipad-edition/settings">前往设置资源源</a>:null}
         </div>
       ) : null}
       {warning ? <div role="status" className="ipad-edition__rail-message">{warning}</div> : null}
-      {loading ? <div className="ipad-edition__rail-message" role="status">正在检索已启用的资源源…</div> : null}
-      {!loading && !error && hasSearched && query.trim() && results.length === 0 ? <div className="ipad-edition__rail-message">没有找到匹配内容，试试更短的片名或其他关键词。</div> : null}
+      {loading ? <div className="ipad-edition__rail-message" role="status">{sources.length?'正在检索已启用的资源源…':'正在检索影视目录…'}</div> : null}
+      {!loading && !error && hasSearched && query.trim() && results.length === 0 && catalogueResults.length===0 ? <div className="ipad-edition__rail-message">没有找到匹配内容，试试更短的片名或其他关键词。</div> : null}
+      {catalogueResults.length ? <section className="ipad-edition__search-results" aria-label="搜索结果"><div className="ipad-edition__section-heading"><div><p className="ipad-edition__eyebrow">RESULTS</p><h2>搜索结果 <small>({catalogueResults.length})</small></h2></div></div><div className="ipad-edition__result-grid">{catalogueResults.map(item=><button className="ipad-edition__result-card" type="button" data-catalogue-result="tmdb" key={(item.isTv?'tv:':'movie:')+item.id} onClick={()=>openPoster(item,{provider:'tmdb',type:item.isTv?'tv':'movie'})}><PosterRenderer variant="result" frameClassName="ipad-edition__result-poster" asset={fromTmdbItem(item)} url={item.cover} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title}/><strong>{item.title}</strong><small>{item.isTv?'电视剧':'电影'} · TMDB</small></button>)}</div></section>:null}
       {results.length ? (
         <section className="ipad-edition__search-results" aria-label="搜索结果">
           <div className="ipad-edition__section-heading"><div><p className="ipad-edition__eyebrow">RESULTS</p><h2>搜索结果 <small>({results.length})</small></h2></div></div>
