@@ -13,6 +13,37 @@ import { fetchUpstream } from '@/lib/fetch-utils';
 const DEFAULT_TMDB_BRIDGE_BASE = 'https://libretv-ipad-edition-preview.bggdbh.workers.dev';
 const BRIDGE_MARKER = 'tmdb-product-restore-v1';
 
+const MAX_IN_FLIGHT = 128;
+type BridgePayload = { text: string; status: number; ok: boolean };
+const inFlight = new Map<string, Promise<BridgePayload>>();
+
+async function readBridgePayload(url: string): Promise<BridgePayload> {
+  const response = await fetchUpstream(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    timeoutMs: 15_000,
+    retries: 1,
+    cache: 'no-store',
+  });
+  const text = await response.text();
+  JSON.parse(text);
+  return { text, status: response.status, ok: response.ok };
+}
+
+/** Only share concurrent, identical public catalogue requests within one instance.
+ * Never retain settled responses or change upstream validation/retry policy. */
+function readPublicBridgePayload(url: string): Promise<BridgePayload> {
+  const existing = inFlight.get(url);
+  if (existing) return existing;
+  if (inFlight.size >= MAX_IN_FLIGHT) return readBridgePayload(url);
+  const pending = readBridgePayload(url).finally(() => {
+    if (inFlight.get(url) === pending) inFlight.delete(url);
+  });
+  inFlight.set(url, pending);
+  return pending;
+}
+
+
 function hasNativeTmdbCredentials(): boolean {
   return Boolean(
     process.env.TMDB_API_READ_ACCESS_TOKEN?.trim() ||
@@ -55,16 +86,10 @@ export async function bridgeTmdbResponse(req: Request, options: BridgeOptions): 
   target.searchParams.set('__bridge', BRIDGE_MARKER);
 
   try {
-    const response = await fetchUpstream(target.toString(), {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      timeoutMs: 15_000,
-      retries: 1,
-      cache: 'no-store',
-    });
-    const text = await response.text();
-    JSON.parse(text);
-    return new NextResponse(text, {
+    const response = await (process.env.PUBLIC_BROWSE_MODE === 'true'
+      ? readPublicBridgePayload(target.toString())
+      : readBridgePayload(target.toString()));
+    return new NextResponse(response.text, {
       status: response.status,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
