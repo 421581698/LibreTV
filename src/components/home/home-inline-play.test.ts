@@ -99,12 +99,16 @@ describe('iPhone shared navigation, routed playback and runtime cleanup', () => 
   });
 
   it('routes catalogue posters, resource results and personal library entries into the detail center', () => {
-    expect(spatial).toContain('const openRecommendation = async (movie: DoubanItem)');
+    expect(spatial).toContain('const openRecommendation = (movie: DoubanItem, origin: PosterOrigin)');
+    expect(spatial).toContain('buildPosterDetailParams(movie, origin)');
+    expect(spatial).toContain("router.push('/ipad-edition/detail?' + params.toString())");
+    expect(spatial).not.toContain('api.search(movie.title, selectedSources, yellowFilter)');
     expect(spatial).toContain('onPick={openRecommendation}');
     expect(spatial).toContain('onPick={openDetail}');
     expect(spatial).toContain("router.push('/detail?' + params.toString())");
     expect(spatial).toContain("const href = '/detail?' + params.toString()");
-    expect(spatial).toContain('onClick={() => onPick(item)}');
+    expect(spatial).toContain("onClick={() => onPick(item, { provider: 'tmdb', type })}");
+    expect(spatial).toContain("onPick(item, { provider: 'bangumi' })");
   });
 
   it('releases voice capture, speech and active requests when Friday unmounts', () => {

@@ -127,4 +127,27 @@ describe('tmdb-bridge', () => {
     expect(result?.status).toBe(404);
     expect(result?.headers.get('cache-control')).toBe('no-store');
   });
+  it('preserves non-JSON upstream rate limits and suppresses follow-up requests during Retry-After',async()=>{
+    vi.useFakeTimers();
+    try{
+      vi.stubEnv('PUBLIC_BROWSE_MODE','true');
+      fetchMock.mockResolvedValueOnce(new Response('<html>Too many requests</html>',{status:429,headers:{'Retry-After':'120'}}));
+      const opts={path:'/api/tmdb/details',cacheHeaders};
+      const req=(id:number)=>new Request('https://preview.test/api/tmdb/details?type=tv&id='+id);
+      const first=await bridgeTmdbResponse(req(1),opts);
+      expect(first?.status).toBe(429);
+      expect(first?.headers.get('retry-after')).toBe('120');
+      expect(first?.headers.get('cache-control')).toBe('no-store');
+      const second=await bridgeTmdbResponse(req(2),opts);
+      expect(second?.status).toBe(429);
+      expect(second?.headers.get('x-libretv-metadata-backpressure')).toBe('bridge');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(120001);
+      fetchMock.mockResolvedValueOnce(new Response('{"id":2}',{status:200}));
+      expect((await bridgeTmdbResponse(req(2),opts))?.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    }finally{vi.useRealTimers();}
+  });
+
+
 });

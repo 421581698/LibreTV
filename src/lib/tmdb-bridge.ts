@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { fetchUpstream } from '@/lib/fetch-utils';
+import { bridgeTmdbGate } from '@/lib/tmdb-request-gate';
 
 /**
  * Netlify Deploy Preview 没有配置 TMDB 访问密钥，而原版 PR #99 独立 Preview
@@ -14,20 +15,30 @@ const DEFAULT_TMDB_BRIDGE_BASE = 'https://libretv-ipad-edition-preview.bggdbh.wo
 const BRIDGE_MARKER = 'tmdb-product-restore-v1';
 
 const MAX_IN_FLIGHT = 128;
-type BridgePayload = { text: string; status: number; ok: boolean };
+type BridgePayload = { text: string; status: number; ok: boolean; retryAfter: string|null; localBackpressure: boolean; partial: boolean; stale: boolean };
 const inFlight = new Map<string, Promise<BridgePayload>>();
 
 async function readBridgePayload(url: string): Promise<BridgePayload> {
-  const response = await fetchUpstream(url, {
+  const response = await bridgeTmdbGate.request(() => fetchUpstream(url, {
     method: 'GET',
     headers: { Accept: 'application/json' },
     timeoutMs: 15_000,
     retries: 1,
     cache: 'no-store',
-  });
+  }));
+  const retryAfter=response.headers.get('retry-after');
+  const localBackpressure=response.headers.get('x-libretv-metadata-backpressure')==='bridge';
+  const partial=response.headers.get('x-libretv-metadata-partial')==='true';
+  const stale=response.headers.get('x-libretv-metadata-stale')==='true';
+  if(response.status===429){
+    // Some upstream edge responses are HTML. Preserve rate-limit status and
+    // wait instruction rather than treating this as a JSON/network failure.
+    void response.body?.cancel().catch(()=>{});
+    return {text:JSON.stringify({error:'TMDB 请求过于频繁，请稍后重试'}),status:429,ok:false,retryAfter,localBackpressure,partial:false,stale:false};
+  }
   const text = await response.text();
   JSON.parse(text);
-  return { text, status: response.status, ok: response.ok };
+  return { text, status: response.status, ok: response.ok,retryAfter,localBackpressure,partial,stale };
 }
 
 /** Only share concurrent, identical public catalogue requests within one instance.
@@ -93,7 +104,12 @@ export async function bridgeTmdbResponse(req: Request, options: BridgeOptions): 
       status: response.status,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        ...(response.ok ? options.cacheHeaders : { 'Cache-Control': 'no-store' }),
+        ...(response.ok && !response.partial && !response.stale ? options.cacheHeaders : { 'Cache-Control': 'no-store','Netlify-CDN-Cache-Control':'no-store' }),
+        ...(response.retryAfter ? {'Retry-After':response.retryAfter}:{}),
+        ...(response.partial ? {'X-LibreTV-Metadata-Partial':'true'}:{}),
+        ...(response.stale ? {'X-LibreTV-Metadata-Stale':'true'}:{}),
+        ...(response.localBackpressure ? {'X-LibreTV-Metadata-Backpressure':'bridge'}:{}),
+        'X-LibreTV-Metadata-Transport':'bridge',
       },
     });
   } catch {

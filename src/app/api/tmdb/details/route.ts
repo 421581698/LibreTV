@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
 import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { fetchTmdbJson } from '@/lib/tmdb';
+import { TmdbResponseError } from '@/lib/tmdb-request-gate';
 import { isPublicBrowseMode } from '@/lib/auth';
-import { assertMetadataIdentity, loadDetail, MetadataHttpError, isTransientMetadataError } from '@/lib/ipad-edition/detail-cache';
+import { assertMetadataIdentity, loadDetail, isTransientMetadataError } from '@/lib/ipad-edition/detail-cache';
 import { selectPreferredTmdbBackdrop, selectPreferredTmdbPoster, type TmdbPosterImage } from '@/lib/poster/tmdb-poster-preference';
 
 export const runtime = 'nodejs';
@@ -39,10 +40,10 @@ export async function GET(req: Request) {
     const detail = await loadDetail(cacheKey,CACHE_TTL,async()=>{
     const bridged=await bridgeTmdbResponse(req,{path:'/api/tmdb/details',cacheHeaders:publicHeaders});
     if(bridged){
-      if(!bridged.ok)throw new MetadataHttpError(bridged.status,'TMDB_HTTP_'+bridged.status);
+      if(!bridged.ok)throw new TmdbResponseError(bridged.status,bridged.headers.get('retry-after'),'bridge',bridged.headers.get('x-libretv-metadata-backpressure')==='bridge');
       const data:unknown=await bridged.json();
       assertMetadataIdentity(data,id,type==='movie'?['title','original_title']:['name','original_name']);
-      return {data,partial:bridged.headers.get('X-LibreTV-Metadata-Partial')==='true'};
+      return {data,partial:bridged.headers.get('X-LibreTV-Metadata-Partial')==='true'||bridged.headers.get('X-LibreTV-Metadata-Stale')==='true'};
     }
     type DetailPayload = Record<string, unknown> & {poster_path?:string|null;backdrop_path?:string|null;images?:{posters?:TmdbPosterImage[];backdrops?:TmdbPosterImage[];logos?:unknown[]}};
     let payload:DetailPayload;
@@ -56,7 +57,7 @@ export async function GET(req: Request) {
       include_image_language: 'zh,null,en',
     });
     } catch(error) {
-      if(!isTransientMetadataError(error)||(error instanceof Error&&error.message==='TMDB_HTTP_429'))throw error;
+      if(!isTransientMetadataError(error)||(error instanceof Error&&error.message==='TMDB_HTTP_429')||(error instanceof TmdbResponseError&&error.localBackpressure))throw error;
       payload=await fetchTmdbJson<DetailPayload>(`/${type}/${id}`,{language},{timeoutMs:4000,retries:0});
       partial=true;
     }
@@ -98,7 +99,13 @@ export async function GET(req: Request) {
         : status === '429'
           ? 'TMDB 请求过于频繁，请稍后重试'
           : '暂时无法获取 TMDB 影片详情';
-    console.error('[TMDB details] request failed', { type, code: status ? `TMDB_HTTP_${status}` : 'TMDB_UPSTREAM_ERROR' });
-    return NextResponse.json({ error: safeMessage }, { status: httpStatus, headers: { 'Cache-Control': 'no-store' } });
+    const headers:Record<string,string>={'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'};
+    if(error instanceof TmdbResponseError){
+      headers['X-LibreTV-Metadata-Transport']=error.lane;
+      if(error.retryAfter)headers['Retry-After']=error.retryAfter;
+      if(error.localBackpressure)headers['X-LibreTV-Metadata-Backpressure']=error.lane;
+    }
+    console.error('[TMDB details] request failed', { type, code: status ? `TMDB_HTTP_${status}` : 'TMDB_UPSTREAM_ERROR', transport: error instanceof TmdbResponseError?error.lane:'unknown', localBackpressure:error instanceof TmdbResponseError&&error.localBackpressure });
+    return NextResponse.json({ error: safeMessage }, { status: error instanceof TmdbResponseError&&error.localBackpressure&&error.status===503?503:httpStatus, headers });
   }
 }

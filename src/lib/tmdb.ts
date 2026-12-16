@@ -1,4 +1,5 @@
 import { fetchUpstream, getCache, setCache } from '@/lib/fetch-utils';
+import { nativeTmdbGate, TmdbResponseError } from '@/lib/tmdb-request-gate';
 
 const API_BASE = 'https://api.themoviedb.org/3';
 
@@ -37,19 +38,19 @@ export async function fetchTmdb(path: string, params: Record<string, string> = {
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (auth.apiKey) url.searchParams.set('api_key', auth.apiKey);
 
-  return fetchUpstream(url.toString(), {
+  return nativeTmdbGate.request(() => fetchUpstream(url.toString(), {
     timeoutMs: options.timeoutMs ?? 8000,
     retries: options.retries ?? 1,
     headers: {
       Accept: 'application/json',
       ...(auth.bearer ? { Authorization: `Bearer ${auth.bearer}` } : {}),
     },
-  });
+  }));
 }
 
 export async function fetchTmdbJson<T>(path: string, params: Record<string, string> = {}, options?: TmdbFetchOptions): Promise<T> {
   const response = await fetchTmdb(path, params, options);
-  if (!response.ok) throw new Error(`TMDB_HTTP_${response.status}`);
+  if (!response.ok) throw new TmdbResponseError(response.status,response.headers.get('retry-after'),'native',response.headers.get('x-libretv-metadata-backpressure')==='native');
   return response.json() as Promise<T>;
 }
 

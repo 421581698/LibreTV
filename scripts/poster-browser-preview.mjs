@@ -38,7 +38,7 @@ try{
     try{
       const u=new URL(response.url());
       if(u.origin===origin&&/^\/api\/(tmdb\/details|bangumi\/subject|search|status)(\/|$)/.test(u.pathname))
-        report.apiOutcomes.push({phase,path:u.pathname,status:response.status()});
+        report.apiOutcomes.push({phase,path:u.pathname,status:response.status(),retryAfter:response.headers()['retry-after']??null,metadataTransport:response.headers()['x-libretv-metadata-transport']??null,localBackpressure:response.headers()['x-libretv-metadata-backpressure']??null,stale:response.headers()['x-libretv-metadata-stale']==='true',partial:response.headers()['x-libretv-metadata-partial']==='true'});
     }catch{}
   });
   const phases=new Map(),pending=new Set();
