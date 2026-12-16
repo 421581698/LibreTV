@@ -60,24 +60,29 @@ function candidates(page: TmdbPage, base: string, isTv: boolean): TrendingCandid
 async function fetchCurrentRankings(): Promise<HomeTrendingResponse> {
   // A failed regional source must not blank a working worldwide chart, and
   // vice versa. Never invent titles, scores, source labels or freshness.
-  const requests = await Promise.allSettled([
-    fetchTmdbJson<TmdbPage>('/trending/movie/day', { language: 'zh-CN' }),
-    fetchTmdbJson<TmdbPage>('/discover/movie', {
-      language: 'zh-CN', with_origin_country: 'CN', sort_by: 'popularity.desc',
-      include_adult: 'false', page: '1',
-    }),
-    fetchTmdbJson<TmdbPage>('/trending/tv/day', { language: 'zh-CN' }),
-    fetchTmdbJson<TmdbPage>('/discover/tv', {
-      language: 'zh-CN', with_origin_country: 'CN', sort_by: 'popularity.desc',
-      include_adult: 'false', page: '1',
-    }),
+  // Independent artwork configuration and the optional licensed feed must not
+  // add serial round trips to the first-screen catalogue request.
+  const [requests, imageBase, licensed] = await Promise.all([
+    Promise.allSettled([
+      fetchTmdbJson<TmdbPage>('/trending/movie/day', { language: 'zh-CN' }),
+      fetchTmdbJson<TmdbPage>('/discover/movie', {
+        language: 'zh-CN', with_origin_country: 'CN', sort_by: 'popularity.desc',
+        include_adult: 'false', page: '1',
+      }),
+      fetchTmdbJson<TmdbPage>('/trending/tv/day', { language: 'zh-CN' }),
+      fetchTmdbJson<TmdbPage>('/discover/tv', {
+        language: 'zh-CN', with_origin_country: 'CN', sort_by: 'popularity.desc',
+        include_adult: 'false', page: '1',
+      }),
+    ]),
+    getTmdbPosterBase(),
+    fetchLicensedRankings().catch(() => null),
   ]);
   const get = (index: number): TmdbPage =>
     requests[index].status === 'fulfilled' ? requests[index].value : { results: [] };
   if (requests.every((result) => result.status === 'rejected')) {
     throw new Error('TMDB_TRENDING_UNAVAILABLE');
   }
-  const imageBase = await getTmdbPosterBase();
   const movies = combineRegionalTrending(
     candidates(get(0), imageBase, false), candidates(get(1), imageBase, false),
   );
@@ -89,7 +94,6 @@ async function fetchCurrentRankings(): Promise<HomeTrendingResponse> {
   // An explicitly licensed, fresh, externally normalized Douban ranking can
   // promote exact-matched TMDB titles. When absent or invalid, we retain the
   // real TMDB trend ranking and never claim a Douban score.
-  const licensed = await fetchLicensedRankings().catch(() => null);
   const licensedMatches = licensed
     ? movies.some((item) => licensed.movies.some((rank) => rank.tmdbId === item.id)) ||
       series.some((item) => licensed.series.some((rank) => rank.tmdbId === item.id))
