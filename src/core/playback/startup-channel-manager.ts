@@ -111,10 +111,12 @@ async function bufferChannel(entry: PrimaryChannel, count: number): Promise<void
     }
     // An fMP4 stream also needs its EXT-X-MAP initialization bytes. Keep the
     // group within two requests when present (init + first media fragment).
-    const urls = [
+    // Identical full URLs represent the same cache entry. Download once rather
+    // than competing for the startup bandwidth or replacing an in-flight task.
+    const urls = [...new Set([
       ...(list.initSegment ? [list.initSegment] : []),
       ...list.segments.slice(0, list.initSegment ? 1 : count).map((segment) => segment.url),
-    ];
+    ])];
     let ready = 0;
     await Promise.all(urls.map((fragmentUrl) => {
       const task = (async () => {
