@@ -89,14 +89,25 @@ async function browserSample(page, origin) {
       result.heroAndVisiblePopularPostersMs = await ready.jsonValue();
       await ready.dispose();
     } catch { result.heroAndVisiblePopularPostersMs = null; }
-    const metrics = await page.evaluate(() => {
+    const metrics = await page.evaluate(async () => {
+      const targets=[...document.querySelectorAll('.ipad-edition__cinema-hero-media img,#ipad-popular-movies .ipad-edition__poster-card img')].filter(el=>{
+        const b=el.getBoundingClientRect();
+        return el instanceof HTMLImageElement&&el.complete&&el.naturalWidth>0&&el.dataset.cinemaImageTier!=='placeholder'&&b.top<innerHeight&&b.bottom>0&&b.right>0&&b.left<innerWidth;
+      });
+      const decoded=await Promise.all(targets.map(async el=>{
+        const started=performance.now();
+        try {await el.decode();return {kind:el.closest('.ipad-edition__cinema-hero-media')?'hero':'poster',decodeWaitMs:performance.now()-started,decodedAtMs:performance.now()};}
+        catch{return null;}
+      }));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const renderOpportunityMs=performance.now();
       const nav = performance.getEntriesByType('navigation')[0];
       const entries = performance.getEntriesByType('resource');
       const image = selector => {
         const el = document.querySelector(selector);
         if (!(el instanceof HTMLImageElement) || !el.complete || !el.naturalWidth || el.dataset.cinemaImageTier==='placeholder') return null;
         const entry = entries.filter(e=>e.name===el.currentSrc).at(-1);
-        return { width:el.naturalWidth,height:el.naturalHeight,resourceMs:entry ? Math.round(entry.duration) : null,availableTiming:Boolean(entry) };
+        return { width:el.naturalWidth,height:el.naturalHeight,resourceMs:entry ? Math.round(entry.duration) : null,downloadMs:entry&&entry.responseStart>0?Math.round(entry.responseEnd-entry.responseStart):null,transferBytes:entry&&entry.responseStart>0?entry.transferSize:null,availableTiming:Boolean(entry) };
       };
       const assets = { js:{count:0,transferBytes:0,encodedBodyBytes:0},css:{count:0,transferBytes:0,encodedBodyBytes:0} };
       for (const e of entries) {
@@ -105,7 +116,7 @@ async function browserSample(page, origin) {
         const k=u.pathname.endsWith('.js')?'js':u.pathname.endsWith('.css')?'css':null;
         if (k) { assets[k].count++; assets[k].transferBytes+=e.transferSize; assets[k].encodedBodyBytes+=e.encodedBodySize; }
       }
-      return { ttfbMs:nav?.responseStart??null, dnsMs:nav?nav.domainLookupEnd-nav.domainLookupStart:null, tlsMs:nav?.secureConnectionStart>0?nav.connectEnd-nav.secureConnectionStart:null, fcpMs:performance.getEntriesByName('first-contentful-paint')[0]?.startTime??null, hero:image('.ipad-edition__cinema-hero-media img'), poster:image('#ipad-popular-movies .ipad-edition__poster-card img'), trendingRequests:entries.filter(e=>new URL(e.name,location.href).pathname==='/api/ipad-edition/trending').length, assets };
+      return { decoded:decoded.filter(Boolean),renderOpportunityMs,ttfbMs:nav?.responseStart??null, dnsMs:nav?nav.domainLookupEnd-nav.domainLookupStart:null, tlsMs:nav?.secureConnectionStart>0?nav.connectEnd-nav.secureConnectionStart:null, fcpMs:performance.getEntriesByName('first-contentful-paint')[0]?.startTime??null, hero:image('.ipad-edition__cinema-hero-media img'), poster:image('#ipad-popular-movies .ipad-edition__poster-card img'), trendingRequests:entries.filter(e=>new URL(e.name,location.href).pathname==='/api/ipad-edition/trending').length, assets };
     });
     Object.assign(result,metrics);
     result.valid = result.heroAndVisiblePopularPostersMs !== null;
@@ -135,6 +146,10 @@ function summarize(v) {
     htmlTtfbMs:stats(b(mode).map(x=>x.ttfbMs)),
     heroResourceMs:stats(b(mode).map(x=>x.hero?.resourceMs)),
     posterResourceMs:stats(b(mode).map(x=>x.poster?.resourceMs)),
+    decodeWaitMs:stats(b(mode).flatMap(x=>(x.decoded??[]).map(d=>d.decodeWaitMs))),
+    renderOpportunityMs:stats(b(mode).map(x=>x.renderOpportunityMs)),
+    heroDownloadMs:stats(b(mode).map(x=>x.hero?.downloadMs)),
+    posterDownloadMs:stats(b(mode).map(x=>x.poster?.downloadMs)),
     jsTransferBytes:stats(b(mode).map(x=>x.assets?.js.transferBytes)),
     cssTransferBytes:stats(b(mode).map(x=>x.assets?.css.transferBytes)),
   });

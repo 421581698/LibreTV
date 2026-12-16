@@ -16,6 +16,8 @@
 # environment variables for the Deploy Previews context; they are never committed.
 [context.deploy-preview.environment]
   PUBLIC_BROWSE_MODE = "true"
+  # Existing Cache API only; no new object storage, Preview-only.
+  LIBRETV_POSTER_REGIONAL_CACHE = "true"
   # Original PR #99 Preview services used by the public product:
   # - TMDB metadata bridge: server-side only; browser traffic stays on Netlify.
   #   Replaced automatically by native TMDB_API_READ_ACCESS_TOKEN / TMDB_API_KEY

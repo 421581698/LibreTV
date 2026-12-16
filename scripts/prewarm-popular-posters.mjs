@@ -6,7 +6,7 @@ import { officialImage,getImage } from './poster-distribution-preview.mjs';
 // after cold/warm measurement so this task does not contaminate its samples.
 // One finite run per existing branch CI; no cron, paid storage or broad crawl.
 const out='artifacts/china-preview-performance';
-const report={status:'INCOMPLETE',scope:'one-time exact-deployment cache warm-up; no regional or long-term hit-rate claim',head:process.env.GITHUB_SHA,assets:[],maxAssets:4,maxBytes:8*1024*1024};
+const report={status:'INCOMPLETE',scope:'one-time exact-deployment cache warm-up; no regional or long-term hit-rate claim',head:process.env.GITHUB_SHA,assets:[],maxAssets:10,maxBytes:8*1024*1024};
 const budget={used:0,limit:report.maxBytes,imageLimit:2*1024*1024};
 try {
   if(process.env.GITHUB_REPOSITORY!=='421581698/LibreTV'||
@@ -27,17 +27,24 @@ try {
     if(!url||seen.has(url))return;
     seen.add(url);picks.push({kind,url});
   };
-  for(const movie of data.movies.slice(0,3))add('poster',movie.cover);
   const hero=data.movies[0];
   if(hero)add('backdrop',hero.backdrop);
+  for(const movie of data.movies.slice(0,4))add('movie-poster',movie.cover);
+  for(const series of (Array.isArray(data.series)?data.series:[]).slice(0,3))add('series-poster',series.cover);
+  for(const movie of data.movies.slice(4,6))add('next-movie-poster',movie.cover);
   if(!picks.length)throw Error('no valid popular artwork');
   for(const asset of picks.slice(0,report.maxAssets)) {
     const r=await getImage(candidate.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url),budget);
-    report.assets.push({kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],...r});
+    const check=r.ok&&budget.used<budget.limit ? await getImage(candidate.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url),budget) : null;
+    report.assets.push({kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],initial:r,verification:check,byteIdentical:Boolean(r.ok&&check?.ok&&r.digest===check.digest)});
+    if(budget.used>=budget.limit)break;
   }
   // A successful image response is not proof of warming the edge cache.
   // Keep cache permission and observed cache status separate.
-  report.status=report.assets.every(a=>a.ok&&a.cachePolicy==='public-tmdb-v1')?'WARM_REQUESTS_COMPLETE':'INCOMPLETE';
+  report.plannedAssets=Math.min(picks.length,report.maxAssets);
+  report.verifiedHits=report.assets.filter(a=>a.byteIdentical&&(a.verification?.cacheState==='hit'||a.verification?.durableState==='hit')).length;
+  report.verifiedHitRate=report.plannedAssets?report.verifiedHits/report.plannedAssets:null;
+  report.status=report.assets.length===report.plannedAssets&&report.assets.every(a=>a.byteIdentical&&a.initial.cachePolicy==='public-tmdb-v1')?'WARM_REQUESTS_COMPLETE':'INCOMPLETE';
 } catch {report.error='deployment, catalogue or cache warm-up unavailable';}
 finally {
   report.usedBytes=budget.used;

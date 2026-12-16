@@ -1,8 +1,9 @@
 import { publicTmdbImageCacheHeaders, publicTmdbImageRequestKey } from './image-cache-policy';
+import { posterDigest, regionalPosterStore, type RegionalPosterStore } from './image-regional-cache';
 
 type Upstream = { res: Response; finalUrl: string };
 type BlobRecord = { blob: Blob; refs: number };
-type Entry = { digest: string; headers: Record<string,string>; expiresAt: number };
+type Entry = { digest: string; headers: Record<string,string>; expiresAt: number; sharedExpiresAt: number; fromRegional: boolean };
 type Outcome = { response: Response } | { upstream: Upstream } | undefined;
 export const IMAGE_BYTE_CACHE_LIMITS = { bytes: 16*1024*1024, imageBytes: 2*1024*1024, entries: 128, pending: 4, ttlMs: 15*60_000, timeoutMs: 12_000 } as const;
 type Limits = { [K in keyof typeof IMAGE_BYTE_CACHE_LIMITS]: number };
@@ -17,7 +18,7 @@ export class PosterByteCache {
   private objects = new Map<string, BlobRecord>();
   private pending = new Map<string, Promise<Entry | undefined>>();
   private bytes = 0;
-  constructor(private readonly limits: Limits = IMAGE_BYTE_CACHE_LIMITS, private readonly now = Date.now) {}
+  constructor(private readonly limits: Limits = IMAGE_BYTE_CACHE_LIMITS, private readonly now = Date.now, private readonly regional?: RegionalPosterStore) {}
 
   private remove(key: string): void {
     const entry = this.entries.get(key);
@@ -39,10 +40,10 @@ export class PosterByteCache {
     return { entries: this.entries.size, objects: this.objects.size, bytes: this.bytes, pending: this.pending.size };
   }
 
-  private response(entry: Entry, state: 'memory-hit'|'coalesced'|'origin'): Response | undefined {
+  private response(entry: Entry, state: 'memory-hit'|'coalesced'|'origin'|'regional-hit'): Response | undefined {
     const object = this.objects.get(entry.digest);
-    const ttl = Math.floor((entry.expiresAt - this.now())/1000);
-    if (!object || ttl <= 0) return undefined;
+    const ttl = Math.floor((entry.sharedExpiresAt - this.now())/1000);
+    if (!object || entry.expiresAt <= this.now() || ttl <= 0) return undefined;
     return new Response(object.blob, { headers: {
       ...entry.headers,
       'Cache-Control': 'public, max-age='+ttl+', no-transform',
@@ -83,7 +84,8 @@ export class PosterByteCache {
     const task = (async (): Promise<Entry | undefined> => {
       const started = this.now();
       try {
-        const upstream = await load(controller.signal);
+        const regionalHit = await this.regional?.read(targetUrl);
+        const upstream = regionalHit ? {res: regionalHit, finalUrl: targetUrl} : await load(controller.signal);
         const { res, finalUrl } = upstream;
         const headers = publicTmdbImageCacheHeaders({ publicBrowse, request, targetUrl, finalUrl, response: res });
         const length = Number(res.headers.get('content-length') ?? 0);
@@ -112,10 +114,10 @@ export class PosterByteCache {
           }
         } finally { reader.releaseLock(); }
         if (offset !== length || controller.signal.aborted) return undefined;
-        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',buffer));
-        const digest = Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+        const digest = await posterDigest(buffer);
         const maxAge = Number(/max-age=(\d+)/.exec(headers['Cache-Control'])?.[1] ?? 0);
-        const expiresAt = Math.min(started + maxAge*1000, started + this.limits.ttlMs);
+        const sharedExpiresAt = started + maxAge*1000;
+        const expiresAt = Math.min(sharedExpiresAt, started + this.limits.ttlMs);
         if (expiresAt - this.now() < 1000) return undefined;
         this.prune();
         this.remove(key);
@@ -133,12 +135,13 @@ export class PosterByteCache {
           this.bytes += object.blob.size;
         }
         object.refs++;
-        const entry = {digest,expiresAt,headers:{...headers,'Content-Type':contentType}};
+        const entry = {digest,expiresAt,sharedExpiresAt,fromRegional:Boolean(regionalHit),headers:{...headers,'Content-Type':contentType}};
         for (const name of ['etag','last-modified']) {
           const value = res.headers.get(name);
           if (value) entry.headers = {...entry.headers,[name]:value};
         }
         this.entries.set(key,entry);
+        if (!regionalHit) await this.regional?.write(targetUrl,buffer,digest,res.headers,sharedExpiresAt);
         return entry;
       } catch {
         // An incomplete body or rejected fetch is never stored. The existing
@@ -158,9 +161,9 @@ export class PosterByteCache {
       else request.signal.addEventListener('abort',()=>controller.abort(),{once:true});
       return {upstream:passthrough};
     }
-    const response = result && this.response(result,'origin');
+    const response = result && this.response(result,result.fromRegional ? 'regional-hit' : 'origin');
     return response ? {response} : undefined;
   }
 }
 
-export const posterByteCache = new PosterByteCache();
+export const posterByteCache = new PosterByteCache(IMAGE_BYTE_CACHE_LIMITS, Date.now, regionalPosterStore);

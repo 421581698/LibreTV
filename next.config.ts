@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
   env: {
     APP_VERSION: readAppVersion(),
     PUBLIC_BROWSE_MODE: process.env.PUBLIC_BROWSE_MODE === 'true' ? 'true' : 'false',
+    LIBRETV_POSTER_REGIONAL_CACHE: process.env.LIBRETV_POSTER_REGIONAL_CACHE === 'true' ? 'true' : 'false',
     // Deploy-preview transport configuration only (non-secret URLs). Keep these
     // out of the Worker build so Wrangler [vars] stay the runtime source there.
     ...(process.env.TMDB_BRIDGE_BASE ? { TMDB_BRIDGE_BASE: process.env.TMDB_BRIDGE_BASE } : {}),

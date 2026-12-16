@@ -16,9 +16,12 @@ function sampleStats(values) {
   const a=values.filter(Number.isFinite).sort((x,y)=>x-y);
   return {n:a.length,median:a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null,p95:a.length?a[Math.ceil(.95*a.length)-1]:null};
 }
-function edgeState(value) {
-  const entry=value?.split(',').find(s=>/netlify edge/i.test(s));
-  return entry&&/\bhit\b/i.test(entry)?'hit':entry&&/\bmiss\b/i.test(entry)?'miss':'unknown';
+export function cacheLayerState(value,layer) {
+  const entry=value?.split(',').find(s=>s.trim().toLowerCase().startsWith('"netlify '+layer+'"'));
+  if(!entry)return 'unknown';
+  if(/;\s*hit(?:\s*;|\s*$)/i.test(entry))return 'hit';
+  if(/;\s*fwd=(?:uri-miss|vary-miss|miss|stale)(?:\s*;|\s*$)/i.test(entry))return 'miss';
+  return 'unknown';
 }
 export async function getImage(url,budget) {
   const started=performance.now();
@@ -29,7 +32,7 @@ export async function getImage(url,budget) {
     const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
     const ttfbMs=Math.round(performance.now()-started);
     const cacheStatus=response.headers.get('cache-status');
-    const metadata={status:response.status,ttfbMs,cacheState:edgeState(cacheStatus),cachePolicy:response.headers.get('x-libretv-image-cache-policy'),originResult:response.headers.get('x-libretv-image-origin-result'),cacheControl:response.headers.get('cache-control'),type:response.headers.get('content-type')?.split(';')[0]??null};
+    const metadata={status:response.status,ttfbMs,cacheState:cacheLayerState(cacheStatus,'edge'),durableState:cacheLayerState(cacheStatus,'durable'),cacheStatus,cachePolicy:response.headers.get('x-libretv-image-cache-policy'),originResult:response.headers.get('x-libretv-image-origin-result'),cacheControl:response.headers.get('cache-control'),type:response.headers.get('content-type')?.split(';')[0]??null};
     if (!response.ok||!response.body||!['image/jpeg','image/png','image/webp','image/avif'].includes(metadata.type)) {
       await response.body?.cancel();return {...metadata,ok:false,reason:'upstream not successful raster'};
     }
@@ -61,8 +64,16 @@ export async function measurePosterDistribution({baseline,candidate}) {
     if (!response.ok) throw Error('real catalogue unavailable');
     const catalogue=await response.json();
     const movies=Array.isArray(catalogue.movies)?catalogue.movies:[];
-    const assets=[{kind:'poster',url:movies.map(x=>officialImage(x.cover)).find(Boolean)},{kind:'backdrop',url:movies.map(x=>officialImage(x.backdrop)).find(Boolean)}].filter(x=>x.url);
-    if(assets.length!==2)throw Error('real poster/backdrop pair missing');
+    const series=Array.isArray(catalogue.series)?catalogue.series:[];
+    const assets=[],seen=new Set();
+    const add=(kind,value)=>{
+      const url=officialImage(value);
+      if(url&&!seen.has(url)){seen.add(url);assets.push({kind,url});}
+    };
+    for(const item of movies.slice(0,3))add('movie-poster',item.cover);
+    for(const item of series.slice(0,3))add('series-poster',item.cover);
+    for(const item of movies.slice(0,2))add('backdrop',item.backdrop);
+    if(assets.length<6||!assets.some(a=>a.kind==='backdrop')||!assets.some(a=>a.kind==='series-poster'))throw Error('representative real artwork missing');
     for(const asset of assets) {
       const direct=await getImage(asset.url,budget);
       const record={kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],direct,versions:{}};
@@ -75,11 +86,20 @@ export async function measurePosterDistribution({baseline,candidate}) {
         const repeat=[];
         for(let i=0;i<4;i++) repeat.push(await getImage(sameOrigin,budget));
         const samples=[initial,...repeat];
-        const known=repeat.filter(x=>x.ok&&x.cacheState!=='unknown');
-        record.versions[name]={initial,repeat,observedWarmEdgeHitRate:known.length?known.filter(x=>x.cacheState==='hit').length/known.length:null,knownWarmSamples:known.length,successful:samples.filter(x=>x.ok).length,total:samples.length,byteIdentical:direct.ok&&samples.every(x=>x.ok&&x.digest===direct.digest),ttfbMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.ttfbMs)),totalMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.totalMs))};
+        const known=repeat.filter(x=>x.ok&&(x.cacheState!=='unknown'||x.durableState!=='unknown'));
+        record.versions[name]={initial,repeat,observedWarmEdgeHitRate:repeat.filter(x=>x.ok&&x.cacheState!=='unknown').length?repeat.filter(x=>x.ok&&x.cacheState==='hit').length/repeat.filter(x=>x.ok&&x.cacheState!=='unknown').length:null,observedWarmCdnHitRate:known.length?known.filter(x=>x.cacheState==='hit'||x.durableState==='hit').length/known.length:null,knownWarmSamples:known.length,successful:samples.filter(x=>x.ok).length,total:samples.length,byteIdentical:direct.ok&&samples.every(x=>x.ok&&x.digest===direct.digest),ttfbMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.ttfbMs)),totalMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.totalMs))};
       }
     }
-    if(report.assets.every(a=>a.direct.ok&&Object.values(a.versions).every(v=>v.byteIdentical)))report.status='MEASURED';
+    const aggregate={};
+    for(const name of ['baseline','candidate']){
+      const repeats=report.assets.flatMap(a=>a.versions[name]?.repeat??[]);
+      const all=report.assets.flatMap(a=>[a.versions[name]?.initial,...(a.versions[name]?.repeat??[])]).filter(Boolean);
+      const known=repeats.filter(x=>x.ok&&(x.cacheState!=='unknown'||x.durableState!=='unknown'));
+      const hits=known.filter(x=>x.cacheState==='hit'||x.durableState==='hit').length;
+      aggregate[name]={assets:report.assets.length,requests:all.length,successful:all.filter(x=>x.ok).length,knownWarmSamples:known.length,warmCdnHits:hits,warmCdnHitRate:known.length?hits/known.length:null,unknownOrFailedWarm:repeats.length-known.length,byteIdenticalAssets:report.assets.filter(a=>a.versions[name]?.byteIdentical).length,regionalFunctionHits:all.filter(x=>x.ok&&x.cacheState==='miss'&&x.durableState!=='hit'&&x.originResult==='regional-hit').length};
+    }
+    report.aggregate=aggregate;
+    if(report.assets.length>=6&&report.assets.every(a=>a.direct.ok&&Object.values(a.versions).every(v=>v.byteIdentical)))report.status='MEASURED';
   } catch {report.error='catalogue or sample unavailable';}
   finally {report.usedSampleBytes=budget.used;}
   return report;
