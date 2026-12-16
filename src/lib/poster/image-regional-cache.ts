@@ -13,14 +13,19 @@ export const REGIONAL_CACHE_DEADLINE_MS = 250;
  * The platform API has no AbortSignal option; late completion is ignored.
  */
 async function withinDeadline<T>(operation: () => Promise<T>, ms: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Capture the actual timer in its lexical scope: DOM and Node overloads
+  // infer different handle types in the shared Next/Worker TypeScript build.
+  let cancelTimer: (() => void) | undefined;
   try {
     return await Promise.race([
       operation(),
-      new Promise<undefined>(resolve => { timer = setTimeout(resolve, ms); }),
+      new Promise<undefined>(resolve => {
+        const handle = setTimeout(resolve, ms);
+        cancelTimer = () => clearTimeout(handle);
+      }),
     ]);
   } catch { return undefined; }
-  finally { if (timer !== undefined) clearTimeout(timer); }
+  finally { cancelTimer?.(); }
 }
 type CachePort = Pick<Cache, 'match' | 'put'>;
 export interface RegionalPosterStore {
