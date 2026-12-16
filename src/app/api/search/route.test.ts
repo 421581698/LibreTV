@@ -379,7 +379,10 @@ describe('POST /api/search', () => {
     const cached = await POST(makeRequest(body));
     expect(await cached.json()).toEqual({ list: [], failures: [] });
     const cachedStream = await POST(makeRequest(body, true));
-    expect(JSON.parse((await cachedStream.text()).trim())).toEqual({ type: 'done', list: [], failures: [] });
+    const replay = (await cachedStream.text()).trim().split('\n').map((line) => JSON.parse(line) as SearchStreamEvent);
+    expect(replay).toHaveLength(2);
+    expect(replay[0]).toMatchObject({ type: 'source', ok: true, list: [] });
+    expect(replay[1]).toEqual({ type: 'done', list: [], failures: [] });
     const fresh = await POST(makeRequest({ ...body, sources: [{ ...body.sources[0], url: body.sources[0].url + '/fresh' }] }));
     expect(await fresh.json()).toEqual({ list: [], failures: [] });
   });
