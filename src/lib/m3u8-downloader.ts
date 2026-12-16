@@ -1,6 +1,6 @@
 import { isProxiedUri, PROXY_BASE } from './m3u8';
 import { parseM3u8Playlist, type ParsedPlaylist } from './m3u8-parse';
-import { StreamingTransmuxer } from './mp4-transmuxer';
+// Load the TS-to-MP4 engine only when a download actually needs transmuxing.
 
 /**
  * 整集离线下载：
@@ -225,10 +225,12 @@ async function runStreamingJob(ctx: {
   }
   // 原生 fMP4：先写 EXT-X-MAP 初始化段，再按清单顺序拼接 moof/mdat。
   // TS → MP4：继续使用 mux.js 转封装器，不把 TS 字节伪装成 MP4。
-  const transmuxer =
-    format === 'MP4' && !parsed.initSegment
-      ? new StreamingTransmuxer(target, { durationSeconds: parsed.totalDuration })
-      : undefined;
+  let transmuxer: import('./mp4-transmuxer').StreamingTransmuxer | undefined;
+  if (format === 'MP4' && !parsed.initSegment) {
+    const { StreamingTransmuxer } = await import('./mp4-transmuxer');
+    if (signal.aborted) return;
+    transmuxer = new StreamingTransmuxer(target, { durationSeconds: parsed.totalDuration });
+  }
   if (parsed.initSegment) {
     const init = await fetchSegmentWithRetry(parsed.initSegment, 0, signal);
     if (!init) return;
@@ -565,6 +567,8 @@ export async function runDownloadJob(opts: DownloadJobOptions): Promise<void> {
   } else if (format === 'MP4') {
     // 传入整集时长：mux.js 恒把 moov 时长写成 0xFFFFFFFF（timescale 90000
     // → 播放器显示 13:15:21），必须在写出 initSegment 前回填真实值
+    const { StreamingTransmuxer } = await import('./mp4-transmuxer');
+    if (jobSignal.aborted) return;
     const transmuxer = new StreamingTransmuxer(target, { durationSeconds: parsed.totalDuration });
     for (let i = 1; i <= total; i++) {
       if (jobSignal.aborted) return;
