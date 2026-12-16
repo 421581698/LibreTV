@@ -6,6 +6,7 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 
 describe('iPad Edition poster navigation and explicit playback', () => {
   const navigation = read('src/components/ipad-edition/useIpadEditionPosterNavigation.ts');
+  const identity = read('src/lib/ipad-edition/detail-route-identity.ts');
   const searchPage = read('src/app/ipad-edition/search/page.tsx');
   const detailRoute = read('src/app/ipad-edition/detail/page.tsx');
   const tmdbSearch = read('src/app/api/tmdb/search/route.ts');
@@ -36,15 +37,16 @@ describe('iPad Edition poster navigation and explicit playback', () => {
   it('poster navigation only routes to metadata details and never searches CMS sources', () => {
     expect(navigation).not.toContain('api.search');
     expect(navigation).toContain("router.push('/ipad-edition/detail?' + params.toString())");
-    expect(navigation).toContain("params.set('tmdbId', movie.id)");
-    expect(navigation).toContain("params.set('bangumiId', movie.id)");
+    expect(navigation).toContain('buildPosterDetailParams(movie, origin)');
+    expect(identity).toContain("params.set('tmdbId', movie.id)");
+    expect(identity).toContain("params.set('bangumiId', movie.id)");
     expect(detailRoute).toContain('<TmdbMovieDetailPage');
     expect(detailRoute).toContain('<BangumiSubjectDetailPage');
   });
 
   it('TMDB regional search results retain their provider identity for direct detail routing', () => {
     expect(tmdbSearch).toContain("provider: 'tmdb'");
-    expect(navigation).toContain("provider === 'tmdb' && /^\\d{1,12}$/.test(movie.id)");
+    expect(identity).toContain("provider !== 'tmdb' && provider !== 'bangumi'");
   });
 
   it('Bangumi posters load subject metadata before any CMS search', () => {

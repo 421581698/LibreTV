@@ -57,7 +57,7 @@ export function IpadEditionCollection({ kind, title }: { kind: CollectionKind; t
         <>
           <div className="ipad-edition__section-heading"><div><p className="ipad-edition__eyebrow">NOW SHOWING</p><h2>{heading}</h2></div><span className="ipad-edition__section-note">{kind === 'anime' ? 'Bangumi' : '中国 · TMDB'} · {uniqueItems.length} 部作品</span></div>
           <div className="ipad-edition__collection-grid">
-            {uniqueItems.map((item) => <button type="button" className="ipad-edition__poster-card appearance-none border-0 bg-transparent p-0 text-left font-[inherit] text-inherit" aria-label={'查看 ' + item.title + ' 的详情'} aria-busy={pendingTitle === item.title} disabled={Boolean(pendingTitle)} onClick={() => void openPoster(item)} key={item.id}>
+            {uniqueItems.map((item) => <button type="button" className="ipad-edition__poster-card appearance-none border-0 bg-transparent p-0 text-left font-[inherit] text-inherit" aria-label={'查看 ' + item.title + ' 的详情'} aria-busy={pendingTitle === item.title} disabled={Boolean(pendingTitle)} onClick={() => void openPoster(item, kind === 'anime' ? { provider: 'bangumi' } : { provider: 'tmdb', type: kind })} key={item.id}>
               <PosterRenderer variant="poster" frameClassName="ipad-edition__poster-art" asset={kind === 'anime' ? fromBangumiItem(item) : fromTmdbItem(item)} url={item.cover} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title} />
               <strong title={item.title}>{item.title}</strong><small>{item.rating ? '★ ' + item.rating : '查看详情'}</small>
             </button>)}

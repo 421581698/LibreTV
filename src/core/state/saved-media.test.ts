@@ -21,6 +21,12 @@ describe('State Core preserves existing user data identities',()=>{
     const cms=new URL(buildCoreFavoriteDetailUrl({...savedFavorite,sourceKey:'cms',vodId:'1726'}),'https://example.test');
     expect(cms.searchParams.get('id')).toBe('1726');
     expect(cms.searchParams.has('tmdbId')).toBe(false);
+    const tv=new URL(buildCoreFavoriteDetailUrl({...savedFavorite,sourceKey:'tmdb:tv'}),'https://example.test');
+    expect(tv.searchParams.get('tmdbType')).toBe('tv');
+    expect(tv.searchParams.get('tmdbId')).toBe('1726');
+    const overlappingAnime=new URL(buildCoreFavoriteDetailUrl({...savedFavorite,sourceKey:'bangumi'}),'https://example.test');
+    expect(overlappingAnime.searchParams.get('bangumiId')).toBe('1726');
+    expect(overlappingAnime.searchParams.has('tmdbId')).toBe(false);
   });
   const saved={sourceKey:'cms',vodId:'movie_42',title:'示例',episodeIndex:3,playbackPosition:126};
   it('reuses collision-safe existing history and favorite IDs',()=>{

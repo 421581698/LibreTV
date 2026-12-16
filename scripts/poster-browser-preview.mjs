@@ -6,7 +6,7 @@ import { officialImage } from '../src/lib/poster/popular-image-plan.mjs';
 import { cacheLayerState } from './poster-distribution-preview.mjs';
 
 const out='artifacts/china-preview-performance';
-const report={status:'INCOMPLETE',manualSettings:[],apiOutcomes:[],scope:'actual post-warm Chromium images, operator unverified; no forced cold CDN or physical screen measurement',pages:[],requests:[],head:process.env.GITHUB_SHA};
+const report={status:'INCOMPLETE',manualSettings:[],apiOutcomes:[],scope:'actual post-warm Chromium images, operator unverified; no forced cold CDN or physical screen measurement',favoriteRoundTrip:{status:'INCOMPLETE'},pages:[],requests:[],head:process.env.GITHUB_SHA};
 const keyFor=url=>createHash('sha256').update(url).digest('hex');
 const identify=(url,origin)=>{
   try{
@@ -51,7 +51,7 @@ try{
   page.on('requestfinished',request=>{
     const identity=identify(request.url(),origin);
     const label=phases.get(request);phases.delete(request);
-    if(!identity||request.resourceType()!=='image'||report.requests.length>=200)return;
+    if(!identity||request.resourceType()!=='image')return;
     const task=(async()=>{
       try{
         const response=await request.response();
@@ -127,6 +127,29 @@ try{
     }catch{report.pages.push({page:label,ready:false,images:[],reason:'detail navigation or metadata unavailable'});}
   }
   await checkDetail('detail','#ipad-popular-movies .ipad-edition__poster-card','tmdb','movie');
+  // A real favorite created through the existing UI in this disposable test
+  // browser, not injected sample data or any change to the user's library.
+  if(report.pages.at(-1)?.ready){
+    phase='favorite';
+    try{
+      const id=new URL(page.url()).searchParams.get('tmdbId');
+      const add=page.getByRole('button',{name:'加入片单',exact:true});
+      await add.click({timeout:8000});
+      await page.getByRole('button',{name:'从片单移除',exact:true}).waitFor({timeout:8000});
+      await page.goto(origin+'/ipad-edition/library',{waitUntil:'domcontentloaded',timeout:25000});
+      const favorite=page.locator('.ipad-edition__library-card a.ipad-edition__poster-card').first();
+      await favorite.waitFor({timeout:8000});
+      const link=new URL(await favorite.getAttribute('href'),origin);
+      const identityOk=link.searchParams.get('tmdbId')===id&&link.searchParams.get('tmdbType')==='movie'&&!link.searchParams.has('bangumiId');
+      await checkDetail('detail-favorite','.ipad-edition__library-card a.ipad-edition__poster-card','tmdb','movie');
+      const restored=page.getByRole('button',{name:'从片单移除',exact:true});
+      await restored.waitFor({timeout:8000});
+      const restoredId=new URL(page.url()).searchParams.get('tmdbId')===id;
+      await restored.click({timeout:8000});
+      await page.getByRole('button',{name:'加入片单',exact:true}).waitFor({timeout:8000});
+      report.favoriteRoundTrip={status:identityOk&&restoredId&&report.pages.at(-1)?.ready?'MEASURED':'INCOMPLETE',identityOk,restoredId,removed:true};
+    }catch{report.favoriteRoundTrip={status:'INCOMPLETE',reason:'real favorite round trip unavailable'};}
+  }
   phase='return-home';
   await page.goto(origin+'/ipad-edition',{waitUntil:'domcontentloaded',timeout:25000});
   await checkDetail('detail-tv','#ipad-popular-series .ipad-edition__poster-card','tmdb','tv');
@@ -146,6 +169,15 @@ try{
     await page.locator('.ipad-search-submit').click();
     await measure('search-results','.ipad-edition__result-card img');
   }
+  phase='collection-movie';
+  await page.goto(origin+'/ipad-edition/movies',{waitUntil:'domcontentloaded',timeout:25000});
+  await checkDetail('detail-collection-movie','.ipad-edition__collection-grid .ipad-edition__poster-card','tmdb','movie');
+  phase='collection-tv';
+  await page.goto(origin+'/ipad-edition/series',{waitUntil:'domcontentloaded',timeout:25000});
+  await checkDetail('detail-collection-tv','.ipad-edition__collection-grid .ipad-edition__poster-card','tmdb','tv');
+  phase='collection-anime';
+  await page.goto(origin+'/ipad-edition/anime',{waitUntil:'domcontentloaded',timeout:25000});
+  await checkDetail('detail-collection-anime','.ipad-edition__collection-grid .ipad-edition__poster-card','bangumi','tv');
   await Promise.allSettled([...pending]);
   await context.close();
   // Separate fresh contexts with real persisted settings as produced by the
@@ -182,10 +214,10 @@ try{
   const counts=new Map();
   for(const r of report.requests){const k=r.phase+':'+r.key;const item=counts.get(k)??{requests:0,routes:new Set()};item.requests++;item.routes.add(r.route);counts.set(k,item);}
   report.summary={requests:report.requests.length,successful:report.requests.filter(r=>r.ok).length,verifiedPrewarmProxyRequests:proven.length,verifiedPrewarmCdnHits:hits.length,verifiedPrewarmCdnHitRate:proven.length?hits.length/proven.length:null,byteMatches:proven.filter(r=>r.byteIdentical===true).length,byteMismatches:proven.filter(r=>r.byteIdentical===false).length,duplicateIdentityGroups:[...counts.values()].filter(x=>x.requests>1).length,multipleRouteIdentityGroups:[...counts.values()].filter(x=>x.routes.size>1).length};
-  report.status=report.pages.length>=8&&report.pages.every(x=>x.ready)&&report.manualSettings.length===2&&report.manualSettings.every(x=>x.passed)&&hits.length>0&&report.summary.byteMatches>0&&report.summary.byteMismatches===0?'MEASURED':'INCOMPLETE';
+  report.status=report.pages.length>=12&&report.pages.every(x=>x.ready)&&report.favoriteRoundTrip.status==='MEASURED'&&report.manualSettings.length===2&&report.manualSettings.every(x=>x.passed)&&hits.length>0&&report.summary.byteMatches>0&&report.summary.byteMismatches===0?'MEASURED':'INCOMPLETE';
 }catch{report.error='actual browser navigation or measurement incomplete';}
 finally{
   await browser?.close();
   await writeFile(join(out,'poster-browser-paths.json'),JSON.stringify(report,null,2));
-  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length})),summary:report.summary,manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
+  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length,identityOk:p.identityOk,metadata:p.metadata,diagnostics:p.diagnostics,reason:p.reason})),summary:report.summary,favoriteRoundTrip:report.favoriteRoundTrip,failedRequests:report.requests.filter(r=>!r.ok).map(r=>({phase:r.phase,route:r.route,status:r.status,error:r.error,rendition:r.rendition})),manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
 }

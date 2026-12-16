@@ -1,7 +1,8 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { parseDetailIdentity } from '@/lib/ipad-edition/detail-route-identity';
 import './detail.css';
 import { MovieDetailPage } from '@/components/movie-detail-page';
 import { TmdbMovieDetailPage } from '@/components/ipad-edition/tmdb-movie-detail-page';
@@ -9,11 +10,12 @@ import { BangumiSubjectDetailPage } from '@/components/ipad-edition/BangumiSubje
 
 function DetailContent() {
   const params = useSearchParams();
-  const tmdbId = params.get('tmdbId');
-  const bangumiId = params.get('bangumiId');
-  const tmdbType = params.get('tmdbType') === 'tv' ? 'tv' : 'movie';
+  const router = useRouter();
+  const identity = parseDetailIdentity(params);
+  if (identity.kind === 'invalid') return <main className="ipad-detail-state"><button type="button" onClick={() => router.back()}>‹ 返回</button><p role="alert">影视来源或资料编号不明确，请从原影片入口重新打开。</p></main>;
 
-  if (bangumiId && /^\d{1,12}$/.test(bangumiId)) {
+  if (identity.kind === 'bangumi') {
+    const bangumiId = identity.id;
     return (
       <BangumiSubjectDetailPage
         key={bangumiId}
@@ -24,7 +26,8 @@ function DetailContent() {
     );
   }
 
-  if (tmdbId && /^\d{1,12}$/.test(tmdbId)) {
+  if (identity.kind === 'tmdb') {
+    const { id: tmdbId, type: tmdbType } = identity;
     return (
       <TmdbMovieDetailPage
         key={`${tmdbType}:${tmdbId}`}

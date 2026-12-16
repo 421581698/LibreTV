@@ -219,15 +219,19 @@ describe('iPad Edition end-to-end cinema navigation contracts', () => {
 
     expect(home).toContain('<PosterRenderer variant="poster"');
     expect(home).toContain('url={item.cover}');
-    expect(home).toContain('onClick={() => void openPoster(item)}');
+    expect(home).toContain("openPoster(item, { provider: 'tmdb', type: id === 'ipad-popular-series' ? 'tv' : 'movie' })");
+    expect(home).toContain("openPoster(item, { provider: 'bangumi' })");
+    expect(home).toContain("onOpen={(item) => openPoster(item, { provider: 'tmdb', type: 'movie' })}");
     expect(collection).toContain('<PosterRenderer variant="poster"');
-    expect(collection).toContain('onClick={() => void openPoster(item)}');
+    expect(collection).toContain("openPoster(item, kind === 'anime' ? { provider: 'bangumi' } : { provider: 'tmdb', type: kind })");
     expect(hero).toContain('onClick={() => onOpen(item)}');
     expect(hero).toContain('查看详情');
     expect(posterNavigation).not.toContain('api.search');
-    expect(posterNavigation).toContain("provider === 'tmdb'");
-    expect(posterNavigation).toContain("params.set('tmdbId', movie.id)");
-    expect(posterNavigation).toContain("params.set('bangumiId', movie.id)");
+    const identity = readFileSync(resolve(process.cwd(), 'src/lib/ipad-edition/detail-route-identity.ts'), 'utf8');
+    expect(posterNavigation).toContain('buildPosterDetailParams(movie, origin)');
+    expect(identity).toContain("params.set('tmdbId', movie.id)");
+    expect(identity).toContain("params.set('bangumiId', movie.id)");
+    expect(detailRoute).toContain('parseDetailIdentity(params)');
     expect(posterNavigation).toContain("router.push('/ipad-edition/detail?' + params.toString())");
     expect(posterNavigation).not.toContain("router.push('/ipad-edition/search?q='");
     expect(detailRoute).toContain('<TmdbMovieDetailPage');
