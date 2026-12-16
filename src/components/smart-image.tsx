@@ -150,7 +150,7 @@ export function SmartImage({
         const orientationIsWrong = Boolean(expectedOrientation && !matchesArtworkOrientation(image.naturalWidth, image.naturalHeight, expectedOrientation));
         if (src) {
           const entry = performance.getEntriesByName(image.currentSrc).at(-1);
-          observePosterCandidate(src, { ok: !widthIsInsufficient && !orientationIsWrong, width: image.naturalWidth, height: image.naturalHeight, durationMs: entry?.duration, networkDurationMs: entry instanceof PerformanceResourceTiming && entry.responseStart > 0 && entry.transferSize > 0 ? entry.duration : undefined, providerItemId: asset?.provider === 'tmdb' ? asset.providerItemId : undefined });
+          observePosterCandidate(src, { ok: !widthIsInsufficient && !orientationIsWrong, width: image.naturalWidth, height: image.naturalHeight, durationMs: entry?.duration, networkDurationMs: typeof PerformanceResourceTiming !== 'undefined' && entry instanceof PerformanceResourceTiming && entry.responseStart > 0 && entry.transferSize > 0 ? entry.duration : undefined, providerItemId: asset?.provider === 'tmdb' ? asset.providerItemId : undefined });
         }
         if (widthIsInsufficient || orientationIsWrong) {
           if (measureNaturalSize) setNaturalSize(null);

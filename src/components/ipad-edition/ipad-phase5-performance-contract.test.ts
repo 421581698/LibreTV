@@ -40,7 +40,16 @@ describe('P5 iPad homepage and Friday no-regression contracts', () => {
     expect(image).toContain("hdrQuery = window.matchMedia('(dynamic-range: high)')");
     expect(image).toContain('if (hdrListeners.size === 0)');
     expect(image).toContain('hdrQuery?.removeEventListener?.');
-    expect(image).toContain("fetchPriority={loading === 'eager' ? 'high' : 'auto'}");
+    expect(image).toContain("fetchPriority={fetchPriority ?? (loading === 'eager' ? 'high' : 'auto')}");
+    const renderer = readFileSync(resolve(process.cwd(), 'src/components/ipad-edition/PosterRenderer.tsx'), 'utf8');
+    expect(renderer).toContain("fetchPriority={variant === 'poster' ? 'auto' : undefined}");
+    expect(renderer).toContain('loading={loading}');
+    // The critical hero keeps the original eager/high default; the ordinary
+    // rail override only changes scheduling, never source, geometry or decode.
+    expect(image).toContain('decoding="async"');
+    expect(image).toContain('preferOriginalCinemaImage(buildImageCandidates(hdrUrl');
+    expect(image).toContain("!manuallySelected && mode !== 'custom'");
+    expect(image).toContain('activeCandidates[idx]');
     expect(image).toContain('referrerPolicy="no-referrer"');
     expect(image).toContain('expectedOrientation');
     expect(image).toContain('minimumWidth');

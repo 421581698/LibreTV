@@ -40,6 +40,9 @@ jobs:
       - name: Verify actual browser image paths after deployment warm-up
         timeout-minutes: 4
         run: node scripts/poster-browser-preview.mjs
+      - name: Capture bounded real Chromium main-thread trace
+        timeout-minutes: 3
+        run: node scripts/poster-main-thread-trace.mjs
       - name: Check image measurement completeness
         if: always()
         run: |
@@ -48,6 +51,11 @@ jobs:
           const root='artifacts/china-preview-performance/';
           const perf=JSON.parse(readFileSync(root+'poster-distribution.json','utf8'));
           const warm=JSON.parse(readFileSync(root+'poster-prewarm.json','utf8'));
+          const browser=JSON.parse(readFileSync(root+'poster-browser-paths.json','utf8'));
+          const trace=JSON.parse(readFileSync(root+'chromium-main-thread-trace.json','utf8'));
+          if(browser.status!=='MEASURED'||trace.status!=='MEASURED'){
+            throw Error('Browser or trace evidence incomplete; inspect diagnostics');
+          }
           if(perf.status!=='MEASURED'||warm.status!=='WARM_REQUESTS_COMPLETE'||!(warm.verifiedHitRate>=0.95)){
             throw Error('Image evidence incomplete or prewarm hit target not met; inspect uploaded reports');
           }

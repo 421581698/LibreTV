@@ -6,7 +6,7 @@ import { officialImage } from '../src/lib/poster/popular-image-plan.mjs';
 import { cacheLayerState } from './poster-distribution-preview.mjs';
 
 const out='artifacts/china-preview-performance';
-const report={status:'INCOMPLETE',scope:'actual post-warm Chromium images, operator unverified; no forced cold CDN or physical screen measurement',pages:[],requests:[],head:process.env.GITHUB_SHA};
+const report={status:'INCOMPLETE',manualSettings:[],apiOutcomes:[],scope:'actual post-warm Chromium images, operator unverified; no forced cold CDN or physical screen measurement',pages:[],requests:[],head:process.env.GITHUB_SHA};
 const keyFor=url=>createHash('sha256').update(url).digest('hex');
 const identify=(url,origin)=>{
   try{
@@ -32,6 +32,15 @@ try{
   const context=await browser.newContext({viewport:{width:1194,height:834},deviceScaleFactor:2});
   const page=await context.newPage();
   let phase='home',bodyBudget=8*1024*1024;
+  // Observe only the application's own relevant API response status, never
+  // persist titles, user sources, credentials, query strings or response bodies.
+  page.on('response',response=>{
+    try{
+      const u=new URL(response.url());
+      if(u.origin===origin&&/^\/api\/(tmdb\/details|search|status)(\/|$)/.test(u.pathname))
+        report.apiOutcomes.push({phase,path:u.pathname,status:response.status()});
+    }catch{}
+  });
   const phases=new Map(),pending=new Set();
   page.on('request',request=>{if(request.resourceType()==='image')phases.set(request,phase);});
   page.on('requestfailed',request=>{
@@ -83,7 +92,15 @@ try{
       record.images=data.entries.map(({url,...rest})=>({...identify(url,origin),...rest}));
       record.ready=record.images.length>0&&record.images.every(x=>x.decoded);
       record.paintOpportunityMs=data.paintOpportunityMs;
-    }catch{record.reason='real visible artwork unavailable or decode timeout';}
+    }catch{
+      record.reason='real visible artwork unavailable or decode timeout';
+      record.diagnostics=await page.evaluate(s=>{
+        const nodes=[...document.querySelectorAll(s)];
+        const detailState=document.querySelector('.ipad-detail-state');
+        const searchError=document.querySelector('.ipad-edition__search-error,[role="alert"]');
+        return {matchedImages:nodes.length,complete:nodes.filter(e=>e.complete).length,decoded:nodes.filter(e=>e.naturalWidth>0).length,detailStatePresent:Boolean(detailState),searchErrorPresent:Boolean(searchError),noSourcesMessage:document.body.innerText.includes('尚未启用可用的点播源')};
+      },selector).catch(()=>null);
+    }
     report.pages.push(record);
   }
   await page.goto(origin+'/ipad-edition',{waitUntil:'domcontentloaded',timeout:25000});
@@ -106,15 +123,44 @@ try{
   }
   await Promise.allSettled([...pending]);
   await context.close();
+  // Separate fresh contexts with real persisted settings as produced by the
+  // existing app. These are browser compatibility tests, not edits to any
+  // real user's account. No custom third-party endpoint is contacted.
+  for(const mode of ['direct','proxy']){
+    const manualContext=await browser.newContext({viewport:{width:1194,height:834},deviceScaleFactor:2});
+    try{
+      await manualContext.addInitScript(value=>{
+        localStorage.setItem('libretv-settings',JSON.stringify({version:9,state:{imageProxyMode:value,imageProxyModeTouched:true,customImageProxy:''}}));
+      },mode);
+      const manualPage=await manualContext.newPage();
+      const attempts=[];
+      manualPage.on('request',request=>{const id=identify(request.url(),origin);if(id&&request.resourceType()==='image'&&known.has(id.key))attempts.push(id);});
+      await manualPage.goto(origin+'/ipad-edition',{waitUntil:'domcontentloaded',timeout:25000});
+      await manualPage.waitForFunction(()=>{const img=document.querySelector('#ipad-popular-movies .ipad-edition__poster-card img');return img?.complete&&img.naturalWidth>0&&img.dataset.cinemaImageTier!=='placeholder';},undefined,{timeout:15000});
+      const result=await manualPage.evaluate(()=>{
+        const state=JSON.parse(localStorage.getItem('libretv-settings')||'{}').state;
+        const hero=document.querySelector('.ipad-edition__cinema-hero-media img');
+        const poster=document.querySelector('#ipad-popular-movies .ipad-edition__poster-card img');
+        return {mode:state?.imageProxyMode,touched:state?.imageProxyModeTouched,heroPriority:hero?.fetchPriority,posterPriority:poster?.fetchPriority,hero:hero?.currentSrc,poster:poster?.currentSrc};
+      });
+      const firstRoutes=new Map();
+      for(const a of attempts)if(!firstRoutes.has(a.key))firstRoutes.set(a.key,a.route);
+      // iPad preferNativeImage intentionally preserves original direct-first
+      // in both legacy explicit modes; the new automatic override must not run.
+      const poster=identify(result.poster,origin);
+      report.manualSettings.push({mode,storedMode:result.mode,touched:result.touched,heroPriority:result.heroPriority,posterPriority:result.posterPriority,firstRoutes:[...firstRoutes.values()],posterRoute:poster?.route,passed:result.mode===mode&&result.touched===true&&firstRoutes.size>0&&[...firstRoutes.values()].every(r=>r==='direct')&&result.posterPriority==='auto'});
+    }catch{report.manualSettings.push({mode,passed:false,reason:'manual setting browser measurement incomplete'});}
+    finally{await manualContext.close();}
+  }
   const proven=report.requests.filter(r=>r.prewarmVerified&&r.route==='proxy');
   const hits=proven.filter(r=>r.ok&&(r.cacheState==='hit'||r.durableState==='hit'));
   const counts=new Map();
   for(const r of report.requests){const k=r.phase+':'+r.key;const item=counts.get(k)??{requests:0,routes:new Set()};item.requests++;item.routes.add(r.route);counts.set(k,item);}
   report.summary={requests:report.requests.length,successful:report.requests.filter(r=>r.ok).length,verifiedPrewarmProxyRequests:proven.length,verifiedPrewarmCdnHits:hits.length,verifiedPrewarmCdnHitRate:proven.length?hits.length/proven.length:null,byteMatches:proven.filter(r=>r.byteIdentical===true).length,byteMismatches:proven.filter(r=>r.byteIdentical===false).length,duplicateIdentityGroups:[...counts.values()].filter(x=>x.requests>1).length,multipleRouteIdentityGroups:[...counts.values()].filter(x=>x.routes.size>1).length};
-  report.status=report.pages.length>=5&&report.pages.every(x=>x.ready)&&hits.length>0&&report.summary.byteMatches>0&&report.summary.byteMismatches===0?'MEASURED':'INCOMPLETE';
+  report.status=report.pages.length>=5&&report.pages.every(x=>x.ready)&&report.manualSettings.length===2&&report.manualSettings.every(x=>x.passed)&&hits.length>0&&report.summary.byteMatches>0&&report.summary.byteMismatches===0?'MEASURED':'INCOMPLETE';
 }catch{report.error='actual browser navigation or measurement incomplete';}
 finally{
   await browser?.close();
   await writeFile(join(out,'poster-browser-paths.json'),JSON.stringify(report,null,2));
-  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length})),summary:report.summary,error:report.error}));
+  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length})),summary:report.summary,manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
 }
