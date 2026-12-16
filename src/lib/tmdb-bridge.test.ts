@@ -76,6 +76,44 @@ describe('tmdb-bridge', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('shares only identical concurrent public requests and returns independent response bodies', async () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    let finish!: (value: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const options = { path: '/api/tmdb/discover', cacheHeaders };
+    const makeRequest = () => new Request('https://preview.test/api/tmdb/discover?type=movie&page=1');
+    const first = bridgeTmdbResponse(makeRequest(), options);
+    const second = bridgeTmdbResponse(makeRequest(), options);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    finish(new Response('{"items":[]}', { status: 200 }));
+    const [a, b] = await Promise.all([first, second]);
+    expect(await a?.json()).toEqual({ items: [] });
+    expect(await b?.json()).toEqual({ items: [] });
+    fetchMock.mockResolvedValueOnce(new Response('{"items":[1]}', { status: 200 }));
+    const next = await bridgeTmdbResponse(makeRequest(), options);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await next?.json()).toEqual({ items: [1] });
+  });
+
+  it('keeps distinct queries independent and releases failed in-flight requests', async () => {
+    vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
+    fetchMock.mockRejectedValueOnce(new Error('network error'));
+    fetchMock.mockResolvedValueOnce(new Response('{"items":[2]}', { status: 200 }));
+    const options = { path: '/api/tmdb/discover', cacheHeaders };
+    const makeRequest = (page: number) => new Request('https://preview.test/api/tmdb/discover?type=movie&page=' + page);
+    const [failed, other] = await Promise.all([
+      bridgeTmdbResponse(makeRequest(1), options),
+      bridgeTmdbResponse(makeRequest(2), options),
+    ]);
+    expect(failed).toBeNull();
+    expect(await other?.json()).toEqual({ items: [2] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockResolvedValueOnce(new Response('{"items":[1]}', { status: 200 }));
+    const retry = await bridgeTmdbResponse(makeRequest(1), options);
+    expect(await retry?.json()).toEqual({ items: [1] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('does not cache Worker error responses', async () => {
     vi.stubEnv('PUBLIC_BROWSE_MODE', 'true');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'TMDB 中没有找到这部影片' }), {
