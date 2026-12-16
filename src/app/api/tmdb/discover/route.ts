@@ -122,8 +122,11 @@ export async function GET(req: Request) {
       query['primary_release_date.gte'] = from.toISOString().slice(0, 10);
       query['primary_release_date.lte'] = today.toISOString().slice(0, 10);
     }
-    const payload = await fetchTmdbJson<TmdbDiscoverResponse>(`/discover/${mediaType}`, query);
-    const imageBase = await getTmdbPosterBase();
+    // Independent catalogue and image configuration calls must not serialize.
+    const [payload, imageBase] = await Promise.all([
+      fetchTmdbJson<TmdbDiscoverResponse>(`/discover/${mediaType}`, query),
+      getTmdbPosterBase(),
+    ]);
     const items = (Array.isArray(payload.results) ? payload.results : [])
       .filter((item) => Number.isInteger(item.id) && item.id > 0 && (item.title || item.name))
       .map((item) => ({

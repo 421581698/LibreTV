@@ -64,12 +64,21 @@ export function isTmdbCountry(value: unknown): value is TmdbCountry {
 
 const IMAGE_CONFIG_CACHE_KEY = 'tmdb:image-configuration';
 const IMAGE_CONFIG_TTL = 30 * 24 * 60 * 60 * 1000;
+let pendingImageConfig: Promise<string> | null = null;
 
 /** Build image URLs from TMDB's official configuration, with a safe documented CDN fallback. */
 export async function getTmdbPosterBase(): Promise<string> {
   const cached = getCache<string>(IMAGE_CONFIG_CACHE_KEY);
   if (cached) return cached;
+  if (pendingImageConfig) return pendingImageConfig;
+  const pending = fetchPosterBase().finally(() => {
+    if (pendingImageConfig === pending) pendingImageConfig = null;
+  });
+  pendingImageConfig = pending;
+  return pending;
+}
 
+async function fetchPosterBase(): Promise<string> {
   try {
     const configuration = await fetchTmdbJson<TmdbConfiguration>('/configuration');
     const images = configuration.images;

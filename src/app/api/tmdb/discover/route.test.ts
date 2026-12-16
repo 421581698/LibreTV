@@ -59,6 +59,19 @@ describe('TMDB discover regional and global ranking', () => {
     });
   });
 
+  it('starts image configuration before the catalogue response completes', async () => {
+    let release!: (value: never) => void;
+    mockedFetchTmdbJson.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    const pending = GET(new Request('https://example.test/api/tmdb/discover?type=movie&region=GLOBAL'));
+    try {
+      expect(mockedPosterBase).toHaveBeenCalledTimes(1);
+    } finally {
+      release({ results: [] } as never);
+      await pending;
+    }
+    expect((await pending).status).toBe(200);
+  });
+
   it('keeps China-origin filtering available for regional shelves', async () => {
     const response = await GET(new Request('https://example.test/api/tmdb/discover?type=movie&tag=热门&page=1'));
     expect(response.status).toBe(200);
