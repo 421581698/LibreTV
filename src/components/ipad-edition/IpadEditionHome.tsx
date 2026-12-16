@@ -48,7 +48,8 @@ interface HomeTrendingResponse {
 }
 
 async function fetchHomeTrending(signal?: AbortSignal): Promise<HomeTrendingResponse> {
-  const response = await fetch('/api/ipad-edition/trending', { signal, cache: 'no-store' });
+  // Respect the server's public/private cache policy while revalidating on demand.
+  const response = await fetch('/api/ipad-edition/trending', { signal, cache: 'no-cache' });
   if (!response.ok) throw new Error('当前热榜暂时不可用');
   return response.json() as Promise<HomeTrendingResponse>;
 }
