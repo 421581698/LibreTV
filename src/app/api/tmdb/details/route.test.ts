@@ -19,6 +19,7 @@ describe('TMDB detail artwork resolution', () => {
     mockedGetCache.mockReturnValue(undefined as never);
     mockedFetch.mockResolvedValue({
       id: 42,
+      title: 'Known movie',
       poster_path: '/default-poster.jpg',
       backdrop_path: '/default-backdrop.jpg',
       images: {
@@ -49,6 +50,18 @@ describe('TMDB detail artwork resolution', () => {
     }));
   });
 
+  it('rejects a different upstream identity',async()=>{
+    mockedFetch.mockResolvedValueOnce({id:99,title:'Other work'} as never);
+    const response=await GET(new Request('https://example.test/api/tmdb/details?id=42&type=movie'));
+    expect(response.status).toBe(502);
+  });
+  it('keeps authoritative base metadata if appended metadata fails',async()=>{
+    mockedFetch.mockRejectedValueOnce(new Error('TMDB_HTTP_503')).mockResolvedValueOnce({id:42,title:'Known movie',overview:'Real base overview'} as never);
+    const response=await GET(new Request('https://example.test/api/tmdb/details?id=42&type=movie'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('X-LibreTV-Metadata-Partial')).toBe('true');
+    expect((await response.json()).overview).toBe('Real base overview');
+  });
   it('rejects invalid IDs and media types without calling TMDB', async () => {
     const response = await GET(new Request('https://example.test/api/tmdb/details?id=42&type=anime'));
     expect(response.status).toBe(400);

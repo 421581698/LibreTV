@@ -38,7 +38,7 @@ jobs:
         timeout-minutes: 3
         run: node scripts/prewarm-popular-posters.mjs
       - name: Verify actual browser image paths after deployment warm-up
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: node scripts/poster-browser-preview.mjs
       - name: Capture bounded real Chromium main-thread trace
         timeout-minutes: 3

@@ -37,7 +37,7 @@ try{
   page.on('response',response=>{
     try{
       const u=new URL(response.url());
-      if(u.origin===origin&&/^\/api\/(tmdb\/details|search|status)(\/|$)/.test(u.pathname))
+      if(u.origin===origin&&/^\/api\/(tmdb\/details|bangumi\/subject|search|status)(\/|$)/.test(u.pathname))
         report.apiOutcomes.push({phase,path:u.pathname,status:response.status()});
     }catch{}
   });
@@ -108,13 +108,38 @@ try{
   const first=page.locator('#ipad-popular-movies .ipad-edition__poster-card').first();
   const title=(await first.locator('strong').textContent({timeout:6000}))?.trim();
   await measure('series','#ipad-popular-series .ipad-edition__poster-card img',true);
-  phase='detail';
-  await first.click({timeout:12000});
-  await page.waitForURL('**/ipad-edition/detail?**',{timeout:15000});
-  await measure('detail','.ipad-cinema-hero__poster,.ipad-cinema-hero__image');
+  async function checkDetail(label,selector,provider,type){
+    phase=label;
+    try{
+      const card=page.locator(selector).first();
+      await card.scrollIntoViewIfNeeded({timeout:10000});
+      const expectedTitle=(await card.locator('strong').textContent({timeout:5000}))?.trim();
+      await card.click({timeout:10000});
+      await page.waitForURL('**/ipad-edition/detail?**',{timeout:10000});
+      const params=new URL(page.url()).searchParams;
+      const identityOk=provider==='tmdb'?Boolean(params.get('tmdbId')&&params.get('tmdbType')===type&&!params.has('bangumiId')):Boolean(params.get('bangumiId')&&!params.has('tmdbId'));
+      await measure(label,'.ipad-cinema-hero__poster,.ipad-cinema-hero__image');
+      const item=report.pages.at(-1);
+      item.identityOk=identityOk;
+      item.metadata=await page.evaluate(()=>({detail:Boolean(document.querySelector('[data-ipad-detail-page="true"]')),info:Boolean(document.querySelector('.ipad-cinema-info')),overview:Boolean(document.querySelector('.ipad-cinema-overview')),cast:Boolean(document.querySelector('.ipad-cinema-hero-credits')),playButton:Boolean(document.querySelector('.ipad-cinema-play'))}));
+      item.titleContextPresent=Boolean(expectedTitle&&params.get('title')===expectedTitle);
+      item.ready=item.ready&&item.identityOk&&item.titleContextPresent&&item.metadata.detail&&item.metadata.info&&item.metadata.playButton;
+    }catch{report.pages.push({page:label,ready:false,images:[],reason:'detail navigation or metadata unavailable'});}
+  }
+  await checkDetail('detail','#ipad-popular-movies .ipad-edition__poster-card','tmdb','movie');
+  phase='return-home';
+  await page.goto(origin+'/ipad-edition',{waitUntil:'domcontentloaded',timeout:25000});
+  await checkDetail('detail-tv','#ipad-popular-series .ipad-edition__poster-card','tmdb','tv');
+  phase='return-home';
+  await page.goto(origin+'/ipad-edition',{waitUntil:'domcontentloaded',timeout:25000});
+  await page.locator('#ipad-anime-calendar').scrollIntoViewIfNeeded({timeout:12000});
+  await checkDetail('detail-anime','#ipad-anime-calendar .ipad-edition__anime-card','bangumi','tv');
   phase='search-popular';
   await page.goto(origin+'/ipad-edition/search',{waitUntil:'domcontentloaded',timeout:25000});
   await measure('search-popular','.desktop-search-popular img');
+  await checkDetail('detail-search-popular','.desktop-search-popular button','tmdb','movie');
+  phase='search-popular';
+  await page.goto(origin+'/ipad-edition/search',{waitUntil:'domcontentloaded',timeout:25000});
   if(title){
     phase='search-results';
     await page.getByRole('textbox',{name:'搜索影视内容'}).fill(title);
@@ -157,7 +182,7 @@ try{
   const counts=new Map();
   for(const r of report.requests){const k=r.phase+':'+r.key;const item=counts.get(k)??{requests:0,routes:new Set()};item.requests++;item.routes.add(r.route);counts.set(k,item);}
   report.summary={requests:report.requests.length,successful:report.requests.filter(r=>r.ok).length,verifiedPrewarmProxyRequests:proven.length,verifiedPrewarmCdnHits:hits.length,verifiedPrewarmCdnHitRate:proven.length?hits.length/proven.length:null,byteMatches:proven.filter(r=>r.byteIdentical===true).length,byteMismatches:proven.filter(r=>r.byteIdentical===false).length,duplicateIdentityGroups:[...counts.values()].filter(x=>x.requests>1).length,multipleRouteIdentityGroups:[...counts.values()].filter(x=>x.routes.size>1).length};
-  report.status=report.pages.length>=5&&report.pages.every(x=>x.ready)&&report.manualSettings.length===2&&report.manualSettings.every(x=>x.passed)&&hits.length>0&&report.summary.byteMatches>0&&report.summary.byteMismatches===0?'MEASURED':'INCOMPLETE';
+  report.status=report.pages.length>=8&&report.pages.every(x=>x.ready)&&report.manualSettings.length===2&&report.manualSettings.every(x=>x.passed)&&hits.length>0&&report.summary.byteMatches>0&&report.summary.byteMismatches===0?'MEASURED':'INCOMPLETE';
 }catch{report.error='actual browser navigation or measurement incomplete';}
 finally{
   await browser?.close();

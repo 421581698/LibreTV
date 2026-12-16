@@ -28,7 +28,8 @@ function credentials(): { bearer?: string; apiKey?: string } {
 }
 
 /** TMDB is called only from the server. Prefer the Read Access Token; retain v3-key compatibility. */
-export async function fetchTmdb(path: string, params: Record<string, string> = {}): Promise<Response> {
+type TmdbFetchOptions = { timeoutMs?: number; retries?: number };
+export async function fetchTmdb(path: string, params: Record<string, string> = {}, options: TmdbFetchOptions = {}): Promise<Response> {
   const auth = credentials();
   if (!auth.bearer && !auth.apiKey) throw new Error('TMDB_NOT_CONFIGURED');
 
@@ -37,8 +38,8 @@ export async function fetchTmdb(path: string, params: Record<string, string> = {
   if (auth.apiKey) url.searchParams.set('api_key', auth.apiKey);
 
   return fetchUpstream(url.toString(), {
-    timeoutMs: 8000,
-    retries: 1,
+    timeoutMs: options.timeoutMs ?? 8000,
+    retries: options.retries ?? 1,
     headers: {
       Accept: 'application/json',
       ...(auth.bearer ? { Authorization: `Bearer ${auth.bearer}` } : {}),
@@ -46,8 +47,8 @@ export async function fetchTmdb(path: string, params: Record<string, string> = {
   });
 }
 
-export async function fetchTmdbJson<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  const response = await fetchTmdb(path, params);
+export async function fetchTmdbJson<T>(path: string, params: Record<string, string> = {}, options?: TmdbFetchOptions): Promise<T> {
+  const response = await fetchTmdb(path, params, options);
   if (!response.ok) throw new Error(`TMDB_HTTP_${response.status}`);
   return response.json() as Promise<T>;
 }

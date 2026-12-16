@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
 import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { fetchTmdbJson } from '@/lib/tmdb';
-import { getCache, setCache } from '@/lib/fetch-utils';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { assertMetadataIdentity, loadDetail, MetadataHttpError, isTransientMetadataError } from '@/lib/ipad-edition/detail-cache';
 import { selectPreferredTmdbBackdrop, selectPreferredTmdbPoster, type TmdbPosterImage } from '@/lib/poster/tmdb-poster-preference';
 
 export const runtime = 'nodejs';
@@ -14,14 +15,6 @@ const CACHE_TTL = 6 * 60 * 60 * 1000;
 export async function GET(req: Request) {
   const guarded = guardRequest(req);
   if (guarded) return guarded;
-
-  // 公开浏览 Preview 缺少原生 TMDB 密钥时，服务端桥接原版 Preview Worker 的同一
-  // TMDB 接口，保持原版 TMDB 身份、海报与详情数据；配置原生密钥后自动绕过。
-  const bridged = await bridgeTmdbResponse(req, {
-    path: '/api/tmdb/details',
-    cacheHeaders: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
-  });
-  if (bridged) return bridged;
 
   const params = new URL(req.url).searchParams;
   const type = params.get('type');
@@ -37,31 +30,48 @@ export async function GET(req: Request) {
   if (!/^[a-z]{2}-[A-Z]{2}$/.test(language)) {
     return NextResponse.json({ error: 'language 无效' }, { status: 400 });
   }
-  const cacheKey = `tmdb:details:v2:${type}:${id}:${language}`;
-  const cached = getCache<Record<string, unknown>>(cacheKey);
-  if (cached) return NextResponse.json(cached, {
-    headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
-  });
+  const cacheKey = `tmdb:details:v3:${type}:${id}:${language}`;
+  const publicHeaders:Record<string,string> = isPublicBrowseMode()
+    ? {'Cache-Control':'public, max-age=900, s-maxage=21600, stale-while-revalidate=600','Netlify-CDN-Cache-Control':'public, durable, s-maxage=21600, stale-while-revalidate=600','Netlify-Vary':'query'}
+    : {'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'};
 
   try {
-    const payload = await fetchTmdbJson<Record<string, unknown> & { poster_path?: string | null; backdrop_path?: string | null; images?: { posters?: TmdbPosterImage[]; backdrops?: TmdbPosterImage[]; logos?: unknown[] } }>(`/${type}/${id}`, {
+    const detail = await loadDetail(cacheKey,CACHE_TTL,async()=>{
+    const bridged=await bridgeTmdbResponse(req,{path:'/api/tmdb/details',cacheHeaders:publicHeaders});
+    if(bridged){
+      if(!bridged.ok)throw new MetadataHttpError(bridged.status,'TMDB_HTTP_'+bridged.status);
+      const data:unknown=await bridged.json();
+      assertMetadataIdentity(data,id,type==='movie'?['title','original_title']:['name','original_name']);
+      return {data,partial:bridged.headers.get('X-LibreTV-Metadata-Partial')==='true'};
+    }
+    type DetailPayload = Record<string, unknown> & {poster_path?:string|null;backdrop_path?:string|null;images?:{posters?:TmdbPosterImage[];backdrops?:TmdbPosterImage[];logos?:unknown[]}};
+    let payload:DetailPayload;
+    let partial=false;
+    try {
+    payload = await fetchTmdbJson<DetailPayload>(`/${type}/${id}`, {
       language,
       append_to_response: 'images,credits,videos,release_dates,content_ratings,translations,alternative_titles',
       // Include transparent title art for the cinematic detail page; server-only TMDB request.
       // TMDB returns localized and language-neutral logo variants in the appended images response.
       include_image_language: 'zh,null,en',
     });
+    } catch(error) {
+      if(!isTransientMetadataError(error)||(error instanceof Error&&error.message==='TMDB_HTTP_429'))throw error;
+      payload=await fetchTmdbJson<DetailPayload>(`/${type}/${id}`,{language},{timeoutMs:4000,retries:0});
+      partial=true;
+    }
+    assertMetadataIdentity(payload,id,type==='movie'?['title','original_title']:['name','original_name']);
     const originalLanguage = payload.original_language;
-    if (typeof originalLanguage === 'string' && /^[a-z]{2}$/.test(originalLanguage)
+    if (!partial && typeof originalLanguage === 'string' && /^[a-z]{2}$/.test(originalLanguage)
       && originalLanguage !== 'zh' && originalLanguage !== 'en') {
       try {
         const originalImages = await fetchTmdbJson<{ logos?: unknown[] }>(`/${type}/${id}/images`, {
           include_image_language: originalLanguage,
-        });
+        },{timeoutMs:2500,retries:0});
         if (Array.isArray(originalImages.logos)) {
           payload.images = { ...payload.images, logos: [...(payload.images?.logos ?? []), ...originalImages.logos] };
         }
-      } catch { /* Optional original-language artwork must not block details. */ }
+      } catch { partial=true; /* Keep all verified base and appended data. */ }
     }
     const preferredPoster = selectPreferredTmdbPoster(payload.images?.posters, payload.poster_path);
     const preferredBackdrop = selectPreferredTmdbBackdrop(payload.images?.backdrops, payload.backdrop_path);
@@ -70,10 +80,13 @@ export async function GET(req: Request) {
       ...(preferredPoster ? { poster_path: preferredPoster } : {}),
       ...(preferredBackdrop ? { backdrop_path: preferredBackdrop } : {}),
     };
-    setCache(cacheKey, result, CACHE_TTL);
-    return NextResponse.json(result, {
-      headers: { 'Cache-Control': 'public, max-age=900, s-maxage=21600, stale-while-revalidate=86400', 'Netlify-Vary': 'query' },
+    return {data:result,partial};
     });
+    const headers:Record<string,string> = detail.stale||detail.partial
+      ? {'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'} : {...publicHeaders};
+    if(detail.stale)headers['X-LibreTV-Metadata-Stale']='true';
+    if(detail.partial)headers['X-LibreTV-Metadata-Partial']='true';
+    return NextResponse.json(detail.data,{headers});
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const status = /^TMDB_HTTP_(404|401|403|429)$/.exec(message)?.[1];

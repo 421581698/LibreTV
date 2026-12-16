@@ -101,7 +101,9 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     fetch('/api/tmdb/details?' + new URLSearchParams({ id, type }), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error((await response.json()).error || '无法获取影片资料');
-        return response.json() as Promise<TmdbTitle>;
+        const value=await response.json() as TmdbTitle;
+        if(value.id!==Number(id)||!(type==='movie'?(value.title||value.original_title):(value.name||value.original_name)))throw Error('TMDB 作品资料身份不一致');
+        return value;
       })
       .then((value) => { if (!controller.signal.aborted) setMovie(value); })
       .catch((error) => { if (!controller.signal.aborted) setMetadataError(error instanceof Error ? error.message : '无法获取影片资料'); })

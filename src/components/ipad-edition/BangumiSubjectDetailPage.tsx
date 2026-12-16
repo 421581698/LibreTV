@@ -96,7 +96,9 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
     fetch('/api/bangumi/subject?' + new URLSearchParams({ id }), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error((await response.json()).error || '无法获取新番资料');
-        return response.json() as Promise<BangumiSubject>;
+        const value=await response.json() as BangumiSubject;
+        if(value.id!==Number(id)||!(value.name||value.name_cn))throw Error('Bangumi 作品资料身份不一致');
+        return value;
       })
       .then((value) => { if (!controller.signal.aborted) setSubject(value); })
       .catch((reason) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '无法获取新番资料'); })
