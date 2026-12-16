@@ -5,13 +5,8 @@ import { createHash } from 'node:crypto';
 // URL, credential, picture bytes or private browsing history is exported.
 const MAX_TOTAL_BYTES=24*1024*1024;
 const MAX_IMAGE_BYTES=4*1024*1024;
-export function officialImage(value) {
-  try {
-    const u=new URL(value);
-    return u.origin==='https://image.tmdb.org' && !u.username && !u.password && !u.search && !u.hash &&
-      /^\/t\/p\/(original|w[1-9]\d{1,3}|h[1-9]\d{1,3})\/[A-Za-z0-9_-]{1,180}\.(jpg|jpeg|png|webp|avif)$/i.test(u.pathname) ? u.href : null;
-  } catch {return null;}
-}
+export { officialImage } from '../src/lib/poster/popular-image-plan.mjs';
+import { officialImage } from '../src/lib/poster/popular-image-plan.mjs';
 function sampleStats(values) {
   const a=values.filter(Number.isFinite).sort((x,y)=>x-y);
   return {n:a.length,median:a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null,p95:a.length?a[Math.ceil(.95*a.length)-1]:null};

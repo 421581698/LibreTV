@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { DoubanItem } from '@/lib/types';
+import { registerPopularPosterPlan } from '@/lib/poster/image-registry';
 
 export interface HomeTrendingResponse {
   movies: DoubanItem[];
@@ -17,7 +18,9 @@ async function fetchHomeTrending(signal?: AbortSignal): Promise<HomeTrendingResp
     cache: process.env.PUBLIC_BROWSE_MODE === 'true' ? 'default' : 'no-cache',
   });
   if (!response.ok) throw new Error('当前热榜暂时不可用');
-  return response.json() as Promise<HomeTrendingResponse>;
+  const data = await response.json() as HomeTrendingResponse;
+  if (process.env.PUBLIC_BROWSE_MODE === 'true' && typeof window !== 'undefined') registerPopularPosterPlan(data);
+  return data;
 }
 
 /** Both home and search use the same QueryClient cache and in-flight request. */

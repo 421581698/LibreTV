@@ -14,7 +14,7 @@ export function PosterRenderer({variant,asset,url,fallbackUrl,hdrUrl,mode,custom
   const imageClasses=['poster-engine__image',imageClassName].filter(Boolean).join(' ');
   const hasSource=Boolean(asset?.originalUrl||url);
   return <span className={classes} data-poster-provider={asset?.provider??'unknown'} data-poster-kind={asset?.kind??'unknown'} data-poster-variant={variant}>
-    {hasSource?<SmartImage asset={asset} url={url} fallbackUrl={fallbackUrl} hdrUrl={hdrUrl} preferNativeImage mode={mode} customProxy={customProxy} alt={alt} loading={loading} className={imageClasses} measureNaturalSize={measureNaturalSize} minimumWidth={minimumWidth} expectedOrientation={expectedOrientation}/>:<span className="poster-engine__fallback" aria-hidden="true">LibreTV</span>}
+    {hasSource?<SmartImage asset={asset} url={url} fallbackUrl={fallbackUrl} hdrUrl={hdrUrl} preferNativeImage mode={mode} customProxy={customProxy} alt={alt} loading={loading} fetchPriority={variant === 'poster' ? 'auto' : undefined} className={imageClasses} measureNaturalSize={measureNaturalSize} minimumWidth={minimumWidth} expectedOrientation={expectedOrientation}/>:<span className="poster-engine__fallback" aria-hidden="true">LibreTV</span>}
     {children}
   </span>;
 }

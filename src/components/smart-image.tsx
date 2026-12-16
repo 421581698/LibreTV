@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { buildImageCandidates } from '@/lib/utils';
 import { preferOriginalCinemaImage } from '@/lib/ipad-edition/cinema-artwork-policy';
 import type { PosterAsset } from '@/lib/poster';
-import { observePosterCandidate, preferObservedPosterPath } from '@/lib/poster/image-registry';
+import { observePosterCandidate, preferObservedPosterPath, preferAutomaticPosterPath } from '@/lib/poster/image-registry';
+import { useAppStore } from '@/lib/store';
 import { matchesArtworkOrientation, meetsMinimumImageWidth } from '@/lib/poster/poster-normalizer';
 
 const DEFAULT_POSTER_SRC =
@@ -26,6 +27,7 @@ interface SmartImageProps {
   alt: string;
   className?: string;
   loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
   /** 是否在所有图片候选失败后显示通用海报占位；剧集卡片应关闭并显示自身占位 */
   showDefaultFallback?: boolean;
   /** 候选链耗尽后回调，调用方切换占位图等兜底 UI */
@@ -80,6 +82,7 @@ export function SmartImage({
   alt,
   className,
   loading = 'lazy',
+  fetchPriority,
   showDefaultFallback = true,
   onExhausted,
   measureNaturalSize = false,
@@ -87,12 +90,18 @@ export function SmartImage({
   expectedOrientation,
 }: SmartImageProps) {
   const sourceUrl = asset?.originalUrl ?? url;
+  const manuallySelected = useAppStore(s => s.imageProxyModeTouched);
   const candidates = useMemo(() => {
-    const primary = preferObservedPosterPath(preferOriginalCinemaImage(buildImageCandidates(sourceUrl, mode, customProxy), sourceUrl, mode, preferNativeImage), mode);
+    const original = preferOriginalCinemaImage(buildImageCandidates(sourceUrl, mode, customProxy), sourceUrl, mode, preferNativeImage);
+    // Only the existing untouched setting on public iPad artwork is eligible.
+    // Do not switch a mounted image when the plan or timing observations change.
+    const automatic = process.env.PUBLIC_BROWSE_MODE === 'true' && preferNativeImage &&
+      !manuallySelected && mode !== 'custom' && useAppStore.persist?.hasHydrated();
+    const primary = automatic ? preferAutomaticPosterPath(original) : preferObservedPosterPath(original, mode);
     const fallback = [...new Set(preferOriginalCinemaImage(buildImageCandidates(fallbackUrl, mode, customProxy), fallbackUrl, mode, preferNativeImage))]
       .filter(candidate => !primary.includes(candidate));
     return [...primary, ...fallback];
-  }, [sourceUrl, fallbackUrl, mode, customProxy, preferNativeImage]);
+  }, [sourceUrl, fallbackUrl, mode, customProxy, preferNativeImage, manuallySelected]);
   const hdrCandidates = useMemo(
     () => preferOriginalCinemaImage(buildImageCandidates(hdrUrl, mode, customProxy), hdrUrl, mode, preferNativeImage),
     [hdrUrl, mode, customProxy, preferNativeImage],
@@ -116,7 +125,7 @@ export function SmartImage({
     setHdrFailed(false);
     setFallback(false);
     if (measureNaturalSize) setNaturalSize(null);
-  }, [sourceUrl, fallbackUrl, hdrUrl, mode, customProxy, preferNativeImage, supportsHdr, measureNaturalSize, minimumWidth, expectedOrientation]);
+  }, [sourceUrl, fallbackUrl, hdrUrl, mode, customProxy, preferNativeImage, supportsHdr, measureNaturalSize, minimumWidth, expectedOrientation, manuallySelected]);
 
   if (!src) return null;
   return (
@@ -126,7 +135,7 @@ export function SmartImage({
       alt={alt}
       className={className}
       loading={loading}
-      fetchPriority={loading === 'eager' ? 'high' : 'auto'}
+      fetchPriority={fetchPriority ?? (loading === 'eager' ? 'high' : 'auto')}
       decoding="async"
       data-cinema-image-tier={showingPlaceholder ? 'placeholder' : useHdrSource ? 'explicit-hdr-candidate' : 'source-unverified'}
       referrerPolicy="no-referrer"
@@ -141,7 +150,7 @@ export function SmartImage({
         const orientationIsWrong = Boolean(expectedOrientation && !matchesArtworkOrientation(image.naturalWidth, image.naturalHeight, expectedOrientation));
         if (src) {
           const entry = performance.getEntriesByName(image.currentSrc).at(-1);
-          observePosterCandidate(src, { ok: !widthIsInsufficient && !orientationIsWrong, width: image.naturalWidth, height: image.naturalHeight, durationMs: entry?.duration, providerItemId: asset?.provider === 'tmdb' ? asset.providerItemId : undefined });
+          observePosterCandidate(src, { ok: !widthIsInsufficient && !orientationIsWrong, width: image.naturalWidth, height: image.naturalHeight, durationMs: entry?.duration, networkDurationMs: entry instanceof PerformanceResourceTiming && entry.responseStart > 0 && entry.transferSize > 0 ? entry.duration : undefined, providerItemId: asset?.provider === 'tmdb' ? asset.providerItemId : undefined });
         }
         if (widthIsInsufficient || orientationIsWrong) {
           if (measureNaturalSize) setNaturalSize(null);

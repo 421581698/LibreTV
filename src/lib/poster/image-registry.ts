@@ -1,3 +1,5 @@
+import { popularImagePlan } from './popular-image-plan.mjs';
+
 /** Stable identity for the exact official TMDB rendition, not the film title.
  * No credentials, query strings, arbitrary hosts or transformed URLs are indexed.
  * The same artwork at different resolutions remains a different resource.
@@ -28,12 +30,67 @@ interface ImageObservation {
   width?: number;
   height?: number;
   durationMs?: number;
+  /** Only a non-redacted ResourceTiming entry with transferred bytes qualifies. */
+  networkDurationMs?: number;
   observedAt: number;
   providerItemId?: string;
 }
 const TTL = 5 * 60_000;
 const MAX_RECORDS = 128;
 const observations = new Map<string, Partial<Record<ImagePath, ImageObservation>>>();
+let plannedKeys = new Set<string>();
+let planExpiresAt = 0;
+
+/** Called before the existing public catalogue query resolves. No additional
+ * fetch, image probe, timer, persistent preference or cache-hit claim.
+ */
+export function registerPopularPosterPlan(data: unknown): void {
+  plannedKeys = new Set(popularImagePlan(data).flatMap(item => {
+    const id=tmdbImageIdentity(item.url);
+    return id ? [id.key] : [];
+  }));
+  planExpiresAt = Date.now()+15*60_000;
+}
+function recent(sample: ImageObservation | undefined): sample is ImageObservation {
+  return Boolean(sample && Date.now()-sample.observedAt<TTL);
+}
+function directClearlyFaster(direct: ImageObservation | undefined, proxy: ImageObservation | undefined): boolean {
+  if(!recent(direct)||!recent(proxy)||!direct.ok||!proxy.ok) return false;
+  const a=direct.networkDurationMs,b=proxy.networkDurationMs;
+  return typeof a==='number'&&typeof b==='number'&&Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b>a*1.25&&b-a>100;
+}
+
+/** Automatic public Preview trial. The shared warm-up plan identifies the
+ * exact eligible rendition, not a verified current edge hit. Prior deployed
+ * measurements justified testing this bounded cohort. Real passive failures
+ * and comparable timings can veto it; never probe or race two downloads.
+ */
+export function preferAutomaticPosterPath(candidates: readonly string[]): string[] {
+  const first=identifyCandidate(candidates[0]??'');
+  if(!first||candidates.length<2)return [...candidates];
+  const directIndex=candidates.findIndex(c=>{const x=identifyCandidate(c);return x?.identity.key===first.identity.key&&x.path==='direct';});
+  const proxyIndex=candidates.findIndex(c=>{const x=identifyCandidate(c);return x?.identity.key===first.identity.key&&x.path==='same-origin';});
+  if(directIndex<0||proxyIndex<0)return [...candidates];
+  const record=observations.get(first.identity.key);
+  const direct=record?.direct,proxy=record?.['same-origin'];
+  const prioritize=(i:number)=>[candidates[i],...candidates.filter((_,index)=>index!==i)];
+  if(recent(proxy)&&!proxy.ok)return prioritize(directIndex);
+  if(recent(direct)&&!direct.ok&&recent(proxy)&&proxy.ok)return prioritize(proxyIndex);
+  if(directClearlyFaster(direct,proxy))return prioritize(directIndex);
+  if(Date.now()>=planExpiresAt||!plannedKeys.has(first.identity.key))return [...candidates];
+  // Session-local, same-rendition matched observations; do not compare
+  // unrelated sizes or opaque cross-origin timing with a measured transfer.
+  const prefix='tmdb:v1:/t/p/'+first.identity.rendition+'/';
+  let fasterDirect=0,proxyErrors=0,proxySuccesses=0;
+  for(const [key,value] of observations){
+    if(!key.startsWith(prefix))continue;
+    if(directClearlyFaster(value.direct,value['same-origin']))fasterDirect++;
+    const sample=value['same-origin'];
+    if(recent(sample)){if(sample.ok)proxySuccesses++;else proxyErrors++;}
+  }
+  if(fasterDirect>=2||(proxyErrors>=2&&proxyErrors>=proxySuccesses))return prioritize(directIndex);
+  return prioritize(proxyIndex);
+}
 
 function identifyCandidate(candidate: string): { identity: TmdbImageIdentity; path: ImagePath } | undefined {
   const direct = tmdbImageIdentity(candidate);

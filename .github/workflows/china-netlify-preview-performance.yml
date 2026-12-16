@@ -37,6 +37,9 @@ jobs:
       - name: Warm real popular artwork on the measured isolated deploy
         timeout-minutes: 3
         run: node scripts/prewarm-popular-posters.mjs
+      - name: Verify actual browser image paths after deployment warm-up
+        timeout-minutes: 4
+        run: node scripts/poster-browser-preview.mjs
       - name: Check image measurement completeness
         if: always()
         run: |

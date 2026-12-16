@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { readFile,writeFile,mkdir } from 'node:fs/promises';
-import { officialImage,getImage } from './poster-distribution-preview.mjs';
+import { getImage } from './poster-distribution-preview.mjs';
+import { popularImagePlan,popularImageProxyUrl,POPULAR_IMAGE_LIMIT } from '../src/lib/poster/popular-image-plan.mjs';
+import { createHash } from 'node:crypto';
 
 // Deployment warm-up, not a benchmark. Reuse the exact measured candidate
 // after cold/warm measurement so this task does not contaminate its samples.
 // One finite run per existing branch CI; no cron, paid storage or broad crawl.
 const out='artifacts/china-preview-performance';
-const report={status:'INCOMPLETE',scope:'one-time exact-deployment cache warm-up; no regional or long-term hit-rate claim',head:process.env.GITHUB_SHA,assets:[],maxAssets:10,maxBytes:8*1024*1024};
+const report={status:'INCOMPLETE',scope:'one-time exact-deployment cache warm-up; no regional or long-term hit-rate claim',head:process.env.GITHUB_SHA,assets:[],maxAssets:POPULAR_IMAGE_LIMIT,maxBytes:8*1024*1024};
 const budget={used:0,limit:report.maxBytes,imageLimit:2*1024*1024};
 try {
   if(process.env.GITHUB_REPOSITORY!=='421581698/LibreTV'||
@@ -20,26 +22,15 @@ try {
   if(!catalogue.ok)throw Error('catalogue unavailable');
   const data=await catalogue.json();
   if(data.source!=='tmdb'||data.stale!==false||!Array.isArray(data.movies))throw Error('fresh real catalogue required');
-  const picks=[];
-  const seen=new Set();
-  const add=(kind,value)=>{
-    const url=officialImage(value);
-    if(!url||seen.has(url))return;
-    seen.add(url);picks.push({kind,url});
-  };
-  const hero=data.movies[0];
-  if(hero)add('backdrop',hero.backdrop);
-  for(const movie of data.movies.slice(0,4))add('movie-poster',movie.cover);
-  for(const series of (Array.isArray(data.series)?data.series:[]).slice(0,3))add('series-poster',series.cover);
-  for(const movie of data.movies.slice(4,6))add('next-movie-poster',movie.cover);
+  const picks=popularImagePlan(data);
   if(!picks.length)throw Error('no valid popular artwork');
   for(const asset of picks.slice(0,report.maxAssets)) {
-    const url=candidate.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url);
+    const url=candidate.origin+popularImageProxyUrl(asset.url);
     const initial=await getImage(url,budget);
     const recovery=!initial.ok&&['timeout','network error'].includes(initial.reason)&&budget.used<budget.limit ? await getImage(url,budget) : null;
     const ready=initial.ok?initial:recovery;
     const check=ready?.ok&&budget.used<budget.limit ? await getImage(url,budget) : null;
-    report.assets.push({kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],initial,recovery,verification:check,byteIdentical:Boolean(ready?.ok&&check?.ok&&ready.digest===check.digest)});
+    report.assets.push({key:createHash('sha256').update(asset.url).digest('hex'),kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],initial,recovery,verification:check,byteIdentical:Boolean(ready?.ok&&check?.ok&&ready.digest===check.digest)});
     if(budget.used>=budget.limit)break;
   }
   // A successful image response is not proof of warming the edge cache.

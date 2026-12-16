@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { tmdbImageIdentity, observePosterCandidate, preferObservedPosterPath } from './image-registry';
+import { tmdbImageIdentity, observePosterCandidate, preferObservedPosterPath, preferAutomaticPosterPath, registerPopularPosterPlan } from './image-registry';
+import { popularImagePlan, popularImageProxyUrl } from './popular-image-plan.mjs';
 import { publicTmdbImageCacheHeaders } from './image-cache-policy';
 
 const image = 'https://image.tmdb.org/t/p/w1280/PosterV2.jpg';
@@ -47,5 +48,43 @@ describe('Poster Engine V2 resource and cache policy', () => {
     expect(preferObservedPosterPath([image,proxy],'custom')).toEqual([image,proxy]);
     vi.advanceTimersByTime(5*60_000+1);
     expect(preferObservedPosterPath([image,proxy],'proxy')).toEqual([image,proxy]);
+  });
+});
+
+describe('automatic public poster routing',()=>{
+  afterEach(()=>{registerPopularPosterPlan(null);vi.useRealTimers();});
+  const asset=(name:string,size='w500')=>'https://image.tmdb.org/t/p/'+size+'/'+name+'.jpg';
+  const candidates=(url:string)=>[url,popularImageProxyUrl(url)!];
+  it('uses the exact shared warm-up cohort, never changes the rendition or expands stale data',()=>{
+    const first=asset('cohort-first'),next=asset('cohort-next'),backdrop=asset('cohort-backdrop','w1280');
+    const data={source:'tmdb',stale:false,movies:[{cover:first,backdrop},...Array.from({length:4},(_,i)=>({cover:asset('cohort-'+i)})),{cover:next}],series:[{cover:asset('cohort-series')}]};
+    const plan=popularImagePlan(data);
+    expect(plan[0]).toEqual({kind:'backdrop',url:backdrop});
+    expect(plan.some(x=>x.url===next)).toBe(true);
+    registerPopularPosterPlan(data);
+    expect(preferAutomaticPosterPath(candidates(first))).toEqual([...candidates(first)].reverse());
+    expect(preferAutomaticPosterPath(candidates(asset('cohort-first','original')))).toEqual(candidates(asset('cohort-first','original')));
+    expect(preferAutomaticPosterPath([first,'https://other.test/p.jpg'])).toEqual([first,'https://other.test/p.jpg']);
+    registerPopularPosterPlan({...data,stale:true});
+    expect(preferAutomaticPosterPath(candidates(first))).toEqual(candidates(first));
+  });
+  it('uses real recent proxy failures and comparable latency to preserve the direct fallback',()=>{
+    vi.useFakeTimers();
+    const failed=asset('auto-failed'),slow=asset('auto-slow');
+    registerPopularPosterPlan({source:'tmdb',stale:false,movies:[{cover:failed},{cover:slow}],series:[]});
+    observePosterCandidate(popularImageProxyUrl(failed)!,{ok:false});
+    expect(preferAutomaticPosterPath(candidates(failed))).toEqual(candidates(failed));
+    observePosterCandidate(slow,{ok:true,networkDurationMs:60});
+    observePosterCandidate(popularImageProxyUrl(slow)!,{ok:true,networkDurationMs:250});
+    expect(preferAutomaticPosterPath(candidates(slow))).toEqual(candidates(slow));
+    vi.advanceTimersByTime(15*60_000+1);
+    expect(preferAutomaticPosterPath(candidates(failed))).toEqual(candidates(failed));
+  });
+  it('does not infer comparable transfer time from opaque or cached resource timing',()=>{
+    const url=asset('auto-opaque','w780');
+    registerPopularPosterPlan({source:'tmdb',stale:false,movies:[{cover:url}],series:[]});
+    observePosterCandidate(url,{ok:true,durationMs:1});
+    observePosterCandidate(popularImageProxyUrl(url)!,{ok:true,durationMs:500});
+    expect(preferAutomaticPosterPath(candidates(url))).toEqual([...candidates(url)].reverse());
   });
 });
