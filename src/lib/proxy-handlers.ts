@@ -3,6 +3,8 @@ import { guardRequest, jsonError } from '@/lib/api-guard';
 import { checkLiveUrlAllowed, isBlockedByDNS, isValidProxyUrl } from '@/lib/ssrf';
 import { fetchLiveWithSafeRedirects, fetchWithSafeRedirects } from '@/lib/fetch-utils';
 import { rewriteM3u8, LIVE_STREAM_BASE } from '@/lib/m3u8';
+import { isPublicBrowseMode } from '@/lib/auth';
+import { publicTmdbImageCacheHeaders } from '@/lib/poster/image-cache-policy';
 
 /**
  * 代理目标地址的两种传入形式：
@@ -341,6 +343,8 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
       ? (isLongLivedPrivateCacheableImageUrl(finalUrl) ? 'private, max-age=2592000' : 'private, max-age=300')
       : 'public, max-age=3600';
   outHeaders.set('Cache-Control', cacheControl);
+  const imageCache = publicTmdbImageCacheHeaders({ publicBrowse: isPublicBrowseMode(), request: req, targetUrl, finalUrl, response });
+  if (imageCache) for (const [name, value] of Object.entries(imageCache)) outHeaders.set(name, value);
   // Query-keyed target URL: without this Netlify's Next runtime reuses one
   // cached response across different ?url= values (wrong poster/media).
   outHeaders.set('Netlify-Vary', 'query');

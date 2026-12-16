@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { buildImageCandidates } from '@/lib/utils';
 import { preferOriginalCinemaImage } from '@/lib/ipad-edition/cinema-artwork-policy';
 import type { PosterAsset } from '@/lib/poster';
+import { observePosterCandidate, preferObservedPosterPath } from '@/lib/poster/image-registry';
 import { matchesArtworkOrientation, meetsMinimumImageWidth } from '@/lib/poster/poster-normalizer';
 
 const DEFAULT_POSTER_SRC =
@@ -87,7 +88,7 @@ export function SmartImage({
 }: SmartImageProps) {
   const sourceUrl = asset?.originalUrl ?? url;
   const candidates = useMemo(() => {
-    const primary = preferOriginalCinemaImage(buildImageCandidates(sourceUrl, mode, customProxy), sourceUrl, mode, preferNativeImage);
+    const primary = preferObservedPosterPath(preferOriginalCinemaImage(buildImageCandidates(sourceUrl, mode, customProxy), sourceUrl, mode, preferNativeImage), mode);
     const fallback = [...new Set(preferOriginalCinemaImage(buildImageCandidates(fallbackUrl, mode, customProxy), fallbackUrl, mode, preferNativeImage))]
       .filter(candidate => !primary.includes(candidate));
     return [...primary, ...fallback];
@@ -132,12 +133,16 @@ export function SmartImage({
       data-natural-width={measureNaturalSize ? naturalSize?.width : undefined}
       data-natural-height={measureNaturalSize ? naturalSize?.height : undefined}
       data-resolution-tier={measureNaturalSize ? (naturalSize ? (naturalSize.width >= (minimumWidth ?? 1200) ? 'meets-minimum-width' : 'below-minimum-width') : 'pending') : undefined}
-      onLoad={measureNaturalSize || minimumWidth || expectedOrientation ? (event) => {
+      onLoad={(event) => {
         if (showingPlaceholder) return;
         const image = event.currentTarget;
         if (measureNaturalSize) setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight });
         const widthIsInsufficient = Boolean(minimumWidth && !meetsMinimumImageWidth(image.naturalWidth, minimumWidth));
         const orientationIsWrong = Boolean(expectedOrientation && !matchesArtworkOrientation(image.naturalWidth, image.naturalHeight, expectedOrientation));
+        if (src) {
+          const entry = performance.getEntriesByName(image.currentSrc).at(-1);
+          observePosterCandidate(src, { ok: !widthIsInsufficient && !orientationIsWrong, width: image.naturalWidth, height: image.naturalHeight, durationMs: entry?.duration, providerItemId: asset?.provider === 'tmdb' ? asset.providerItemId : undefined });
+        }
         if (widthIsInsufficient || orientationIsWrong) {
           if (measureNaturalSize) setNaturalSize(null);
           // Try the next candidate in the current tier before downgrading.
@@ -153,10 +158,11 @@ export function SmartImage({
           setFallback(true);
           onExhausted?.();
         }
-      } : undefined}
+      }}
       onError={() => {
         if (measureNaturalSize) setNaturalSize(null);
         if (showingPlaceholder) return;
+        if (src) observePosterCandidate(src, { ok: false, providerItemId: asset?.provider === 'tmdb' ? asset.providerItemId : undefined });
         if (idx + 1 < activeCandidates.length) {
           setIdx((current) => current + 1);
           return;

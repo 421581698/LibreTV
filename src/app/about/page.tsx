@@ -49,6 +49,16 @@ export default function AboutPage() {
 
         <section>
           <h2 className="text-base font-semibold text-content mb-2.5">
+            影视资料与图片来源
+          </h2>
+          <p className="text-sm text-muted leading-relaxed">
+            部分影视资料及图片来自 <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">The Movie Database (TMDB)</a>。
+            本产品使用 TMDB API，但未经 TMDB 认可或认证。
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-base font-semibold text-content mb-2.5">
             免责声明
           </h2>
 
