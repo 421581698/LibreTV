@@ -1,0 +1,84 @@
+import { createHash } from 'node:crypto';
+
+// Small, on-demand CI sample, never a scheduled crawler or a permanent mirror.
+// Same source bytes and renditions on both immutable deployments. No source
+// URL, credential, picture bytes or private browsing history is exported.
+const MAX_TOTAL_BYTES=24*1024*1024;
+const MAX_IMAGE_BYTES=4*1024*1024;
+function officialImage(value) {
+  try {
+    const u=new URL(value);
+    return u.origin==='https://image.tmdb.org' && !u.username && !u.password && !u.search && !u.hash &&
+      /^\/t\/p\/(original|w[1-9]\d{1,3}|h[1-9]\d{1,3})\/[A-Za-z0-9_-]{1,180}\.(jpg|jpeg|png|webp|avif)$/i.test(u.pathname) ? u.href : null;
+  } catch {return null;}
+}
+function sampleStats(values) {
+  const a=values.filter(Number.isFinite).sort((x,y)=>x-y);
+  return {n:a.length,median:a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):null,p95:a.length?a[Math.ceil(.95*a.length)-1]:null};
+}
+function edgeState(value) {
+  const entry=value?.split(',').find(s=>/netlify edge/i.test(s));
+  return entry&&/\bhit\b/i.test(entry)?'hit':entry&&/\bmiss\b/i.test(entry)?'miss':'unknown';
+}
+async function getImage(url,budget) {
+  const started=performance.now();
+  if (budget.used>=MAX_TOTAL_BYTES) return {ok:false,reason:'sample byte budget exhausted'};
+  try {
+    const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+    const ttfbMs=Math.round(performance.now()-started);
+    const cacheStatus=response.headers.get('cache-status');
+    const metadata={status:response.status,ttfbMs,cacheState:edgeState(cacheStatus),cachePolicy:response.headers.get('x-libretv-image-cache-policy'),cacheControl:response.headers.get('cache-control'),type:response.headers.get('content-type')?.split(';')[0]??null};
+    if (!response.ok||!response.body||!['image/jpeg','image/png','image/webp','image/avif'].includes(metadata.type)) {
+      await response.body?.cancel();return {...metadata,ok:false,reason:'upstream not successful raster'};
+    }
+    const declared=Number(response.headers.get('content-length')||0);
+    if (declared>MAX_IMAGE_BYTES||budget.used+declared>MAX_TOTAL_BYTES) {
+      await response.body.cancel();return {...metadata,ok:false,reason:'sample byte budget exhausted'};
+    }
+    const reader=response.body.getReader(), hash=createHash('sha256');
+    let bytes=0;
+    try {
+      for (;;) {
+        const {done,value}=await reader.read();
+        if(done)break;
+        bytes+=value.byteLength;budget.used+=value.byteLength;
+        if(bytes>MAX_IMAGE_BYTES||budget.used>MAX_TOTAL_BYTES) {
+          await reader.cancel();return {...metadata,ok:false,reason:'sample byte budget exhausted'};
+        }
+        hash.update(value);
+      }
+    } finally {reader.releaseLock();}
+    return {...metadata,ok:bytes>0,bytes,totalMs:Math.round(performance.now()-started),digest:hash.digest('hex')};
+  } catch {return {ok:false,reason:'network/timeout'};}
+}
+export async function measurePosterDistribution({baseline,candidate}) {
+  const budget={used:0};
+  const report={status:'INCOMPLETE',scope:'bounded on-demand CI prewarm and byte comparison; not regional, no forced CDN cold cache',maxSampleBytes:MAX_TOTAL_BYTES,usedSampleBytes:0,assets:[]};
+  try {
+    const response=await fetch(candidate.origin+'/api/ipad-edition/trending',{signal:AbortSignal.timeout(15000),redirect:'error'});
+    if (!response.ok) throw Error('real catalogue unavailable');
+    const catalogue=await response.json();
+    const movies=Array.isArray(catalogue.movies)?catalogue.movies:[];
+    const assets=[{kind:'poster',url:movies.map(x=>officialImage(x.cover)).find(Boolean)},{kind:'backdrop',url:movies.map(x=>officialImage(x.backdrop)).find(Boolean)}].filter(x=>x.url);
+    if(assets.length!==2)throw Error('real poster/backdrop pair missing');
+    for(const asset of assets) {
+      const direct=await getImage(asset.url,budget);
+      const record={kind:asset.kind,rendition:new URL(asset.url).pathname.split('/')[3],direct,versions:{}};
+      report.assets.push(record);
+      for(const [name,version] of Object.entries({baseline,candidate})) {
+        const sameOrigin=version.origin+'/api/media-proxy?url='+encodeURIComponent(asset.url);
+        // The first request is an observed initial request, not proof of an
+        // empty edge cache. Subsequent requests are actual warm candidates.
+        const initial=await getImage(sameOrigin,budget);
+        const repeat=[];
+        for(let i=0;i<4;i++) repeat.push(await getImage(sameOrigin,budget));
+        const samples=[initial,...repeat];
+        const known=repeat.filter(x=>x.ok&&x.cacheState!=='unknown');
+        record.versions[name]={initial,repeat,observedWarmEdgeHitRate:known.length?known.filter(x=>x.cacheState==='hit').length/known.length:null,knownWarmSamples:known.length,successful:samples.filter(x=>x.ok).length,total:samples.length,byteIdentical:direct.ok&&samples.every(x=>x.ok&&x.digest===direct.digest),ttfbMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.ttfbMs)),totalMs:sampleStats(samples.filter(x=>x.ok).map(x=>x.totalMs))};
+      }
+    }
+    if(report.assets.every(a=>a.direct.ok&&Object.values(a.versions).every(v=>v.byteIdentical)))report.status='MEASURED';
+  } catch {report.error='catalogue or sample unavailable';}
+  finally {report.usedSampleBytes=budget.used;}
+  return report;
+}

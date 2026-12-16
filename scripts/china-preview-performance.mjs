@@ -2,6 +2,7 @@
 // Real unauthenticated browser/HTTP measurements on exact Netlify Preview
 // deploys. No cache purge, cache-busting URLs, private media or credentials.
 import { createRequire } from 'node:module';
+import { measurePosterDistribution } from './poster-distribution-preview.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -163,6 +164,10 @@ try {
   for(const v of Object.values(report.versions)) v.summary=summarize(v);
   const complete=Object.values(report.versions).every(v=>v.html.every(x=>x.valid)&&v.trending.every(x=>x.valid)&&v.browser.every(x=>x.valid)&&v.lighthouse.every(x=>x.valid));
   report.status=complete?'MEASURED':'INCOMPLETE';
+  // Keep the A01–A10 measurements intact even if a bounded poster sample fails.
+  report.posterDistribution = await measurePosterDistribution({baseline,candidate});
+  await writeFile(join(out,'poster-distribution.json'),JSON.stringify(report.posterDistribution,null,2));
+  console.log('Poster distribution evidence:',JSON.stringify(report.posterDistribution));
   if(!complete) process.exitCode=1;
 } catch (err) {
   report.error=err instanceof Error ? err.name : 'measurement error';
