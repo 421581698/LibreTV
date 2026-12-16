@@ -42,6 +42,17 @@ describe('V4 global startup channel', () => {
     expect(takeStartupSegment(segment)).toBeNull();
   });
 
+  it('downloads an identical startup fragment URL only once', async () => {
+    vi.mocked(parseM3u8Playlist).mockResolvedValue({
+      segments: [{ url: segment, duration: 6 }, { url: segment, duration: 6 }],
+      totalDuration: 12, mediaSequence: 0, byterange: false,
+    } as never);
+    expect(startIpadStartupChannel(hls)).toBe(true);
+    await vi.waitFor(() => expect(ipadStartupChannelStatus()).toBe('ready'));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(takeStartupSegment(segment)?.data.byteLength).toBe(3);
+  });
+
   it('never speculatively fetches localhost, private LAN, credentials or unsafe schemes', () => {
     for (const target of [
       'http://localhost/media.m3u8', 'http://127.0.0.1/film.m3u8',
