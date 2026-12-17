@@ -1,0 +1,67 @@
+name: Cloudflare Infra Audit (read-only)
+
+# Read-only infrastructure audit for the China-network B+ programme.
+# Never deploys, never mutates account resources, never touches production DNS.
+# The snapshot is committed under ops/cloudflare-audit/ so it is reviewable from the
+# repository instead of being trapped inside Actions logs.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ops/cloudflare-audit/trigger.txt"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: libretv-cf-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Probe account, workers, domains, storage and origin reachability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Probe Cloudflare account (read-only GET only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/cloudflare-infra-audit.py
+
+      - name: Show snapshot headline
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          data = json.load(open("ops/cloudflare-audit/latest.json"))
+          summary = data["summary"]
+          print("token_present:", data["token_present"], "account_present:", data["account_id_present"])
+          print("workers_subdomain:", summary["workers_subdomain"])
+          print("zones:", [z["name"] for z in summary["zones"]])
+          print("custom_domains:", summary["custom_domains"])
+          print("kv_namespaces:", summary["kv_namespaces"])
+          print("r2_buckets:", summary["r2_buckets"])
+          reach = json.load(open("ops/cloudflare-audit/reachability.json"))["results"]
+          for name, row in reach.items():
+              print(f"origin {name}: http={row['http']} total={row['total_s']} bytes={row['bytes']}")
+          PY
+
+      - name: Commit audit snapshot
+        run: |
+          set -euo pipefail
+          git config user.name "libretv-cf-audit"
+          git config user.email "cf-audit@users.noreply.github.com"
+          git add ops/cloudflare-audit
+          if git diff --cached --quiet; then
+            echo "no snapshot changes"
+            exit 0
+          fi
+          git commit -m "chore(audit): cloudflare infra snapshot [skip ci]"
+          git push origin "HEAD:feature/libretv-ipad-edition-product"
