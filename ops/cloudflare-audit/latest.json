@@ -1,0 +1,1355 @@
+{
+ "generated_at": "2026-12-17T10:17:47.185725+00:00",
+ "github_sha": "ce4f927127ef3c91566e94709f4409827b147088",
+ "github_run_id": "50029731776",
+ "account_id_present": true,
+ "token_present": true,
+ "summary": {
+  "zones": [],
+  "workers_subdomain": "bggdbh",
+  "worker_count": 24,
+  "workers": [
+   {
+    "name": "60s",
+    "modified_on": "2026-11-04T00:25:43.844035Z"
+   },
+   {
+    "name": "libretv",
+    "modified_on": "2026-12-17T08:42:08.729231Z"
+   },
+   {
+    "name": "libretv-cinema-v21-preview",
+    "modified_on": "2026-11-21T05:14:11.763191Z"
+   },
+   {
+    "name": "libretv-cinema-v23-preview",
+    "modified_on": "2026-11-25T01:44:27.80316Z"
+   },
+   {
+    "name": "libretv-homepage-preview",
+    "modified_on": "2026-11-17T11:36:55.943719Z"
+   },
+   {
+    "name": "libretv-ipad-edition-preview",
+    "modified_on": "2026-12-17T09:31:32.155047Z"
+   },
+   {
+    "name": "libretv-ipad-preview",
+    "modified_on": "2026-11-18T07:35:23.962753Z"
+   },
+   {
+    "name": "libretv-iphone",
+    "modified_on": "2026-11-19T10:29:09.285254Z"
+   },
+   {
+    "name": "libretv-iphone-s1-preview",
+    "modified_on": "2026-11-21T06:26:30.515833Z"
+   },
+   {
+    "name": "libretv-kkphim-preview",
+    "modified_on": "2026-11-13T00:35:13.730973Z"
+   },
+   {
+    "name": "libretv-me-collector-preview",
+    "modified_on": "2026-11-17T14:34:21.860771Z"
+   },
+   {
+    "name": "libretv-phase2-glass-pilot",
+    "modified_on": "2026-11-20T02:07:30.707084Z"
+   },
+   {
+    "name": "libretv-pr59-ios-preview",
+    "modified_on": "2026-11-09T13:10:50.836863Z"
+   },
+   {
+    "name": "libretv-pr60-inline-preview",
+    "modified_on": "2026-11-10T11:15:57.895337Z"
+   },
+   {
+    "name": "libretv-pr61-resource-preview",
+    "modified_on": "2026-11-16T08:53:44.284404Z"
+   },
+   {
+    "name": "libretv-pr84-preview",
+    "modified_on": "2026-11-15T00:30:53.519636Z"
+   },
+   {
+    "name": "libretv-settings-preview",
+    "modified_on": "2026-11-11T15:32:47.08946Z"
+   },
+   {
+    "name": "libretv-standalone-preview",
+    "modified_on": "2026-11-10T03:05:22.521903Z"
+   },
+   {
+    "name": "obscura-ai-browser",
+    "modified_on": "2026-12-04T00:57:39.748218Z"
+   },
+   {
+    "name": "obscura-nexus-fixture",
+    "modified_on": "2026-12-03T23:56:50.166124Z"
+   },
+   {
+    "name": "obscura-nexus-l6",
+    "modified_on": "2026-12-05T03:24:51.06676Z"
+   },
+   {
+    "name": "obscura-nexus-p0-qa-edb483c",
+    "modified_on": "2026-12-05T17:41:19.339534Z"
+   },
+   {
+    "name": "obscura-nexus-qa",
+    "modified_on": "2026-12-08T11:25:39.98073Z"
+   },
+   {
+    "name": "pojia-candidate",
+    "modified_on": "2026-12-06T06:51:08.629474Z"
+   }
+  ],
+  "custom_domains": [],
+  "kv_namespaces": [
+   {
+    "title": "obscura-nexus-qa-oauth",
+    "id": "e9fa84addfbc453ab86f8c0c9e994cf1"
+   }
+  ],
+  "r2_buckets": null,
+  "ipad_preview_deployments_shape": "list"
+ },
+ "probes": {
+  "token_verify": {
+   "path": "/user/tokens/verify",
+   "success": true,
+   "errors": [],
+   "shape": "dict(id,status)",
+   "result": {
+    "id": "a781fea160646dfb7086d1351dfe00a8",
+    "status": "active"
+   }
+  },
+  "accounts": {
+   "path": "/accounts",
+   "success": true,
+   "errors": [],
+   "shape": "list[1]",
+   "result": [
+    {
+     "id": "6f964cf5a36f049ae7a5a416ccd72a84",
+     "name": "Bggdbh@qq.com's Account",
+     "type": "standard",
+     "settings": {
+      "enforce_twofactor": false,
+      "api_access_enabled": null,
+      "access_approval_expiry": null,
+      "abuse_contact_email": null,
+      "oauth_app_access_enabled": true,
+      "enforce_twofactor_read_only": false,
+      "enforce_twofactor_managed_by": null
+     },
+     "legacy_flags": {
+      "enterprise_zone_quota": {
+       "maximum": 0,
+       "current": 0,
+       "available": 0
+      }
+     },
+     "created_on": "2026-10-28T13:24:21.686945Z"
+    }
+   ]
+  },
+  "zones": {
+   "path": "/zones?per_page=50",
+   "success": true,
+   "errors": [],
+   "shape": "list[0]",
+   "result": []
+  },
+  "worker_scripts": {
+   "path": "/accounts/6f964cf5a36f049ae7a5a416ccd72a84/workers/scripts",
+   "success": true,
+   "errors": [],
+   "shape": "list[24]",
+   "result": [
+    {
+     "created_on": "2026-11-03T16:51:06.763494Z",
+     "modified_on": "2026-11-04T00:25:43.844035Z",
+     "id": "60s",
+     "tag": "77a4214979de4280835c4d8d49f572cf",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "observability": {
+      "enabled": false,
+      "head_sampling_rate": 1,
+      "redact_query_string": false,
+      "logs": {
+       "enabled": true,
+       "head_sampling_rate": 1,
+       "persist": true,
+       "invocation_logs": true
+      },
+      "traces": {
+       "enabled": false,
+       "persist": true,
+       "head_sampling_rate": 1
+      }
+     },
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "08a16dc6c75b543beb28f4863fd7afd62c55fdd1978652fbb0f4863589df7eba",
+     "handlers": [
+      "fetch"
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-11-05",
+     "compatibility_flags": [
+      "nodejs_compat"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-10-28T16:09:29.698893Z",
+     "modified_on": "2026-12-17T08:42:08.729231Z",
+     "id": "libretv",
+     "tag": "9c1c3b3fcfe54572b76f45334c40aa67",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "aa5d4083e44b02922d608ef4cf0c9e42eb467f53540797adadbed7ad0c82db1d",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-20T23:35:04.945488Z",
+     "modified_on": "2026-11-21T05:14:11.763191Z",
+     "id": "libretv-cinema-v21-preview",
+     "tag": "4c894837330d4804a439ec727c1b2656",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "5b8c3b743096910afdd8c628a917e94873265b0942ad634d777f1bc13b5aef50",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-21T09:27:31.400066Z",
+     "modified_on": "2026-11-25T01:44:27.80316Z",
+     "id": "libretv-cinema-v23-preview",
+     "tag": "dc647fbb393f440294f3cac4d4f9449d",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "61b8b70a66619748dd6f3f90d9a7880d64e7317fb288fdf4dfd014b8a4aa9265",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-06T12:56:37.853966Z",
+     "modified_on": "2026-11-17T11:36:55.943719Z",
+     "id": "libretv-homepage-preview",
+     "tag": "1c57cb7702ff4a91b50c33a7758ddb58",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "d55925879ec8c51cc99e227b36cf2650dd31188ec709ac58a26c7f43acdb6b90",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-18T10:16:10.288326Z",
+     "modified_on": "2026-12-17T09:31:32.155047Z",
+     "id": "libretv-ipad-edition-preview",
+     "tag": "a0a12ed37e2e4960ac52bd0cada43d2a",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "ab6e7d52cfe971d9ccb4a078a4edd7ed1d48a5fce76da433fe9847beae6ce72c",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-18T07:14:20.268027Z",
+     "modified_on": "2026-11-18T07:35:23.962753Z",
+     "id": "libretv-ipad-preview",
+     "tag": "a1346a597c144e839db20cc37abc094f",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "d5729b096d70904e2d9f3cfd1087735b2b722e6dfd77075f7b355ea1dea26a4c",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-19T10:29:03.907883Z",
+     "modified_on": "2026-11-19T10:29:09.285254Z",
+     "id": "libretv-iphone",
+     "tag": "7c857606e5f545bca6fa31718e70fab8",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "d85e23288d3526909504dab752b88d38f8c251568bb6b5a9a701a4b7e593d1c3",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-21T06:26:25.486406Z",
+     "modified_on": "2026-11-21T06:26:30.515833Z",
+     "id": "libretv-iphone-s1-preview",
+     "tag": "c95b63dc6ec84e249d05e9b8c46473bc",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "183b7e3e9c8c48ed366101079b83f979fd9afd5778a5643a7115ebce71818e4e",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-13T00:35:08.153103Z",
+     "modified_on": "2026-11-13T00:35:13.730973Z",
+     "id": "libretv-kkphim-preview",
+     "tag": "bc511bdab6e346bb8108dbe84671b5cf",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "777e4570f04030b8336b3879fd27a1d1fd5d42b6013354b4d64abd1b84e0d224",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-17T12:29:25.901224Z",
+     "modified_on": "2026-11-17T14:34:21.860771Z",
+     "id": "libretv-me-collector-preview",
+     "tag": "e442d01da7db4a7098e932235f49cf00",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "10277cc27507ae9cdcca789dea42ba7b4eea8dbcb6e8e48e58a0cb576fd1cfa5",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "nodejs_compat_populate_process_env",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-20T02:07:25.448479Z",
+     "modified_on": "2026-11-20T02:07:30.707084Z",
+     "id": "libretv-phase2-glass-pilot",
+     "tag": "3ae8b2ff1cbf4e55910bc8ad767e8975",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "8a09c887bc5fcc84b042772d52f376bb54903825811bb9c038a536fdf904eaaf",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-09T13:04:20.715782Z",
+     "modified_on": "2026-11-09T13:10:50.836863Z",
+     "id": "libretv-pr59-ios-preview",
+     "tag": "229a460f1a0c4256aa7d97b00450d01e",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "a2449e85ffe495119831f8e3ef7b8dff6af5d12beb17e9a6e4df8704e843ce9d",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "nodejs_compat_populate_process_env",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-09T13:28:06.11407Z",
+     "modified_on": "2026-11-10T11:15:57.895337Z",
+     "id": "libretv-pr60-inline-preview",
+     "tag": "d6e76e6dabe54fa5a24c565226f6e52c",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "f859cbbcb9cfe276efb610502f6764553e232af1d3341165d2caacff83eef0f2",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "nodejs_compat_populate_process_env",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-10T08:14:26.619016Z",
+     "modified_on": "2026-11-16T08:53:44.284404Z",
+     "id": "libretv-pr61-resource-preview",
+     "tag": "79cba3466f5649949989d845ae0bc49f",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "84089a77ffb28e31312d65f15402550584914c04b4e43ee75986c4b680a4715b",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "nodejs_compat_populate_process_env",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-11T08:32:49.88341Z",
+     "modified_on": "2026-11-15T00:30:53.519636Z",
+     "id": "libretv-pr84-preview",
+     "tag": "40533885965141c393658222c07c648a",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "820fda68bd9d9bc2d190fa79b55ece8093e142d34ac3395fcb35bf236d064200",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-11T15:32:40.570729Z",
+     "modified_on": "2026-11-11T15:32:47.08946Z",
+     "id": "libretv-settings-preview",
+     "tag": "18fd316e0619478390c438510568b848",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "d07120eecb57ef1080b1738057df81a9880116d999ac04031ef2ccfb0dbf4c07",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-11-10T03:05:15.442777Z",
+     "modified_on": "2026-11-10T03:05:22.521903Z",
+     "id": "libretv-standalone-preview",
+     "tag": "fd083968406e4a7f9038220fda6dde3c",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": true,
+     "has_modules": true,
+     "etag": "b6394106cdd1463b308ed2da5c031168813ce24ecaa6847d80730221f3b97fc5",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "BucketCachePurge",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOQueueHandler",
+       "handlers": [
+        "class"
+       ]
+      },
+      {
+       "name": "DOShardedTagCache",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "wrangler",
+     "compatibility_date": "2025-04-01",
+     "compatibility_flags": [
+      "nodejs_compat",
+      "nodejs_compat_populate_process_env",
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-12-03T16:59:26.466184Z",
+     "modified_on": "2026-12-04T00:57:39.748218Z",
+     "id": "obscura-ai-browser",
+     "tag": "baa7a9931a3247b69e4805399283c0f7",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "cfe12b4b7a65745981baac5e4ae428c034ee98e0ba6d293e59def6da75d1fdea",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "LinuxOrigin",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "api",
+     "migration_tag": "free-v1",
+     "compatibility_date": "2026-12-03",
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-12-03T23:53:27.83737Z",
+     "modified_on": "2026-12-03T23:56:50.166124Z",
+     "id": "obscura-nexus-fixture",
+     "tag": "d64da457db9e47d5b0d6895af8b4d56d",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "193b565fcb858300fe07d158e4675343aa2fa16ac3865b30b2b100d958a23099",
+     "handlers": [
+      "fetch"
+     ],
+     "last_deployed_from": "api",
+     "compatibility_date": "2026-12-03",
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-12-05T03:24:41.807933Z",
+     "modified_on": "2026-12-05T03:24:51.06676Z",
+     "id": "obscura-nexus-l6",
+     "tag": "aa0de4112d9242288d5948113d77312b",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "bb3ab1c32a18d593489209d0bb618150349ee8d8e7eb4e0dfc739ddc8ead847e",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "LinuxOrigin",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "api",
+     "migration_tag": "v1",
+     "compatibility_date": "2026-12-03",
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-12-05T17:35:32.291451Z",
+     "modified_on": "2026-12-05T17:41:19.339534Z",
+     "id": "obscura-nexus-p0-qa-edb483c",
+     "tag": "f3bb5924ee994ab5bddd11e958648457",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "f1dda4d8a52509b36115169a1f272db740a65006619fb26bb0fa583553cb4587",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "LinuxOrigin",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "api",
+     "migration_tag": "p0-qa-v1",
+     "compatibility_date": "2026-12-03",
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-12-03T23:38:05.068592Z",
+     "modified_on": "2026-12-08T11:25:39.98073Z",
+     "id": "obscura-nexus-qa",
+     "tag": "80b6b912a9be476b8aebfbef690214b6",
+     "tags": [],
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "observability": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "redact_query_string": true,
+      "logs": {
+       "enabled": true,
+       "head_sampling_rate": 1,
+       "persist": true,
+       "invocation_logs": true
+      },
+      "traces": {
+       "enabled": false,
+       "persist": true,
+       "head_sampling_rate": 1
+      }
+     },
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "6871ee1d30b44aa8648128e0a509086a7610cb428279033471b462c78492cec0",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "LinuxOrigin",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "api",
+     "migration_tag": "nexus-qa-v1",
+     "compatibility_date": "2026-12-03",
+     "compatibility_flags": [
+      "global_fetch_strictly_public"
+     ],
+     "usage_model": "standard",
+     "routes": null
+    },
+    {
+     "created_on": "2026-12-06T06:50:49.621391Z",
+     "modified_on": "2026-12-06T06:51:08.629474Z",
+     "id": "pojia-candidate",
+     "tag": "3ea3d597302d40e9bb1cf53706addde1",
+     "tags": null,
+     "deployment_id": "",
+     "tail_consumers": null,
+     "logpush": false,
+     "has_assets": false,
+     "has_modules": true,
+     "etag": "431a2cc9377a4904adc69cb6807dfd4de111f39d244583e45e3435ae87789b24",
+     "handlers": [
+      "fetch"
+     ],
+     "named_handlers": [
+      {
+       "name": "CandidateOrigin",
+       "handlers": [
+        "class"
+       ]
+      }
+     ],
+     "last_deployed_from": "api",
+     "exports": {
+      "CandidateOrigin": {
+       "type": "durable-object",
+       "storage": "sqlite"
+      }
+     },
+     "compatibility_date": "2026-12-03",
+     "usage_model": "standard",
+     "routes": null
+    }
+   ]
+  },
+  "worker_subdomain": {
+   "path": "/accounts/6f964cf5a36f049ae7a5a416ccd72a84/workers/subdomain",
+   "success": true,
+   "errors": [],
+   "shape": "dict(subdomain)",
+   "result": {
+    "subdomain": "bggdbh"
+   }
+  },
+  "worker_domains": {
+   "path": "/accounts/6f964cf5a36f049ae7a5a416ccd72a84/workers/domains",
+   "success": true,
+   "errors": [],
+   "shape": "list[0]",
+   "result": []
+  },
+  "kv_namespaces": {
+   "path": "/accounts/6f964cf5a36f049ae7a5a416ccd72a84/storage/kv/namespaces?per_page=50",
+   "success": true,
+   "errors": [],
+   "shape": "list[1]",
+   "result": [
+    {
+     "id": "e9fa84addfbc453ab86f8c0c9e994cf1",
+     "title": "obscura-nexus-qa-oauth",
+     "supports_url_encoding": true
+    }
+   ]
+  },
+  "r2_buckets": {
+   "path": "/accounts/6f964cf5a36f049ae7a5a416ccd72a84/r2/buckets",
+   "success": false,
+   "errors": [
+    "Please enable R2 through the Cloudflare Dashboard."
+   ],
+   "shape": "null",
+   "result": null
+  },
+  "ipad_preview_deployments": {
+   "path": "/accounts/6f964cf5a36f049ae7a5a416ccd72a84/workers/scripts/libretv-ipad-edition-preview/deployments",
+   "success": true,
+   "errors": [],
+   "shape": "dict(deployments)",
+   "result": {
+    "deployments": [
+     {
+      "id": "7b547c1b-6db0-42d1-b99e-360b3d9f18e3",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "3e010e6b-9319-498a-b58c-0029c490f87d",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-17T09:31:34.647703Z"
+     },
+     {
+      "id": "fa57d92a-d615-4c30-83dc-f33bf065723d",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "9b72ab6c-1d5b-4648-8044-c336700c13a3",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-17T09:21:09.568452Z"
+     },
+     {
+      "id": "24792e4a-0919-4468-a2b9-49402bcb0c5d",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "1e26287e-90d5-413e-aa5e-aeaffc36a0d4",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-17T00:36:17.277057Z"
+     },
+     {
+      "id": "57311b5b-a569-4b05-84d6-e22ff79e2d89",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "4c5c93e2-b340-44d4-aac1-913c9ec0c21a",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-17T00:22:16.996324Z"
+     },
+     {
+      "id": "ded130ef-275d-471c-8b3b-7abb9075150b",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "13a26de8-22a8-46ef-89f9-96dc1520118f",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-16T16:43:11.111365Z"
+     },
+     {
+      "id": "22392c51-71fc-4462-b355-8c3537e271a9",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "5c61acdc-99d1-4fa5-b2aa-449dbcfb228e",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-16T16:11:25.617228Z"
+     },
+     {
+      "id": "c624c8a9-aa29-46d4-a88b-8a37db5bc693",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "f4be6815-bf74-48b1-af71-75dcd02d822d",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-16T15:37:53.494962Z"
+     },
+     {
+      "id": "17b653a5-0e98-4fc4-8419-a9ad831a260a",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "93b724ad-fcab-4101-8e05-a516a69b8d12",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-16T14:54:20.826Z"
+     },
+     {
+      "id": "a7cfc5d0-a943-4df4-bf13-24cb6edb07e9",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "431404b4-4098-4ee7-ae06-d5bd11faf67a",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-16T14:02:46.396413Z"
+     },
+     {
+      "id": "ab901183-0263-474c-87da-d702e7febce1",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+       "workers/triggered_by": "deployment"
+      },
+      "versions": [
+       {
+        "version_id": "206ffe96-252f-4071-bcc9-8905b65288f4",
+        "percentage": 100
+       }
+      ],
+      "created_on": "2026-12-16T13:48:27.308815Z"
+     }
+    ]
+   }
+  }
+ }
+}

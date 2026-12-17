@@ -1,0 +1,71 @@
+{
+ "generated_at": "2026-12-17T10:17:47.185725+00:00",
+ "vantage": "GitHub Actions runner (overseas); NOT a China-mainland measurement",
+ "results": {
+  "workers_preview": {
+   "url": "https://libretv-ipad-edition-preview.bggdbh.workers.dev/ipad-edition",
+   "curl_rc": 0,
+   "http": "200",
+   "dns_s": "0.020188",
+   "connect_s": "0.024487",
+   "tls_s": "0.039677",
+   "ttfb_s": "0.563690",
+   "total_s": "0.563900",
+   "bytes": "25024",
+   "stderr": "",
+   "body_head": "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/><link rel=\"stylesheet\" href=\"/_next/static/css/862c9025ba1bc666.css\" data-precedence=\"next\"/><link rel=\"stylesheet\" href=\"/_next"
+  },
+  "workers_preview_root": {
+   "url": "https://libretv-ipad-edition-preview.bggdbh.workers.dev/",
+   "curl_rc": 0,
+   "http": "200",
+   "dns_s": "0.000650",
+   "connect_s": "0.004833",
+   "tls_s": "0.020258",
+   "ttfb_s": "0.141623",
+   "total_s": "0.141978",
+   "bytes": "15555",
+   "stderr": "",
+   "body_head": "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/><link rel=\"stylesheet\" href=\"/_next/static/css/862c9025ba1bc666.css\" data-precedence=\"next\"/><link rel=\"stylesheet\" href=\"/_next"
+  },
+  "workers_60s": {
+   "url": "https://60s.bggdbh.workers.dev/",
+   "curl_rc": 0,
+   "http": "200",
+   "dns_s": "0.045392",
+   "connect_s": "0.047195",
+   "tls_s": "0.062424",
+   "ttfb_s": "0.514077",
+   "total_s": "0.514531",
+   "bytes": "1962",
+   "stderr": "",
+   "body_head": "{\n  \"api_name\": \"60s-api\",\n  \"api_version\": \"2.54.2\",\n  \"api_docs\": \"https://docs.60s-api.viki.moe\",\n  \"author\": \"Viki <hi@viki.moe>\",\n  \"user_group\": \"595941841\",\n  \"github_repo\": \"https://github.com/vikiboss/60s\",\n  \"updated\": \"2026/06/25 12:30:36\",\n  \"updated_at\": 178239063600"
+  },
+  "netlify_default": {
+   "url": "https://libretv-ujes.netlify.app/",
+   "curl_rc": 0,
+   "http": "503",
+   "dns_s": "0.012375",
+   "connect_s": "0.019393",
+   "tls_s": "0.033082",
+   "ttfb_s": "0.056485",
+   "total_s": "0.056803",
+   "bytes": "95",
+   "stderr": "",
+   "body_head": "{\"error\":\"usage_exceeded\",\"message\":\"Usage exceeded\",\"request_id\":\"01MA1R43NJYDT0X9Y0DPTDZQJG\"}"
+  },
+  "cloudflare_trace": {
+   "url": "https://www.cloudflare.com/cdn-cgi/trace",
+   "curl_rc": 0,
+   "http": "200",
+   "dns_s": "0.013538",
+   "connect_s": "0.026934",
+   "tls_s": "0.040890",
+   "ttfb_s": "0.045730",
+   "total_s": "0.046103",
+   "bytes": "223",
+   "stderr": "",
+   "body_head": "fl=1502f29\nh=www.cloudflare.com\nip=172.191.174.225\nts=1797502668.000\nvisit_scheme=https\nuag=curl/8.5.0\ncolo=IAD\nsliver=005-tier1\nhttp=http/2\nloc=US\ntls=TLSv1.3\nsni=plaintext\nwarp=off\ngateway=off\nrbi=off\nbext=off\nkex=X25519\n"
+  }
+ }
+}
