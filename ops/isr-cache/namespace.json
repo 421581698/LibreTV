@@ -1,0 +1,29 @@
+{
+ "generated_at": "2026-12-17T10:19:52.022117+00:00",
+ "title": "libretv-isr-cache-preview",
+ "namespace_id": "a1afd00ac7134d8f95918480487448b4",
+ "created_now": true,
+ "binding": "NEXT_INC_CACHE_KV",
+ "scope": "preview-only; production Worker untouched",
+ "free_tier": {
+  "plan": "Workers Free / KV",
+  "reads_per_day": 100000,
+  "writes_per_day": 1000,
+  "deletes_per_day": 1000,
+  "storage_bytes": 1073741824,
+  "cost_note": "no paid add-on is enabled by this namespace"
+ },
+ "write_budget_note": "ISR pages revalidate at most every 900s, so one route writes at most 96 entries/day; a handful of routes stays far below the 1k/day free write allowance.",
+ "all_namespaces": [
+  {
+   "id": "e9fa84addfbc453ab86f8c0c9e994cf1",
+   "title": "obscura-nexus-qa-oauth",
+   "supports_url_encoding": true
+  },
+  {
+   "id": "a1afd00ac7134d8f95918480487448b4",
+   "title": "libretv-isr-cache-preview",
+   "supports_url_encoding": true
+  }
+ ]
+}
