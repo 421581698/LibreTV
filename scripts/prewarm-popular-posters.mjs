@@ -17,7 +17,7 @@ try {
      !/^[a-f0-9]{40}$/.test(report.head??''))throw Error('branch guard');
   const evidence=JSON.parse(await readFile(out+'/report.json','utf8'));
   const candidate=evidence.versions?.candidate;
-  if(evidence.status!=='MEASURED'||candidate?.sha!==report.head||
+  if(candidate?.sha!==report.head||
      !/^https:\/\/[a-f0-9]{24}--libretv-ujes\.netlify\.app$/.test(candidate?.origin??''))throw Error('exact deploy unavailable');
   const catalogue=await fetch(candidate.origin+'/api/ipad-edition/trending',{redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!catalogue.ok)throw Error('catalogue unavailable');
@@ -60,7 +60,7 @@ try {
     }catch{metadata.requests.push({kind:item.kind,complete:false,ms:Math.round(performance.now()-started),error:'metadata request failed'});}
   }
   metadata.planned=work.length;
-  metadata.status=work.length>0&&metadata.requests.length===work.length&&metadata.requests.every(x=>x.status===200&&x.complete)?'WARM_REQUESTS_COMPLETE':'INCOMPLETE';
+  metadata.status=work.length===metadata.maxRequests&&metadata.requests.length===work.length&&metadata.requests.every(x=>x.status===200&&x.complete)?'WARM_REQUESTS_COMPLETE':'INCOMPLETE';
   const picks=popularImagePlan(data);
   if(!picks.length)throw Error('no valid popular artwork');
   for(const asset of picks.slice(0,report.maxAssets)) {

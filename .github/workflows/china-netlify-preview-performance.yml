@@ -35,12 +35,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/china-preview-performance.mjs
       - name: Warm real popular artwork and metadata on the measured isolated deploy
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: node scripts/prewarm-popular-posters.mjs
       - name: Verify actual browser image paths after deployment warm-up
+        if: ${{ !cancelled() }}
         timeout-minutes: 6
         run: node scripts/poster-browser-preview.mjs
       - name: Capture bounded real Chromium main-thread trace
+        if: ${{ !cancelled() }}
         timeout-minutes: 3
         run: node scripts/poster-main-thread-trace.mjs
       - name: Check image measurement completeness
@@ -60,6 +63,7 @@ jobs:
           const candidate=home.versions?.candidate;
           const summary=candidate?.summary;
           const failures=[];
+          if(!candidate?.browser?.length||candidate.browser.filter(v=>v.mode==='fresh-context').some(v=>!v.serverCatalogue||!v.serverHeroTitle||!(v.serverImageSrcCount>0||v.serverConditionalImagePreload)))failures.push('Actual homepage HTML catalogue or early image discovery missing');
           const limit=(name,value,maximum)=>{if(!Number.isFinite(value)||value>maximum)failures.push(name+': '+value+' > '+maximum);};
           limit('HTML P95 ms',summary?.htmlTtfbMs.p95,500);
           limit('Cold first screen P95 ms',summary?.browserCold.firstViewportArtworkMs.p95,2000);

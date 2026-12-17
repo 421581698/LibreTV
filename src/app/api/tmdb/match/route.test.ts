@@ -34,7 +34,7 @@ describe('TMDB artwork identity matching', () => {
     expect(body.match).toMatchObject({ id: 42, type: 'movie', year: '2019' });
     expect(body.match.posterUrl).toContain('/original/poster.jpg');
     expect(mockedFetch).toHaveBeenCalledTimes(3);
-    expect(mockedFetch).toHaveBeenNthCalledWith(3, '/search/movie', expect.objectContaining({ query: 'Avengers: Endgame' }));
+    expect(mockedFetch).toHaveBeenNthCalledWith(3, '/search/movie', expect.objectContaining({ query: 'Avengers: Endgame' }), {timeoutMs:4000,retries:0});
   });
 
   it('refuses to match when any title alias search fails', async () => {

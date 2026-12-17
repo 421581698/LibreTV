@@ -35,11 +35,21 @@ function IpadSearchContent() {
   const popular = (trending.data?.movies ?? []).filter(item => item.cover).slice(0, 8);
   const [genre, setGenre] = useState<number | null>(null);
   const [genreLoading, setGenreLoading] = useState(false);
+  const [genreNear,setGenreNear]=useState(false);
+  const desktopGenreRoot=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const root=desktopGenreRoot.current;
+    if(phone!==false||!browsingCategories||!root)return;
+    if(typeof IntersectionObserver==='undefined'){setGenreNear(true);return;}
+    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){setGenreNear(true);observer.disconnect();}},{rootMargin:'120px 0px'});
+    observer.observe(root);
+    return()=>observer.disconnect();
+  },[phone,browsingCategories]);
   const { openPoster, error: posterError } = useIpadEditionPosterNavigation();
   const loadedGenres = useRef(new Set<number>());
   useEffect(() => {
     // Do not let hidden category artwork compete with a real keyword search.
-    if (phone === null || !browsingCategories) {
+    if (phone === null || !browsingCategories || (phone===false&&!genreNear)) {
       setGenreLoading(false);
       return;
     }
@@ -65,7 +75,7 @@ function IpadSearchContent() {
       if (!controller.signal.aborted) setGenreLoading(false);
     })();
     return () => controller.abort();
-  }, [phone, browsingCategories]);
+  }, [phone, browsingCategories,genreNear]);
   useEffect(() => {
     setPhone(/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent));
     const update = () => setScrolled(window.scrollY > 48 || (document.scrollingElement?.scrollTop ?? 0) > 48);
@@ -261,7 +271,7 @@ function IpadSearchContent() {
         <section className="ipad-edition__category-area">
           {popular.length > 0 && <><h2>热门影片</h2><div className="desktop-search-popular">{popular.map(item => <button type="button" key={item.id} aria-label={item.title} onClick={() => void openPoster(item, { provider: 'tmdb', type: 'movie' })}><PosterRenderer variant="poster" url={item.cover} mode={imageProxyMode} customProxy={customImageProxy} alt={item.title}/><strong>{item.title}</strong></button>)}</div></>}
           <h2>浏览分类</h2>
-          <div className="desktop-search-genres">{categories.map(([label, term, id]) => <button key={label} type="button" onClick={() => void runSearch(term)}>{genreItems[id]?.[0]?.cover && <PosterRenderer variant="poster" url={genreItems[id][0].cover} mode={imageProxyMode} customProxy={customImageProxy} alt=""/>}<strong>{label}</strong></button>)}</div>
+          <div className="desktop-search-genres" ref={desktopGenreRoot}>{categories.map(([label, term, id]) => <button key={label} type="button" onClick={() => void runSearch(term)}>{genreItems[id]?.[0]?.cover && <PosterRenderer variant="poster" url={genreItems[id][0].cover} mode={imageProxyMode} customProxy={customImageProxy} alt=""/>}<strong>{label}</strong></button>)}</div>
           {posterError && <p role="alert">{posterError}</p>}
         </section>
       ) : null}

@@ -118,56 +118,35 @@ function publicCacheHeaders(): Record<string, string> {
   };
 }
 
+async function loadCurrentRankings(req:Request):Promise<HomeTrendingResponse>{
+  try{return await fetchCurrentRankings();}
+  catch(error){
+    // The public bridge is part of the same single-flight refresh, including
+    // after a cached result expires. A stale snapshot must not suppress the
+    // next bridge refresh forever.
+    const bridged=await bridgeTmdbResponse(req,{path:'/api/ipad-edition/trending',cacheHeaders:publicCacheHeaders()});
+    if(bridged?.ok){
+      const body=await bridged.json();
+      const seed=validatedHomeSeed(body);
+      if(seed)return {...seed,rankingSource:body.rankingSource==='licensed-douban-tmdb'?'licensed-douban-tmdb':'tmdb'};
+    }
+    throw error;
+  }
+}
 export async function loadHomeTrendingResponse(req: Request) {
-  const now = Date.now();
-  if (lastSuccess && now < cacheExpiresAt) {
-    return NextResponse.json(lastSuccess, { headers: publicCacheHeaders() });
+  const now=Date.now();
+  if(lastSuccess&&now<cacheExpiresAt)return NextResponse.json(lastSuccess,{headers:publicCacheHeaders()});
+  if(!pending){
+    pending=loadCurrentRankings(req).finally(()=>{pending=null;});
   }
-  if (!pending) {
-    pending = fetchCurrentRankings().finally(() => { pending = null; });
-  }
-  try {
-    const result = await pending;
-    lastSuccess = result;
-    cacheExpiresAt = Date.now() + REFRESH_MS;
-    return NextResponse.json(result, { headers: publicCacheHeaders() });
-  } catch {
-    // Preserve the last actually fetched rankings on a temporary upstream
-    // outage. Stale must be explicit, never presented as a current refresh.
-    if (lastSuccess) {
-      return NextResponse.json({ ...lastSuccess, stale: true },
-        { headers: { 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store' } });
-    }
-    // 公开浏览 Preview 未配置 TMDB 密钥时，从原版 Preview Worker 取回原版
-    // TMDB 热榜数据；桥接失败则仍明确返回不可用，不返回虚构或替代数据。
-    const cacheHeaders = publicCacheHeaders();
-    const bridged = await bridgeTmdbResponse(req, {
-      path: '/api/ipad-edition/trending',
-      cacheHeaders,
-    });
-    if (bridged) {
-      // Never extend the lifetime of a stale or malformed bridge response.
-      // Return its original body unchanged; only fresh real rankings may be cached.
-      try {
-        const body = await bridged.clone().json();
-        const seed=bridged.ok?validatedHomeSeed(body):undefined;
-        if (!seed) {
-          bridged.headers.set('Cache-Control', 'no-store');
-          bridged.headers.set('Netlify-CDN-Cache-Control', 'no-store');
-        } else {
-          // ISR and /trending can call the same loader on one instance.
-          // Keep original ranking metadata and upstream timestamp, never reset
-          // freshness when the bridge itself served a cached response.
-          lastSuccess={...seed,rankingSource:body.rankingSource==='licensed-douban-tmdb'?'licensed-douban-tmdb':'tmdb'};
-          cacheExpiresAt=Math.max(Date.now(),Date.parse(seed.updatedAt)+REFRESH_MS);
-        }
-      } catch {
-        bridged.headers.set('Cache-Control', 'no-store');
-        bridged.headers.set('Netlify-CDN-Cache-Control', 'no-store');
-      }
-      return bridged;
-    }
-    return NextResponse.json({ error: '实时热榜暂不可用', code: 'TRENDING_UNAVAILABLE' },
-      { status: 502, headers: { 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store' } });
+  try{
+    const result=await pending;
+    lastSuccess=result;
+    // Provider timestamp remains authoritative across bridge, ISR and API.
+    cacheExpiresAt=Math.max(Date.now(),Math.min(Date.now()+REFRESH_MS,Date.parse(result.updatedAt)+REFRESH_MS));
+    return NextResponse.json(result,{headers:publicCacheHeaders()});
+  }catch{
+    if(lastSuccess)return NextResponse.json({...lastSuccess,stale:true},{headers:{'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'}});
+    return NextResponse.json({error:'实时热榜暂不可用',code:'TRENDING_UNAVAILABLE'},{status:502,headers:{'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'}});
   }
 }

@@ -8,14 +8,21 @@ import { cacheLayerState } from './poster-distribution-preview.mjs';
 const out='artifacts/china-preview-performance';
 const report={status:'INCOMPLETE',manualSettings:[],apiOutcomes:[],scope:'actual post-warm Chromium images, operator unverified; no forced cold CDN or physical screen measurement',favoriteRoundTrip:{status:'INCOMPLETE'},pages:[],requests:[],head:process.env.GITHUB_SHA};
 const keyFor=url=>createHash('sha256').update(url).digest('hex');
+const identifyBangumi=(url)=>{
+  try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash&&['lain.bgm.tv','lain.bangumi.tv','lain.chii.in'].includes(u.hostname)?u.href:null;}catch{return null;}
+};
 const identify=(url,origin)=>{
   try{
     const u=new URL(url);
     const direct=officialImage(url);
-    if(direct)return {key:keyFor(direct),route:'direct',rendition:new URL(direct).pathname.split('/')[3]};
+    if(direct)return {key:keyFor(direct),provider:'tmdb',route:'direct',rendition:new URL(direct).pathname.split('/')[3]};
+    const bangumi=identifyBangumi(url);
+    if(bangumi)return {key:keyFor(bangumi),provider:'bangumi',route:'direct',rendition:'provider-original'};
     if(u.origin!==origin||u.pathname!=='/api/media-proxy'||u.searchParams.size!==1)return null;
     const target=officialImage(u.searchParams.get('url'));
-    return target?{key:keyFor(target),route:'proxy',rendition:new URL(target).pathname.split('/')[3]}:null;
+    if(target)return {key:keyFor(target),provider:'tmdb',route:'proxy',rendition:new URL(target).pathname.split('/')[3]};
+    const b=identifyBangumi(u.searchParams.get('url'));
+    return b?{key:keyFor(b),provider:'bangumi',route:'proxy',rendition:'provider-original'}:null;
   }catch{return null;}
 };
 let browser;
@@ -42,20 +49,23 @@ try{
     }catch{}
   });
   const phases=new Map(),pending=new Set();
-  page.on('request',request=>{if(request.resourceType()==='image')phases.set(request,phase);});
+  page.on('request',request=>{if(request.resourceType()==='image')phases.set(request,{phase,started:performance.now()});});
   page.on('requestfailed',request=>{
     const identity=identify(request.url(),origin);
-    if(identity&&request.resourceType()==='image')report.requests.push({...identity,phase:phases.get(request),ok:false,error:request.failure()?.errorText?.slice(0,80)});
+    if(identity&&request.resourceType()==='image'){
+      const meta=phases.get(request);
+      report.requests.push({...identity,phase:meta?.phase,endedPhase:phase,totalMs:meta?Math.round(performance.now()-meta.started):null,ok:false,error:request.failure()?.errorText?.slice(0,80)});
+    }
     phases.delete(request);
   });
   page.on('requestfinished',request=>{
     const identity=identify(request.url(),origin);
-    const label=phases.get(request);phases.delete(request);
+    const label=phases.get(request)?.phase;phases.delete(request);
     if(!identity||request.resourceType()!=='image')return;
     const task=(async()=>{
       try{
         const response=await request.response();
-        if(!response)return;
+        if(!response){report.requests.push({...identity,phase:label,ok:false,error:'no response'});return;}
         const headers=await response.allHeaders();
         const timing=request.timing();
         const cacheStatus=headers['cache-status']??null;
@@ -194,6 +204,12 @@ try{
   await checkDetail('detail-collection-anime','.ipad-edition__collection-grid .ipad-edition__poster-card','bangumi','tv');
   await Promise.allSettled([...pending]);
   await context.close();
+  await Promise.allSettled([...pending]);
+  for(const [request,meta] of phases){
+    const identity=identify(request.url(),origin);
+    if(identity)report.requests.push({...identity,phase:meta.phase,endedPhase:phase,ok:false,error:'request still unresolved at context close'});
+  }
+  phases.clear();
   // Separate fresh contexts with real persisted settings as produced by the
   // existing app. These are browser compatibility tests, not edits to any
   // real user's account. No custom third-party endpoint is contacted.
@@ -233,5 +249,5 @@ try{
 finally{
   await browser?.close();
   await writeFile(join(out,'poster-browser-paths.json'),JSON.stringify(report,null,2));
-  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length,identityOk:p.identityOk,metadata:p.metadata,diagnostics:p.diagnostics,reason:p.reason})),summary:report.summary,platformSearch:report.platformSearch,thirdPartyPlayback:report.thirdPartyPlayback,favoriteRoundTrip:report.favoriteRoundTrip,failedRequests:report.requests.filter(r=>!r.ok).map(r=>({phase:r.phase,route:r.route,status:r.status,error:r.error,rendition:r.rendition})),manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
+  console.log('Poster browser path evidence:',JSON.stringify({status:report.status,pages:report.pages.map(p=>({page:p.page,ready:p.ready,count:p.images.length,paintOpportunityMs:p.paintOpportunityMs,proxy:p.images.filter(x=>x.route==='proxy').length,direct:p.images.filter(x=>x.route==='direct').length,identityOk:p.identityOk,metadata:p.metadata,diagnostics:p.diagnostics,reason:p.reason})),summary:report.summary,platformSearch:report.platformSearch,thirdPartyPlayback:report.thirdPartyPlayback,favoriteRoundTrip:report.favoriteRoundTrip,failedRequests:report.requests.filter(r=>!r.ok).map(r=>({key:r.key,provider:r.provider,phase:r.phase,endedPhase:r.endedPhase,totalMs:r.totalMs,route:r.route,status:r.status,error:r.error,rendition:r.rendition})),manualSettings:report.manualSettings,apiOutcomes:report.apiOutcomes,error:report.error}));
 }

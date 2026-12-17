@@ -90,7 +90,8 @@ describe('iPad Edition navigation contract', () => {
   });
 
   it('switches navigation by app width and keeps expanded links keyboard reachable', () => {
-    expect(shell).toContain('resolveIpadNavigationLayout(root.getBoundingClientRect().width)');
+    expect(shell).toContain('resolveIpadNavigationLayout(width??root.getBoundingClientRect().width)');
+    expect(shell).toContain('entry.borderBoxSize?.[0]?.inlineSize??entry.contentRect.width');
     expect(shell).toContain('tabIndex={sidebarOpen ? 0 : -1}');
     expect(shell).toContain('inert={!sidebarOpen}');
     expect(shell).toContain('aria-hidden={!sidebarOpen}');
@@ -138,7 +139,9 @@ describe('iPad Edition navigation contract', () => {
     expect(shell).toContain('aria-controls="ipad-edition-sidebar"');
     expect(shell).toContain('setSidebarOpen((open) => !open)');
     expect(shell).toContain('setSidebarOpen((open) => !open)');
-    expect(shell).toContain('new ResizeObserver(updateLayout)');
+    expect(shell).toContain('new ResizeObserver(entries=>');
+    expect(shell).toContain('observer?.observe(root)');
+    expect(shell).toContain('observer?.disconnect()');
     expect(shell).toContain('data-ipad-layout={wideLayout ? \'expanded\' : \'compact\'}');
     expect(shell).toContain('onClick={() => setSidebarOpen(false)}');
     expect(shell).toContain("if (event.key === 'Escape')");
