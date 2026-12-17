@@ -1,0 +1,58 @@
+name: Cloudflare Binding Check (preview)
+
+# Read-only: does the deployed preview Worker actually carry the incremental-cache KV binding,
+# and is that namespace empty? Answers whether zero KV entries means "no binding" or
+# "the request path never touches the incremental cache".
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ops/cf-bindings/trigger.txt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libretv-cf-bindings
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Inspect preview Worker bindings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Read-only binding inspection
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 -u scripts/cf-bindings-check.py
+
+      - name: Commit binding snapshot
+        if: always()
+        run: |
+          set -uo pipefail
+          git config user.name "libretv-cf-audit"
+          git config user.email "cf-audit@users.noreply.github.com"
+          git add ops
+          if git diff --cached --quiet; then
+            echo "no binding changes"
+            exit 0
+          fi
+          git commit -m "chore(cf): record preview Worker binding snapshot [skip ci]"
+          for attempt in 1 2 3; do
+            git fetch origin feature/libretv-ipad-edition-product
+            git rebase origin/feature/libretv-ipad-edition-product || git rebase --abort || true
+            if git push origin "HEAD:feature/libretv-ipad-edition-product"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Snapshot not pushed::binding evidence could not be pushed"
+          exit 1
