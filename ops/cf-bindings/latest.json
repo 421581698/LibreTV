@@ -1,0 +1,117 @@
+{
+ "generated_at": "2026-12-17T11:30:41.354151+00:00",
+ "worker": "libretv-ipad-edition-preview",
+ "namespace": "a1afd00ac7134d8f95918480487448b4",
+ "read_only": true,
+ "settings": {
+  "success": true,
+  "errors": [],
+  "bindings": [
+   {
+    "name": "API_60S_BASE",
+    "type": "plain_text",
+    "namespace_id": null,
+    "class_name": null
+   },
+   {
+    "name": "AUTH_DISABLED",
+    "type": "plain_text",
+    "namespace_id": null,
+    "class_name": null
+   },
+   {
+    "name": "CMS_SEARCH_API",
+    "type": "plain_text",
+    "namespace_id": null,
+    "class_name": null
+   },
+   {
+    "name": "LLM_MODEL",
+    "type": "plain_text",
+    "namespace_id": null,
+    "class_name": null
+   },
+   {
+    "name": "METADATA_API_KEY",
+    "type": "secret_text",
+    "namespace_id": null,
+    "class_name": null
+   },
+   {
+    "name": "NEXT_INC_CACHE_KV",
+    "type": "kv_namespace",
+    "namespace_id": "a1afd00ac7134d8f95918480487448b4",
+    "class_name": null
+   },
+   {
+    "name": "NEXT_INC_CACHE_KV_PREFIX",
+    "type": "plain_text",
+    "namespace_id": null,
+    "class_name": null
+   },
+   {
+    "name": "TMDB_API_READ_ACCESS_TOKEN",
+    "type": "secret_text",
+    "namespace_id": null,
+    "class_name": null
+   }
+  ],
+  "binding_types": [
+   "kv_namespace",
+   "plain_text",
+   "secret_text"
+  ],
+  "has_inc_cache_kv": true,
+  "inc_cache_namespace_id": "a1afd00ac7134d8f95918480487448b4"
+ },
+ "script_meta": {
+  "success": false,
+  "errors": [
+   {
+    "message": "transport:JSONDecodeError"
+   }
+  ]
+ },
+ "namespace_meta": {
+  "success": true,
+  "errors": [],
+  "title": "libretv-isr-cache-preview"
+ },
+ "namespace_keys": {
+  "success": true,
+  "errors": [],
+  "count": 45,
+  "names": [
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/3890819372b161830452d6cdcd13d536af7f59e3cd51f2d6b812e50c2f625500.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/5b3af49aa6e7e6b8d7b11bd7ab7cdce70e45c09a054e2bece1c673d6c2a081db.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/6e90da98d160271f84ec91f1df1fbf98f963c8a60a2b9556be63f4f7ba12ae71.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/9c4f16b91a087d3a746bf39199ed981d8629f7efa279af43fe9341878e301336.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/b999849d386436cef9febaec778053e3f963c03440339e1136408add8dd074ce.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/ca553e0e8aad66b6004dbbea7f176c11730ad3db2422e5dff3c00473fc9a4c73.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/e11bab6b668d790efb5be94866a2723b6df9b8c05fb399b7cd0ebf7a6c5d4bcc.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/ec7cb156b52de426a92575eb0cc1406e4fa2c9881bf78894f2c631dbcba7ce3d.cache",
+   "ipad-preview-2026-12/4HMhgO0xaqWG8NbFFtegT/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
+   "ipad-preview-2026-12/4HMhgO0xaqWG8NbFFtegT/3890819372b161830452d6cdcd13d536af7f59e3cd51f2d6b812e50c2f625500.cache",
+   "ipad-preview-2026-12/4HMhgO0xaqWG8NbFFtegT/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
+   "ipad-preview-2026-12/4HMhgO0xaqWG8NbFFtegT/5b3af49aa6e7e6b8d7b11bd7ab7cdce70e45c09a054e2bece1c673d6c2a081db.cache",
+   "ipad-preview-2026-12/4HMhgO0xaqWG8NbFFtegT/6e90da98d160271f84ec91f1df1fbf98f963c8a60a2b9556be63f4f7ba12ae71.cache"
+  ],
+  "result_info": {
+   "count": 45,
+   "cursor": ""
+  }
+ },
+ "conclusion": {
+  "cache_binding_present_in_deployment": true,
+  "binding_points_to_preview_namespace": true,
+  "namespace_currently_empty": false,
+  "note": "If the binding is present but the namespace stays empty, the request path never reaches the incremental cache: this route is served from the build asset, so declaring revalidate does not make it an ISR runtime entry."
+ }
+}
