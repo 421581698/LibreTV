@@ -1,0 +1,94 @@
+{
+ "generated_at": "2026-12-17T11:10:15.404691+00:00",
+ "vantage": "GitHub Actions runner (overseas). Infrastructure evidence only, NOT a China measurement.",
+ "origin": "https://libretv-ipad-edition-preview.bggdbh.workers.dev",
+ "namespace": "a1afd00ac7134d8f95918480487448b4",
+ "prefix": "ipad-preview-2026-12",
+ "phases": {
+  "cold": {
+   "status": 200,
+   "sha256": "6f00a76d589b52e7",
+   "headers": {
+    "cache-control": "s-maxage=899, stale-while-revalidate=2592000",
+    "x-nextjs-cache": "HIT",
+    "x-nextjs-prerender": "1",
+    "x-opennext": "1"
+   }
+  },
+  "after_cold": {
+   "stored_entries": 0,
+   "key_count": 0,
+   "keys": [],
+   "entries": []
+  },
+  "warm": {
+   "status": 200,
+   "sha256": "6f00a76d589b52e7",
+   "headers": {
+    "cache-control": "s-maxage=898, stale-while-revalidate=2592000",
+    "x-nextjs-cache": "HIT",
+    "x-nextjs-prerender": "1"
+   }
+  },
+  "after_window": {
+   "status": 200,
+   "sha256": "de487fbfe29abb10",
+   "headers": {
+    "cache-control": "s-maxage=249, stale-while-revalidate=2592000",
+    "x-nextjs-cache": "HIT",
+    "x-nextjs-prerender": "1"
+   }
+  },
+  "after_window_kv": {
+   "stored_entries": 0,
+   "key_count": 0,
+   "entries": []
+  }
+ },
+ "route_smoke": {
+  "/": {
+   "status": 200,
+   "bytes": 15577,
+   "sha256": "06d713233a1f9061",
+   "elapsed_ms": 459.3
+  },
+  "/ipad-edition": {
+   "status": 200,
+   "bytes": 25024,
+   "sha256": "6f00a76d589b52e7",
+   "elapsed_ms": 541.9
+  },
+  "/settings": {
+   "status": 200,
+   "bytes": 33352,
+   "sha256": "79d609c9311fecd4",
+   "elapsed_ms": 473.9
+  },
+  "/api/ipad-edition/trending": {
+   "status": 200,
+   "bytes": 14902,
+   "sha256": "bfc90366325d724b",
+   "elapsed_ms": 180.2
+  },
+  "/api/tmdb/discover?type=movie&page=1": {
+   "status": 200,
+   "bytes": 5684,
+   "sha256": "1f10fab29c8e8ebd",
+   "elapsed_ms": 110.6
+  }
+ },
+ "conclusion": {
+  "routes_served": true,
+  "cache_filled": false,
+  "hit_after_fill": true,
+  "cache_header_after_fill": "HIT",
+  "regenerated_entries": [],
+  "new_entries_after_window": [],
+  "isr_regeneration_proved": false,
+  "caveats": [
+   "Vantage point is an overseas runner; results say nothing about China-mainland latency.",
+   "/ipad-edition revalidates every 900s, so a >=960s window is required and regeneration is observable only as a newer lastModified.",
+   "Registration of the entry in KV is the proof that the incremental cache is active; the previous build had no binding at all."
+  ]
+ }
+}

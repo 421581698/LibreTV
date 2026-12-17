@@ -1,0 +1,38 @@
+{
+  "status": "BLOCKED_INFRASTRUCTURE",
+  "measuredAt": "2026-12-17T11:10:15.169Z",
+  "sha": "94f82b067f53448bf2adb1a351cc90e862f25d17",
+  "branch": "feature/libretv-ipad-edition-product",
+  "runner": "github-actions ubuntu-24.04 (overseas); mainland acceptance still requires a domestic network run",
+  "acceptedOrigin": null,
+  "domesticCandidates": [],
+  "netlifyStatus": {
+    "context": "netlify/libretv-ujes/deploy-preview",
+    "statusState": "missing",
+    "origin": null,
+    "reason": "netlify status not ready within 60s"
+  },
+  "cloudflareDiagnostic": {
+    "id": "cloudflare-preview-diagnostic",
+    "origin": "https://libretv-ipad-edition-preview.bggdbh.workers.dev",
+    "probe": {
+      "state": "SERVING",
+      "httpCode": 200,
+      "dnsMs": 11,
+      "tcpMs": 2,
+      "tlsMs": 17,
+      "ttfbMs": 447,
+      "bytes": 15577
+    },
+    "cnAcceptanceEligible": false,
+    "reason": "workers.dev is blocked from mainland China (see P0-01 audit); overseas measurement cannot stand in for domestic acceptance"
+  },
+  "p0AuditReachability": {
+    "workersPreviewRunner": null,
+    "workersPreviewMainland": null
+  },
+  "blockers": [
+    "Netlify exact deploy preview is not serving",
+    "No China-reachable custom domain exists on the Cloudflare account (zones = 0), so no alternative exact origin can be measured"
+  ]
+}
