@@ -1,0 +1,39 @@
+name: Pages Proxy Preview (zero cost)
+
+# Deploys pages-preview/_worker.js as a Cloudflare Pages Function that reverse-proxies the
+# isolated iPad Edition Preview Worker. pages.dev is reachable from mainland China while
+# workers.dev is not, so this is the zero-cost entry that does not need a purchased domain.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "pages-preview/**"
+      - ".github/workflows/pages-proxy-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libretv-pages-proxy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy Pages proxy entry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy proxy to Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 pages deploy pages-preview \
+            --project-name libretv-ipad-preview-proxy \
+            --branch main --commit-dirty=true
