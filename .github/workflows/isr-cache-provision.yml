@@ -1,0 +1,49 @@
+name: ISR Cache Provision (preview only)
+
+# Creates (or re-uses) the dedicated preview KV namespace that OpenNext uses as its
+# incremental cache, then records the namespace id in ops/isr-cache/namespace.json.
+# Idempotent: a second run re-uses the namespace by title. Never deletes anything and
+# never touches the production Worker or production data.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ops/isr-cache/provision.txt"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: libretv-isr-provision
+  cancel-in-progress: true
+
+jobs:
+  provision:
+    name: Provision preview ISR KV namespace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Create or reuse namespace
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/cloudflare-provision-isr-cache.py
+
+      - name: Commit namespace record
+        run: |
+          set -euo pipefail
+          git config user.name "libretv-cf-audit"
+          git config user.email "cf-audit@users.noreply.github.com"
+          git add ops/isr-cache
+          if git diff --cached --quiet; then
+            echo "no namespace changes"
+            exit 0
+          fi
+          git commit -m "chore(isr): record preview KV namespace [skip ci]"
+          git push origin "HEAD:feature/libretv-ipad-edition-product"
