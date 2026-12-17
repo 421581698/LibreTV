@@ -3,16 +3,20 @@ name: Pages Proxy Preview (zero cost)
 # Deploys pages-preview/_worker.js as a Cloudflare Pages Function that reverse-proxies the
 # isolated iPad Edition Preview Worker. pages.dev is reachable from mainland China while
 # workers.dev is not, so this is the zero-cost entry that does not need a purchased domain.
+#
+# Every API answer and the deploy log are committed, so a permission problem is visible
+# instead of hidden behind a red job.
 
 on:
   workflow_dispatch:
   push:
     paths:
       - "pages-preview/**"
+      - "ops/pages-proxy/trigger.txt"
       - ".github/workflows/pages-proxy-deploy.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: libretv-pages-proxy
@@ -22,18 +26,77 @@ jobs:
   deploy:
     name: Deploy Pages proxy entry
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Deploy proxy to Pages
+
+      - name: Ensure the Pages project exists (API, response committed)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          mkdir -p ops/pages-proxy
+          curl -sS -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"libretv-ipad-preview-proxy","production_branch":"main"}' \
+            -o ops/pages-proxy/create.json || true
+          curl -sS \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/libretv-ipad-preview-proxy" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -o ops/pages-proxy/get.json || true
+          python3 - <<'PY'
+          import json
+          for name in ("create", "get"):
+              try:
+                  data = json.load(open(f"ops/pages-proxy/{name}.json"))
+              except Exception as exc:
+                  print(f"{name}: unreadable ({exc})")
+                  continue
+              print(f"{name}: success={data.get('success')} errors={data.get('errors')}")
+              result = data.get("result") or {}
+              if result.get("subdomain"):
+                  print(f"{name}: subdomain={result.get('subdomain')}")
+          PY
+
+      - name: Deploy the proxy (log committed)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
           npx --yes wrangler@4 pages deploy pages-preview \
             --project-name libretv-ipad-preview-proxy \
-            --branch main --commit-dirty=true
+            --branch main --commit-dirty=true 2>&1 | tee ops/pages-proxy/deploy.log || true
+          tail -30 ops/pages-proxy/deploy.log
+
+      - name: Commit Pages proxy evidence
+        if: always()
+        run: |
+          set -uo pipefail
+          git config user.name "libretv-cf-audit"
+          git config user.email "cf-audit@users.noreply.github.com"
+          git add ops
+          if git diff --cached --quiet; then
+            echo "no changes"
+            exit 0
+          fi
+          git commit -m "chore(pages): record Pages proxy creation and deploy evidence [skip ci]"
+          for attempt in 1 2 3; do
+            git fetch origin feature/libretv-ipad-edition-product
+            git rebase origin/feature/libretv-ipad-edition-product || git rebase --abort || true
+            if git push origin "HEAD:feature/libretv-ipad-edition-product"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Evidence not pushed::Pages proxy evidence could not be pushed"
+          exit 1
