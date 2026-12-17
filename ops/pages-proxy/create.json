@@ -1,0 +1,46 @@
+{
+  "result": {
+    "id": "11b5fc0b-357b-45e1-aa4d-2ffeb96b01f5",
+    "name": "libretv-ipad-preview-proxy",
+    "subdomain": "libretv-ipad-preview-proxy.pages.dev",
+    "domains": [
+      "libretv-ipad-preview-proxy.pages.dev"
+    ],
+    "build_config": {
+      "web_analytics_tag": null,
+      "web_analytics_token": null
+    },
+    "deployment_configs": {
+      "preview": {
+        "env_vars": null,
+        "fail_open": true,
+        "always_use_latest_compatibility_date": false,
+        "compatibility_date": "2026-12-17",
+        "compatibility_flags": [],
+        "build_image_major_version": 3,
+        "usage_model": "standard"
+      },
+      "production": {
+        "env_vars": null,
+        "fail_open": true,
+        "always_use_latest_compatibility_date": false,
+        "compatibility_date": "2026-12-17",
+        "compatibility_flags": [],
+        "build_image_major_version": 3,
+        "usage_model": "standard"
+      }
+    },
+    "latest_deployment": null,
+    "canonical_deployment": null,
+    "created_on": "2026-12-17T13:44:39.040555Z",
+    "production_branch": "main",
+    "production_script_name": "pages-worker--27015935-production",
+    "preview_script_name": "pages-worker--27015935-preview",
+    "uses_functions": null,
+    "framework": "",
+    "framework_version": ""
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
