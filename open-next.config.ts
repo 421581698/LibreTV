@@ -20,5 +20,8 @@ import kvIncrementalCache from "@opennextjs/cloudflare/overrides/incremental-cac
  */
 export default defineCloudflareConfig({
   incrementalCache: kvIncrementalCache,
+  // Serve prerendered/cached pages from the KV incremental cache before invoking the router,
+  // so ISR is observable instead of being shadowed by a build-time static asset.
+  enableCacheInterception: true,
   queue: "direct",
 });

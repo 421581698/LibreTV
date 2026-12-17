@@ -2,7 +2,9 @@ name = "libretv-ipad-edition-preview"
 main = ".open-next/worker.js"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
-assets = { directory = ".open-next/assets" }
+# run_worker_first keeps the ISR page inside the Worker so the incremental cache is consulted;
+# without it Workers static assets answer /ipad-edition directly and ISR can never regenerate.
+assets = { directory = ".open-next/assets", run_worker_first = ["/ipad-edition"] }
 
 # Dedicated iPad Edition Preview only. No production routes or custom domains.
 # Incremental cache: dedicated preview KV namespace (free plan). Never the production namespace.
