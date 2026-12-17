@@ -21,7 +21,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Classify measurable Preview origin before measuring
+        id: origin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHINA_PERF_ORIGIN: ${{ vars.CHINA_PERF_ORIGIN }}
+        run: node scripts/preview-origin-classify.mjs
       - name: Install pinned browser measurement tools
+        if: steps.origin.outputs.measurable == 'true'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/china-perf"
@@ -31,27 +38,28 @@ jobs:
           google-chrome --version
           node --check scripts/china-preview-performance.mjs
       - name: Measure exact Preview deployments with identical conditions
+        if: steps.origin.outputs.measurable == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/china-preview-performance.mjs
       - name: Warm real popular artwork on the measured isolated deploy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.origin.outputs.measurable == 'true' }}
         timeout-minutes: 5
         run: node scripts/prewarm-popular-posters.mjs
       - name: Verify actual browser image paths after deployment warm-up
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.origin.outputs.measurable == 'true' }}
         timeout-minutes: 6
         run: node scripts/poster-browser-preview.mjs
       - name: Capture bounded real Chromium main-thread trace
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.origin.outputs.measurable == 'true' }}
         timeout-minutes: 3
         run: node scripts/poster-main-thread-trace.mjs
       - name: Prepare real popular metadata after user-path measurements
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.origin.outputs.measurable == 'true' }}
         timeout-minutes: 3
         run: node scripts/prewarm-popular-posters.mjs --metadata-only
       - name: Check image measurement completeness
-        if: always()
+        if: ${{ always() && steps.origin.outputs.measurable == 'true' }}
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
@@ -85,6 +93,18 @@ jobs:
             throw Error('Image evidence incomplete or prewarm hit target not met; inspect uploaded reports');
           }
           if(failures.length)throw Error('Hard performance targets not met');
+          NODE
+      - name: Fail with infrastructure classification instead of a threshold verdict
+        if: steps.origin.outputs.measurable != 'true'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('artifacts/china-preview-performance/origin-classification.json', 'utf8'));
+          console.error(`INFRASTRUCTURE BLOCKED for ${report.sha}: no domestic measurable origin`);
+          for (const blocker of report.blockers ?? []) console.error(` - ${blocker}`);
+          console.error(`cloudflare diagnostic: ${JSON.stringify(report.cloudflareDiagnostic?.probe ?? null)}`);
+          console.error('::error title=Blocked by infrastructure::No measurable Preview origin; performance targets were neither met nor failed.');
+          process.exit(1);
           NODE
       - name: Upload sanitized measured evidence
         if: always()
