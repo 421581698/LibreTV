@@ -62,15 +62,17 @@
 - `next.config.ts` 中 `eslint.ignoreDuringBuilds: true` 与 `typescript.ignoreBuildErrors: true` 同时开启，构建门禁实质关闭。
 - `src/app/api/search/route.ts` 额外导出 `validateSources`，与 Next 生成的路由类型校验冲突：在 `.next/types` 存在时 `tsc --noEmit` 报 `TS2344`。已用「stash 本轮改动」复现，确认**与本轮改动无关**。本轮未修改该文件（避免在无法部署验证的前提下改动核心搜索链路），修复建议见第五节。
 
-## 二、本轮代码变更（4 个文件修改/新增 + 2 个测试）
+## 二、本轮代码变更（5 个文件：3 个源码 + 2 个测试）
 
 提交前本地门禁实测：`tsc --noEmit` 0 错误（干净树）、`vitest run` 268 文件 / 2066 通过 / 1 跳过 / 0 失败、`next build` 成功且路由体积无变化。
+
+推送后已在 `378e181` 上重跑同一门禁：`vitest run` 268 文件 / 2066 通过 / 1 跳过 / 0 失败（`VITEST_EXIT=0`）；`tsc --noEmit` 在 `.next/types` 存在时仍只报 1.5 节所述的存量 `TS2344`（`TSC_EXIT=2`，与本轮改动无关，`next build` 因 `ignoreBuildErrors: true` 不受影响）。
 
 ### 2.1 新增 `src/lib/upstream-circuit.ts`：上游熔断（对应任务 08 + 04）
 
 进程内熔断器，语义严格限定：
 
-- 只统计**传输层故障**（DNS/TCP/TLS/超时）与 `5xx`；`429` 交给既有 `tmdb-request-gate` 处理；`400/401/404` 与载荷校验失败**永不**触发熔断。
+- 只统计有关**传输层故障**（DNS/TCP/TLS/超时）与 `5xx`；`429` 交给既有 `tmdb-request-gate` 处理；`400/401/404` 与载荷校验失败**永不**触发熔断。
 - 连续 3 次故障开启熔断，冷却 30s 起、失败则翻倍、上限 5min。
 - 冷却结束进入半开：**同一时刻只放 1 个探测请求**，避免窗口到期瞬间被并发重新打满。
 - 熔断期间调用方**立即失败**，交由已有的 stale 快照 / 桥接 / 错误页路径处理，不新增数据源、不伪造数据。
@@ -131,7 +133,7 @@
 | T-06 | 搜索极速化 | **已完成（代码级，内部缓存）** | `/api/search` 30s 进程内缓存 + single-flight + 流式分源；跨实例共享需 Redis（未新增） |
 | T-07 | 国内线路优化 | **BLOCKED** | 三网真机不可得；EdgeOne 属腾讯服务，按约束排除；不得把 Cloudflare 免费全球网等同于中国大陆 CDN |
 | T-08 | 网络自动恢复 | **本轮改进** | 熔断 + 半开探测 + stale 回退 + `loadDetail` 24h 保留 + 桥接快速降级 |
-| T-09 | 全量 CI | **部分** | 13 个 check：12 success / 1 skipped / 1 failure（`measure`，见 1.3） |
+| T-09 | 全量 CI | **部分** | 基准 HEAD `31959ce`：13 个 check，12 success / 1 skipped / 1 failure（`measure`，见 1.3）。本轮提交头 `378e181` 的 13 个 check（2026-12-17T09:24Z 查询）：10 success / 1 skipped（verify-readiness）/ 2 仍 in_progress（`measure`、`Build and deploy isolated iPad Edition Preview`）→ 后两者依赖 Netlify 额度，预期继续阻塞 |
 | T-10 | 交付与封版 | **NOT SEALED** | 本文件 |
 
 ## 五、剩余风险与阻塞清单
