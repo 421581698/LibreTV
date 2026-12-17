@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { fetchTmdbJson, getTmdbPosterBase } from '@/lib/tmdb';
 import { isPublicBrowseMode } from '@/lib/auth';
 import { publicCatalogCacheControl } from '@/lib/fetch-utils';
+import { validatedHomeSeed } from '@/lib/ipad-edition/home-seed';
 import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { combineRegionalTrending, type TrendingCandidate } from '@/lib/ipad-edition/home-trending';
 import { fetchLicensedRankings, rankWithLicensedSignals } from '@/lib/ipad-edition/licensed-douban-rankings';
@@ -149,11 +150,16 @@ export async function loadHomeTrendingResponse(req: Request) {
       // Return its original body unchanged; only fresh real rankings may be cached.
       try {
         const body = await bridged.clone().json();
-        if (!bridged.ok || body.stale !== false || body.source !== 'tmdb' ||
-            !Array.isArray(body.movies) || !Array.isArray(body.series) ||
-            !(body.movies.length || body.series.length)) {
+        const seed=bridged.ok?validatedHomeSeed(body):undefined;
+        if (!seed) {
           bridged.headers.set('Cache-Control', 'no-store');
           bridged.headers.set('Netlify-CDN-Cache-Control', 'no-store');
+        } else {
+          // ISR and /trending can call the same loader on one instance.
+          // Keep original ranking metadata and upstream timestamp, never reset
+          // freshness when the bridge itself served a cached response.
+          lastSuccess={...seed,rankingSource:body.rankingSource==='licensed-douban-tmdb'?'licensed-douban-tmdb':'tmdb'};
+          cacheExpiresAt=Math.max(Date.now(),Date.parse(seed.updatedAt)+REFRESH_MS);
         }
       } catch {
         bridged.headers.set('Cache-Control', 'no-store');

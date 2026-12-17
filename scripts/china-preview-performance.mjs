@@ -79,6 +79,9 @@ async function browserSample(page, origin) {
     const html=await response.text();
     result.serverCatalogue=html.includes('data-server-catalogue="true"')&&html.includes('data-poster-url=');
     result.serverCataloguePosterCount=(html.match(/data-poster-url="/g)||[]).length;
+    result.serverImageSrcCount=(html.match(/<img\b[^>]*\bsrc="(?:https:\/\/image\.tmdb\.org|\/api\/media-proxy\?)[^"]+"/gi)||[]).length;
+    result.serverConditionalImagePreload=html.includes("l.as='image'")&&html.includes('/api/media-proxy?');
+    result.serverHeroTitle=/<h1[^>]*>(?!正在为你准备影院|精选内容暂不可用)[^<]+<\/h1>/.test(html);
     try {
       const ready = await page.waitForFunction(() => {
         const hero = document.querySelector('.ipad-edition__cinema-hero:not(.ipad-edition__cinema-hero--empty)');
@@ -106,6 +109,11 @@ async function browserSample(page, origin) {
       const renderOpportunityMs=performance.now();
       const nav = performance.getEntriesByType('navigation')[0];
       const entries = performance.getEntriesByType('resource');
+      const slowResources=entries.filter(e=>e.duration>=1000).sort((a,b)=>b.duration-a.duration).slice(0,25).map(e=>{
+        const u=new URL(e.name,location.href);
+        const path=u.origin===location.origin?u.pathname:u.hostname;
+        return {path,initiator:e.initiatorType,startMs:Math.round(e.startTime),totalMs:Math.round(e.duration),dnsMs:e.domainLookupEnd-e.domainLookupStart,tlsMs:e.secureConnectionStart>0?e.connectEnd-e.secureConnectionStart:null,ttfbMs:e.responseStart>0?e.responseStart-e.requestStart:null,downloadMs:e.responseStart>0?e.responseEnd-e.responseStart:null};
+      });
       const image = selector => {
         const el = document.querySelector(selector);
         if (!(el instanceof HTMLImageElement) || !el.complete || !el.naturalWidth || el.dataset.cinemaImageTier==='placeholder') return null;
@@ -119,7 +127,7 @@ async function browserSample(page, origin) {
         const k=u.pathname.endsWith('.js')?'js':u.pathname.endsWith('.css')?'css':null;
         if (k) { assets[k].count++; assets[k].transferBytes+=e.transferSize; assets[k].encodedBodyBytes+=e.encodedBodySize; }
       }
-      return { decoded:decoded.filter(Boolean),renderOpportunityMs,ttfbMs:nav?.responseStart??null, dnsMs:nav?nav.domainLookupEnd-nav.domainLookupStart:null, tlsMs:nav?.secureConnectionStart>0?nav.connectEnd-nav.secureConnectionStart:null, fcpMs:performance.getEntriesByName('first-contentful-paint')[0]?.startTime??null, hero:image('.ipad-edition__cinema-hero-media img'), poster:image('#ipad-popular-movies .ipad-edition__poster-card img'), trendingRequests:entries.filter(e=>new URL(e.name,location.href).pathname==='/api/ipad-edition/trending').length, assets };
+      return { slowResources,decoded:decoded.filter(Boolean),renderOpportunityMs,ttfbMs:nav?.responseStart??null, dnsMs:nav?nav.domainLookupEnd-nav.domainLookupStart:null, tlsMs:nav?.secureConnectionStart>0?nav.connectEnd-nav.secureConnectionStart:null, fcpMs:performance.getEntriesByName('first-contentful-paint')[0]?.startTime??null, hero:image('.ipad-edition__cinema-hero-media img'), poster:image('#ipad-popular-movies .ipad-edition__poster-card img'), trendingRequests:entries.filter(e=>new URL(e.name,location.href).pathname==='/api/ipad-edition/trending').length, assets };
     });
     Object.assign(result,metrics);
     result.valid = result.heroAndVisiblePopularPostersMs !== null;

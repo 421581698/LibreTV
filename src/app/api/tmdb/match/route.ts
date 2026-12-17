@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/api-guard';
 import { bridgeTmdbResponse } from '@/lib/tmdb-bridge';
 import { fetchTmdbJson } from '@/lib/tmdb';
+import { TmdbResponseError } from '@/lib/tmdb-request-gate';
 import { getCache, setCache } from '@/lib/fetch-utils';
 
 export const runtime = 'nodejs';
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
         include_image_language: 'zh,null,en',
         include_adult: 'false',
         page: '1',
-      }),
+      },{timeoutMs:4000,retries:0}),
     ));
     const hasSearchFailure = searchResults.some((result) => result.status === 'rejected');
     const searchPayloads = searchResults.flatMap((result) =>
@@ -103,6 +104,8 @@ export async function GET(req: Request) {
     // A partial alias search cannot prove that a candidate is unambiguous.
     // Preserve the original artwork and allow a fresh retry instead of caching it.
     if (hasSearchFailure) {
+      const limited=searchResults.find(result=>result.status==='rejected'&&result.reason instanceof TmdbResponseError&&(result.reason.status===429||result.reason.status===503));
+      if(limited?.status==='rejected')throw limited.reason;
       return NextResponse.json({ match: null }, { headers: { 'Cache-Control': 'no-store' } });
     }
     for (const payload of searchPayloads) {
@@ -166,8 +169,8 @@ export async function GET(req: Request) {
     const status = /^TMDB_HTTP_(401|403|429)$/.exec(message)?.[1];
     console.error('[TMDB match] request failed', { type: mediaType, code: status ? `TMDB_HTTP_${status}` : 'TMDB_UPSTREAM_ERROR' });
     return NextResponse.json({ error: 'TMDB 高清图片匹配暂时不可用' }, {
-      status: 502,
-      headers: { 'Cache-Control': 'no-store' },
+      status: error instanceof TmdbResponseError&&(error.status===429||error.status===503)?error.status:502,
+      headers: { 'Cache-Control': 'no-store','Netlify-CDN-Cache-Control':'no-store',...(error instanceof TmdbResponseError&&error.retryAfter?{'Retry-After':error.retryAfter}:{}) },
     });
   }
 }

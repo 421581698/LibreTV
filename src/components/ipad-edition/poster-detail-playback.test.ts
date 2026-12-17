@@ -50,7 +50,8 @@ describe('iPad Edition poster navigation and explicit playback', () => {
   });
 
   it('Bangumi posters load subject metadata before any CMS search', () => {
-    expect(bangumiRoute).toContain('https://api.bgm.tv/v0/subjects/');
+    expect(bangumiRoute).toContain("fetchUpstream('https://api.bgm.tv'+path");
+    expect(bangumiRoute).toContain("gatedBangumi('/v0/subjects/'+id)");
     expect(bangumiDetail).toContain("fetch('/api/bangumi/subject?'");
     const startIndex = bangumiDetail.indexOf('const startPlayback = async () => {');
     expect(bangumiDetail.slice(0, startIndex)).not.toContain('api.search(');

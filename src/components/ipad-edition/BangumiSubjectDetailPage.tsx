@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { officialImage } from '@/lib/poster/popular-image-plan.mjs';
 import { nativeVoiceCast, type BangumiPart, type NativePart } from '@/lib/ipad-edition/bangumi-native';
 import { buildWatchUrl, validateSourceUrl } from '@/lib/utils';
 import { fromBangumiMedia } from '@/core/adapters/bangumi';
@@ -28,10 +29,23 @@ type BangumiSubject = {
   infobox?: { key?: string; value?: unknown }[];
 };
 
+class BangumiRequestError extends Error {
+  constructor(public readonly status:number, public readonly retryAfterMs:number, message:string) { super(message); }
+}
+async function requireBangumiResponse(response:Response) {
+  if(response.ok)return response;
+  const after=response.headers.get('Retry-After');
+  const ms=after&&/^\d+$/.test(after)?Number(after)*1000:after?Math.max(1000,Date.parse(after)-Date.now()):response.status===503?1000:60000;
+  throw new BangumiRequestError(response.status,Number.isFinite(ms)?ms:60000,'Bangumi 资料暂不可用');
+}
+const bangumiRetry = (count:number,error:Error) => count<1 && error instanceof BangumiRequestError &&
+  (error.status===429||error.status===503) && error.retryAfterMs<=3000;
+const bangumiRetryDelay = (_count:number,error:Error) => error instanceof BangumiRequestError?error.retryAfterMs:1000;
+
 function useBangumiPart(id:string,part:BangumiPart,enabled:boolean){
-  return useQuery({queryKey:['bangumi-subject-part',id,part],enabled,staleTime:60*60_000,retry:false,queryFn:async({signal})=>{
+  return useQuery({queryKey:['bangumi-subject-part',id,part],enabled,staleTime:60*60_000,retry:bangumiRetry,retryDelay:bangumiRetryDelay,queryFn:async({signal})=>{
     const response=await fetch('/api/bangumi/subject?'+new URLSearchParams({id,part}),{signal});
-    if(!response.ok)throw Error('Bangumi 辅助资料暂不可用');
+    await requireBangumiResponse(response);
     const value=await response.json() as NativePart;
     if(value.subjectId!==Number(id)||value.part!==part||!Array.isArray(value.items))throw Error('Bangumi 辅助资料身份不一致');
     return value;
@@ -55,16 +69,27 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const imageProxyMode = useAppStore((state) => state.imageProxyMode);
   const customImageProxy = useAppStore((state) => state.customImageProxy);
   const qualityMap = useAppStore((state) => state.qualityMap);
-  const [subject, setSubject] = useState<BangumiSubject | null>(null);
   const nativeEnabled=/^[1-9]\d{0,11}$/.test(id);
+  const core = useQuery({
+    queryKey:['bangumi-subject',id], enabled:nativeEnabled, staleTime:60*60_000,
+    retry:bangumiRetry,retryDelay:bangumiRetryDelay,
+    queryFn:async({signal})=>{
+      const response=await fetch('/api/bangumi/subject?' + new URLSearchParams({ id }), {signal});
+      await requireBangumiResponse(response);
+      const value=await response.json() as BangumiSubject;
+      if(value.id!==Number(id)||!(value.name||value.name_cn))throw Error('Bangumi 作品资料身份不一致');
+      return value;
+    },
+  });
+  const subject=core.data?.id===Number(id)?core.data:null;
   const characters=useBangumiPart(id,'characters',nativeEnabled);
   const persons=useBangumiPart(id,'persons',nativeEnabled);
   const relations=useBangumiPart(id,'relations',nativeEnabled);
   const episodes=useInfiniteQuery({
-    queryKey:['bangumi-subject-part',id,'episodes'],enabled:nativeEnabled,initialPageParam:0,staleTime:60*60_000,retry:false,
+    queryKey:['bangumi-subject-part',id,'episodes'],enabled:nativeEnabled,initialPageParam:0,staleTime:60*60_000,retry:bangumiRetry,retryDelay:bangumiRetryDelay,
     queryFn:async({signal,pageParam})=>{
       const response=await fetch('/api/bangumi/subject?'+new URLSearchParams({id,part:'episodes',offset:String(pageParam)}),{signal});
-      if(!response.ok)throw Error('剧集资料暂不可用');
+      await requireBangumiResponse(response);
       const value=await response.json() as NativePart;
       if(value.subjectId!==Number(id)||value.part!=='episodes'||!Array.isArray(value.items))throw Error('剧集身份不一致');
       return value;
@@ -77,21 +102,21 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const coreType = /剧场版|电影|movie|film/i.test(subject?.platform || '') ? 'movie' : 'tv';
   const coreMedia = useMemo(() => subject ? fromBangumiMedia(subject,id,coreType) : null, [subject,id,coreType]);
   const coreDisplay = useMemo(() => coreMedia ? resolveMedia(coreMedia,titleFallback) : null, [coreMedia,titleFallback]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
   const [status, setStatus] = useState('');
-  const [retry, setRetry] = useState(0);
   const playbackRequest = useRef<AbortController | null>(null);
   const routeScan = useRef<{ mediaId: string; sources: SourceConfig[]; yellowFilter: boolean;
     controller: AbortController; promise: ReturnType<typeof findMediaRouteDecision> } | null>(null);
   useEffect(() => () => playbackRequest.current?.abort(), []);
-  const [tmdbArtwork, setTmdbArtwork] = useState<{
+  const [matchedArtwork, setTmdbArtwork] = useState<{
+    subjectId:number;
     id: number;
     poster: string;
     backdrop: string;
     cast: { id: number; name: string; character?: string; profile_path?: string | null }[];
   } | null>(null);
+
+  const tmdbArtwork=matchedArtwork?.subjectId===Number(id)?matchedArtwork:null;
 
   const sources = useMemo(() => selectedKeys
     .map((key) => resolveSource({ customAPIs, envSources }, key))
@@ -119,23 +144,6 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
     };
   }, [coreMedia, sources, yellowFilter, qualityMap, playbackHealth, playbackResourceHealth]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(''); setSubject(null);
-    fetch('/api/bangumi/subject?' + new URLSearchParams({ id }), { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error((await response.json()).error || '无法获取新番资料');
-        const value=await response.json() as BangumiSubject;
-        if(value.id!==Number(id)||!(value.name||value.name_cn))throw Error('Bangumi 作品资料身份不一致');
-        return value;
-      })
-      .then((value) => { if (!controller.signal.aborted) setSubject(value); })
-      .catch((reason) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '无法获取新番资料'); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [id, retry]);
-
   // Bangumi subject ID remains the authoritative anime identity. TMDB is only
   // used as a high-resolution artwork enhancement after an exact title/year match.
   useEffect(() => {
@@ -156,7 +164,9 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
       })
       .then(async ({ match }) => {
         if (!match || !Number.isInteger(match.id) || match.id <= 0) return;
-        if (!controller.signal.aborted) setTmdbArtwork({id:match.id,poster:match.posterUrl||'',backdrop:match.backdropUrl||'',cast:[]});
+        const original=(url?:string)=>{const valid=officialImage(url);return valid&&new URL(valid).pathname.startsWith('/t/p/original/')?valid:'';};
+        const poster=original(match.posterUrl),backdrop=original(match.backdropUrl);
+        if (!controller.signal.aborted) setTmdbArtwork({subjectId:subject.id,id:match.id,poster,backdrop,cast:[]});
         const response = await fetch('/api/tmdb/details?' + new URLSearchParams({ id: String(match.id), type: mediaType }), { signal: controller.signal });
         if (!response.ok) throw new Error('TMDB artwork details unavailable');
         const metadata = await response.json() as {
@@ -166,9 +176,10 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         };
         if (controller.signal.aborted) return;
         setTmdbArtwork({
+          subjectId:subject.id,
           id: match.id,
-          poster: metadata.poster_path ? 'https://image.tmdb.org/t/p/original' + metadata.poster_path : match.posterUrl || '',
-          backdrop: metadata.backdrop_path ? 'https://image.tmdb.org/t/p/original' + metadata.backdrop_path : match.backdropUrl || '',
+          poster: poster || (metadata.poster_path ? original('https://image.tmdb.org/t/p/original' + metadata.poster_path) : ''),
+          backdrop: backdrop || (metadata.backdrop_path ? original('https://image.tmdb.org/t/p/original' + metadata.backdrop_path) : ''),
           cast: (metadata.credits?.cast || []).slice(0, 18),
         });
       })
@@ -235,8 +246,8 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
   const year = subject?.date?.slice(0, 4) || '';
   const tags = (subject?.tags || []).slice(0, 16).map((tag) => tag.name).filter((tag): tag is string => Boolean(tag));
 
-  if (loading) return <main className="ipad-detail-state">正在加载新番资料…</main>;
-  if (!subject) return <main className="ipad-detail-state"><button onClick={() => router.back()}>‹ 返回</button><p className="mt-8">{error || '新番资料暂时不可用'}</p><button type="button" onClick={() => setRetry((n) => n + 1)}>重试</button></main>;
+  if (nativeEnabled && core.isPending) return <main className="ipad-detail-state">正在加载新番资料…</main>;
+  if (!subject) return <main className="ipad-detail-state"><button onClick={() => router.back()}>‹ 返回</button><p className="mt-8">{core.error?.message || '新番资料暂时不可用'}</p><button type="button" onClick={() => void core.refetch()}>重试</button></main>;
 
   return (
     <IpadCinemaDetailLayout
@@ -290,7 +301,8 @@ export function BangumiSubjectDetailPage({ id, titleFallback, posterFallback }: 
         const work=relations.data?.items.find(item=>item.id===relatedId);
         if(work)router.push('/ipad-edition/detail?'+new URLSearchParams({bangumiId:String(work.id),title:work.name,...(work.imageUrl?{pic:work.imageUrl}:{})}).toString());
       }} />
-      {episodeItems.length ? <section className="ipad-cinema-info" aria-label="剧集资料"><h2>剧集资料</h2><dl>{episodeItems.map(episode=><div key={episode.id}><dt>{episode.sort!==undefined?'第 '+episode.sort+' 集':'剧集'}{episode.airdate?' · '+episode.airdate:''}</dt><dd>{episode.name||'暂无标题'}</dd></div>)}</dl>{typeof episodeTotal==='number'&&episodeTotal>episodeItems.length?<p>已展示 {episodeItems.length} / {episodeTotal} 集资料</p>:null}{episodes.hasNextPage?<button type="button" disabled={episodes.isFetchingNextPage} onClick={()=>void episodes.fetchNextPage()}>{episodes.isFetchingNextPage?'加载中…':episodes.isFetchNextPageError?'重试加载更多剧集':'加载更多剧集'}</button>:null}</section>:null}
+      {episodeItems.length || episodes.hasNextPage || episodes.isError ? <section className="ipad-cinema-info" aria-label="剧集资料"><h2>剧集资料</h2><dl>{episodeItems.map(episode=><div key={episode.id}><dt>{episode.sort!==undefined?'第 '+episode.sort+' 集':'剧集'}{episode.airdate?' · '+episode.airdate:''}</dt><dd>{episode.name||'暂无标题'}</dd></div>)}</dl>{typeof episodeTotal==='number'&&episodeTotal>episodeItems.length?<p>已展示 {episodeItems.length} / {episodeTotal} 集资料</p>:null}{episodes.isError&&!episodes.hasNextPage?<button type="button" onClick={()=>void episodes.refetch()}>重试剧集资料</button>:null}{episodes.hasNextPage?<button type="button" disabled={episodes.isFetchingNextPage} onClick={()=>void episodes.fetchNextPage()}>{episodes.isFetchingNextPage?'加载中…':episodes.isFetchNextPageError?'重试加载更多剧集':'加载更多剧集'}</button>:null}</section>:null}
+      {[{query:characters,label:'角色与配音'},{query:persons,label:'制作人员'},{query:relations,label:'关联作品'}].filter(({query})=>query.isError).map(({query,label})=><p key={label} className="ipad-cinema-status" role="status">{label}暂不可用 <button type="button" onClick={()=>void query.refetch()}>重试</button></p>)}
       {tags.length ? (
         <section className="ipad-cinema-tags ipad-cinema-section">
           <h2>作品标签</h2>

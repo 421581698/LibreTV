@@ -19,11 +19,13 @@ type BridgePayload = { text: string; status: number; ok: boolean; retryAfter: st
 const inFlight = new Map<string, Promise<BridgePayload>>();
 
 async function readBridgePayload(url: string): Promise<BridgePayload> {
+  const pathname=new URL(url).pathname;
+  const interactive=['/api/tmdb/details','/api/tmdb/match','/api/tmdb/search','/api/ipad-edition/trending'].includes(pathname);
   const response = await bridgeTmdbGate.request(() => fetchUpstream(url, {
     method: 'GET',
     headers: { Accept: 'application/json' },
-    timeoutMs: 15_000,
-    retries: 1,
+    timeoutMs: interactive ? 4000 : 15_000,
+    retries: interactive ? 0 : 1,
     cache: 'no-store',
   }));
   const retryAfter=response.headers.get('retry-after');

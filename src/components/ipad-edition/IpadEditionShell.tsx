@@ -9,7 +9,8 @@ import { LiquidGlassSurface } from '@/components/ui/liquid-glass';
 import { attachEnvironmentEngine } from '@/lib/ipad-edition/environment-engine';
 import { resolveIpadNavigationLayout } from '@/lib/ipad-edition/container';
 import { detectLightweightRenderCapabilities, selectRenderPolicy } from '@/lib/ipad-edition/render-engine';
-import { IpadLayoutDiagnostics } from '@/components/ipad-edition/IpadLayoutDiagnostics';
+import dynamic from 'next/dynamic';
+const IpadLayoutDiagnostics = dynamic(() => import('@/components/ipad-edition/IpadLayoutDiagnostics').then(m=>m.IpadLayoutDiagnostics),{ssr:false});
 
 const primaryNavigation = [
   { label: '首页', href: '/ipad-edition', icon: 'house' },
@@ -71,6 +72,8 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 
 export function IpadEditionShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/ipad-edition';
+  const [diagnosticsEnabled,setDiagnosticsEnabled]=useState(false);
+  useEffect(()=>{setDiagnosticsEnabled(new URLSearchParams(window.location.search).get('__layout_debug')==='1');},[pathname]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cinemaScrolled, setCinemaScrolled] = useState(false);
   const [wideLayout, setWideLayout] = useState(false);
@@ -101,11 +104,11 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = environmentRootRef.current;
     if (!root) return;
-    const updateLayout = () => {
+    const updateLayout = (width?:number) => {
       // Safari desktop requests normally advertise Macintosh rather than iPhone.
       // Do not use viewport width alone: desktop mode on a phone stays desktop.
       setMobileWebsite(/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent));
-      const expanded = resolveIpadNavigationLayout(root.getBoundingClientRect().width) === 'expanded';
+      const expanded = resolveIpadNavigationLayout(width??root.getBoundingClientRect().width) === 'expanded';
       // Content and artwork can change the observed height after the drawer opens.
       // Only crossing the width breakpoint should reset navigation state.
       if (wideLayoutRef.current === expanded) return;
@@ -114,9 +117,10 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
       setSidebarOpen(false);
     };
     updateLayout();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateLayout) : null;
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries=>{const entry=entries[0];if(entry)updateLayout(entry.borderBoxSize?.[0]?.inlineSize??entry.contentRect.width);}) : null;
     observer?.observe(root);
-    window.addEventListener('resize', updateLayout, { passive: true });
+    const onResize=()=>updateLayout();
+    if(!observer)window.addEventListener('resize', onResize, { passive: true });
     const detachEnvironment = attachEnvironmentEngine(root);
     const renderPolicy = selectRenderPolicy(detectLightweightRenderCapabilities());
     root.dataset.renderBackend = renderPolicy.backend;
@@ -127,7 +131,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
     root.dataset.renderMotion = renderPolicy.allowContinuousAnimation ? 'enabled' : 'reduced';
     return () => {
       observer?.disconnect();
-      window.removeEventListener('resize', updateLayout);
+      window.removeEventListener('resize', onResize);
       detachEnvironment();
       delete root.dataset.renderBackend;
       delete root.dataset.renderDisplacement;
@@ -263,6 +267,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 aria-label={item.label}
                 title={item.label}
                 tabIndex={sidebarOpen ? 0 : -1}
@@ -282,6 +287,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 aria-label={item.label}
                 title={item.label}
                 tabIndex={sidebarOpen ? 0 : -1}
@@ -351,7 +357,7 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
         )}
         {children}
       </main>
-      {!isChromeHidden && <IpadLayoutDiagnostics />}
+      {!isChromeHidden && diagnosticsEnabled && <IpadLayoutDiagnostics />}
     </div>
   );
 }

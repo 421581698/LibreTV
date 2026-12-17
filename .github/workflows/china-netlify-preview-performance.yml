@@ -34,8 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/china-preview-performance.mjs
-      - name: Warm real popular artwork on the measured isolated deploy
-        timeout-minutes: 3
+      - name: Warm real popular artwork and metadata on the measured isolated deploy
+        timeout-minutes: 5
         run: node scripts/prewarm-popular-posters.mjs
       - name: Verify actual browser image paths after deployment warm-up
         timeout-minutes: 6
@@ -56,9 +56,25 @@ jobs:
           if(browser.status!=='MEASURED'||trace.status!=='MEASURED'){
             throw Error('Browser or trace evidence incomplete; inspect diagnostics');
           }
+          const home=JSON.parse(readFileSync(root+'report.json','utf8'));
+          const candidate=home.versions?.candidate;
+          const summary=candidate?.summary;
+          const failures=[];
+          const limit=(name,value,maximum)=>{if(!Number.isFinite(value)||value>maximum)failures.push(name+': '+value+' > '+maximum);};
+          limit('HTML P95 ms',summary?.htmlTtfbMs.p95,500);
+          limit('Cold first screen P95 ms',summary?.browserCold.firstViewportArtworkMs.p95,2000);
+          limit('Warm first screen P95 ms',summary?.browserWarm.firstViewportArtworkMs.p95,2000);
+          limit('Hero P95 ms',summary?.browserCold.heroResourceMs.p95,1500);
+          limit('Popular poster P95 ms',summary?.browserCold.posterResourceMs.p95,300);
+          limit('LCP P95 ms',summary?.lighthouseLcpMs.p95,2500);
+          if(!candidate?.lighthouse?.length||candidate.lighthouse.some(v=>!v.valid||v.score<90))failures.push('Lighthouse < 90 or unmeasured');
+          if(!browser.summary?.requests||browser.summary.successful/browser.summary.requests<0.999)failures.push('Browser image success <99.9%');
+          if(!browser.platformSearch?.ready||browser.platformSearch.elapsedMs>2000)failures.push('Catalogue search >2s or unavailable');
+          if(failures.length)console.error('Hard performance targets NOT MET:',failures);
           if(perf.status!=='MEASURED'||warm.status!=='WARM_REQUESTS_COMPLETE'||!(warm.verifiedHitRate>=0.95)){
             throw Error('Image evidence incomplete or prewarm hit target not met; inspect uploaded reports');
           }
+          if(failures.length)throw Error('Hard performance targets not met');
           NODE
       - name: Upload sanitized measured evidence
         if: always()
