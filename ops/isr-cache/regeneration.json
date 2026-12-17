@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-17T11:36:38.700817+00:00",
+ "generated_at": "2026-12-17T13:38:45.611829+00:00",
  "vantage": "GitHub Actions runner (overseas). Infrastructure evidence only, NOT a China measurement.",
  "origin": "https://libretv-ipad-edition-preview.bggdbh.workers.dev",
  "namespace": "a1afd00ac7134d8f95918480487448b4",
@@ -8,216 +8,8 @@
  "phases": {
   "before_any_request": {
    "label": "before_any_request",
-   "at": "2026-12-17T11:36:38.940883+00:00",
-   "key_count": 45,
-   "latest_build_id": "MZmTL7YON8s7Vp8i3ihP_",
-   "entries": [
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503511723,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/3890819372b161830452d6cdcd13d536af7f59e3cd51f2d6b812e50c2f625500.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503596346,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503595066,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/5b3af49aa6e7e6b8d7b11bd7ab7cdce70e45c09a054e2bece1c673d6c2a081db.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503615076,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/6e90da98d160271f84ec91f1df1fbf98f963c8a60a2b9556be63f4f7ba12ae71.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797504105881,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503511198,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/9c4f16b91a087d3a746bf39199ed981d8629f7efa279af43fe9341878e301336.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503597838,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503511991,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503596246,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/b999849d386436cef9febaec778053e3f963c03440339e1136408add8dd074ce.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797504101543,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/ca553e0e8aad66b6004dbbea7f176c11730ad3db2422e5dff3c00473fc9a4c73.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797504103377,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503505378,
-     "revalidate": false,
-     "has_value": true
-    }
-   ]
-  },
-  "after_first_wave": {
-   "label": "after_first_wave",
-   "at": "2026-12-17T11:36:44.765275+00:00",
-   "key_count": 45,
-   "latest_build_id": "MZmTL7YON8s7Vp8i3ihP_",
-   "entries": [
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503511723,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/3890819372b161830452d6cdcd13d536af7f59e3cd51f2d6b812e50c2f625500.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503596346,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503595066,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/5b3af49aa6e7e6b8d7b11bd7ab7cdce70e45c09a054e2bece1c673d6c2a081db.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503615076,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/6e90da98d160271f84ec91f1df1fbf98f963c8a60a2b9556be63f4f7ba12ae71.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797504105881,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503511198,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/9c4f16b91a087d3a746bf39199ed981d8629f7efa279af43fe9341878e301336.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503597838,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503511991,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503596246,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/b999849d386436cef9febaec778053e3f963c03440339e1136408add8dd074ce.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797504101543,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/ca553e0e8aad66b6004dbbea7f176c11730ad3db2422e5dff3c00473fc9a4c73.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797504103377,
-     "revalidate": false,
-     "has_value": true
-    },
-    {
-     "key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
-     "cache_type": "cache",
-     "build_id": "MZmTL7YON8s7Vp8i3ihP_",
-     "last_modified": 1797503505378,
-     "revalidate": false,
-     "has_value": true
-    }
-   ]
-  },
-  "after_window": {
-   "label": "after_window",
-   "at": "2026-12-17T11:52:48.878383+00:00",
-   "key_count": 57,
+   "at": "2026-12-17T13:38:46.103047+00:00",
+   "key_count": 74,
    "latest_build_id": "_QBGtZYWCPrU-XCVHy2v2",
    "entries": [
     {
@@ -317,14 +109,182 @@
      "has_value": true
     }
    ]
+  },
+  "after_first_wave": {
+   "label": "after_first_wave",
+   "at": "2026-12-17T13:38:50.509510+00:00",
+   "key_count": 74,
+   "latest_build_id": "_QBGtZYWCPrU-XCVHy2v2",
+   "entries": [
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507740740,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/3890819372b161830452d6cdcd13d536af7f59e3cd51f2d6b812e50c2f625500.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507830976,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507829647,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/5b3af49aa6e7e6b8d7b11bd7ab7cdce70e45c09a054e2bece1c673d6c2a081db.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507850223,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507740437,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/9c4f16b91a087d3a746bf39199ed981d8629f7efa279af43fe9341878e301336.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507832220,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507741003,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507830968,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507733904,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/e11bab6b668d790efb5be94866a2723b6df9b8c05fb399b7cd0ebf7a6c5d4bcc.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507830743,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507701611,
+     "revalidate": 900,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/ec7cb156b52de426a92575eb0cc1406e4fa2c9881bf78894f2c631dbcba7ce3d.cache",
+     "cache_type": "cache",
+     "build_id": "_QBGtZYWCPrU-XCVHy2v2",
+     "last_modified": 1797507855509,
+     "revalidate": false,
+     "has_value": true
+    }
+   ]
+  },
+  "after_window": {
+   "label": "after_window",
+   "at": "2026-12-17T13:54:55.838497+00:00",
+   "key_count": 83,
+   "latest_build_id": "u2eGEDyFCmsTvCdLuTshn",
+   "entries": [
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515693744,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515694390,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515694000,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515694512,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515692458,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515685777,
+     "revalidate": false,
+     "has_value": true
+    },
+    {
+     "key": "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+     "cache_type": "cache",
+     "build_id": "u2eGEDyFCmsTvCdLuTshn",
+     "last_modified": 1797515693696,
+     "revalidate": 900,
+     "has_value": true
+    }
+   ]
   }
  },
  "wave_1": {
   "/": {
    "status": 200,
    "bytes": 15577,
-   "sha256": "214a77a5a45d45ea",
-   "elapsed_ms": 770.3,
+   "sha256": "34407a2e5afde0d5",
+   "elapsed_ms": 124.5,
    "x_nextjs_cache": "HIT",
    "x_nextjs_prerender": "1",
    "cache_control": "s-maxage=31536000"
@@ -332,8 +292,8 @@
   "/ipad-edition": {
    "status": 200,
    "bytes": 25024,
-   "sha256": "de487fbfe29abb10",
-   "elapsed_ms": 563.9,
+   "sha256": "64bfc237ae6614c3",
+   "elapsed_ms": 991.2,
    "x_nextjs_cache": "STALE",
    "x_nextjs_prerender": "1",
    "cache_control": "s-maxage=2, stale-while-revalidate=2592000"
@@ -341,17 +301,17 @@
   "/settings": {
    "status": 200,
    "bytes": 33352,
-   "sha256": "d2af068bbc8a3bf2",
-   "elapsed_ms": 562.9,
+   "sha256": "e7f684ed08a013fc",
+   "elapsed_ms": 204.8,
    "x_nextjs_cache": "HIT",
    "x_nextjs_prerender": "1",
    "cache_control": "s-maxage=31536000"
   },
   "/api/ipad-edition/trending": {
    "status": 200,
-   "bytes": 14895,
-   "sha256": "505c7c3847fc1df3",
-   "elapsed_ms": 844.2,
+   "bytes": 14935,
+   "sha256": "eebcfff492394701",
+   "elapsed_ms": 195.2,
    "x_nextjs_cache": null,
    "x_nextjs_prerender": null,
    "cache_control": "no-store"
@@ -360,7 +320,7 @@
    "status": 200,
    "bytes": 5684,
    "sha256": "1f10fab29c8e8ebd",
-   "elapsed_ms": 151.8,
+   "elapsed_ms": 138.5,
    "x_nextjs_cache": null,
    "x_nextjs_prerender": null,
    "cache_control": "public, max-age=900, s-maxage=3600, stale-while-revalidate=3600"
@@ -369,7 +329,7 @@
    "status": 200,
    "bytes": 181,
    "sha256": "96f3a98eab1428d1",
-   "elapsed_ms": 572.4,
+   "elapsed_ms": 194.3,
    "x_nextjs_cache": null,
    "x_nextjs_prerender": null,
    "cache_control": "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800"
@@ -378,36 +338,36 @@
  "wave_2": {
   "/": {
    "status": 200,
-   "bytes": 15577,
-   "sha256": "54959bc4d725b4c5",
-   "elapsed_ms": 940.1,
-   "x_nextjs_cache": "HIT",
+   "bytes": 15555,
+   "sha256": "fb5004775761e0aa",
+   "elapsed_ms": 1318.1,
+   "x_nextjs_cache": "MISS",
    "x_nextjs_prerender": "1",
    "cache_control": "s-maxage=31536000"
   },
   "/ipad-edition": {
    "status": 200,
    "bytes": 25024,
-   "sha256": "5068fe9aad83de67",
-   "elapsed_ms": 689.7,
-   "x_nextjs_cache": "HIT",
+   "sha256": "66954721a3696306",
+   "elapsed_ms": 1275.0,
+   "x_nextjs_cache": "MISS",
    "x_nextjs_prerender": "1",
-   "cache_control": "s-maxage=235, stale-while-revalidate=2592000"
+   "cache_control": "s-maxage=900, stale-while-revalidate=31535100"
   },
   "/settings": {
    "status": 200,
    "bytes": 33352,
-   "sha256": "4520f01c9cae6507",
-   "elapsed_ms": 744.5,
-   "x_nextjs_cache": "HIT",
+   "sha256": "d895b4d1c7308276",
+   "elapsed_ms": 419.4,
+   "x_nextjs_cache": "MISS",
    "x_nextjs_prerender": "1",
    "cache_control": "s-maxage=31536000"
   },
   "/api/ipad-edition/trending": {
    "status": 200,
-   "bytes": 14895,
-   "sha256": "0ad26b8b4ebeb346",
-   "elapsed_ms": 492.5,
+   "bytes": 14926,
+   "sha256": "c650bffab5288928",
+   "elapsed_ms": 312.2,
    "x_nextjs_cache": null,
    "x_nextjs_prerender": null,
    "cache_control": "no-store"
@@ -416,7 +376,7 @@
    "status": 200,
    "bytes": 5684,
    "sha256": "1f10fab29c8e8ebd",
-   "elapsed_ms": 139.3,
+   "elapsed_ms": 154.3,
    "x_nextjs_cache": null,
    "x_nextjs_prerender": null,
    "cache_control": "public, max-age=900, s-maxage=3600, stale-while-revalidate=3600"
@@ -425,7 +385,7 @@
    "status": 200,
    "bytes": 181,
    "sha256": "96f3a98eab1428d1",
-   "elapsed_ms": 116.5,
+   "elapsed_ms": 221.3,
    "x_nextjs_cache": null,
    "x_nextjs_prerender": null,
    "cache_control": "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800"
@@ -434,8 +394,8 @@
  "conclusion": {
   "persistence_proved": true,
   "persistence_evidence": {
-   "entries_in_namespace": 45,
-   "latest_build_id": "MZmTL7YON8s7Vp8i3ihP_",
+   "entries_in_namespace": 74,
+   "latest_build_id": "_QBGtZYWCPrU-XCVHy2v2",
    "sampled_entries_with_last_modified": 12
   },
   "regeneration_proved": true,
@@ -449,21 +409,16 @@
    "after_window": {
     "refreshed": [],
     "appeared": [
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/3890819372b161830452d6cdcd13d536af7f59e3cd51f2d6b812e50c2f625500.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/5b3af49aa6e7e6b8d7b11bd7ab7cdce70e45c09a054e2bece1c673d6c2a081db.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/9c4f16b91a087d3a746bf39199ed981d8629f7efa279af43fe9341878e301336.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/e11bab6b668d790efb5be94866a2723b6df9b8c05fb399b7cd0ebf7a6c5d4bcc.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
-     "ipad-preview-2026-12/_QBGtZYWCPrU-XCVHy2v2/ec7cb156b52de426a92575eb0cc1406e4fa2c9881bf78894f2c631dbcba7ce3d.cache"
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/1b49c81d81e1b46b56bdd421598c5432148776d48d1c04288f1966f173f45e11.cache",
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/592d1cd098e65d329c6d0799ffafbfe075cce0aceeec88c243ca22cd50f5e15c.cache",
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/91b3bfcfb9b9988a4141847582c97c7a2d83671156a76210027654aa1573ead2.cache",
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/b13cc9c558fa249c06f66314d8703fcb72d2bcc4cedce59bd4d0379e0348faa9.cache",
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/b8f0c64c6b32724bc32214c6dbfd7e56b9ef986abaa4a2fad2ad29463740214d.cache",
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/cc65d9899ddb0f1ee0be8b7c398320f325c6b2ac1bdbff3b43a6bb89a9ce9f1e.cache",
+     "ipad-preview-2026-12/u2eGEDyFCmsTvCdLuTshn/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache"
     ],
     "refreshed_count": 0,
-    "appeared_count": 12
+    "appeared_count": 7
    }
   },
   "caveats": [

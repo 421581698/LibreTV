@@ -1,7 +1,7 @@
 {
   "status": "BLOCKED_INFRASTRUCTURE",
-  "measuredAt": "2026-12-17T11:36:38.618Z",
-  "sha": "6d6bf0ad73bab5c5611b13d3315845561e2c0c91",
+  "measuredAt": "2026-12-17T13:38:45.498Z",
+  "sha": "799d51de64163a291fb2e3c67051731029b10e2f",
   "branch": "feature/libretv-ipad-edition-product",
   "runner": "github-actions ubuntu-24.04 (overseas); mainland acceptance still requires a domestic network run",
   "acceptedOrigin": null,
@@ -18,10 +18,10 @@
     "probe": {
       "state": "SERVING",
       "httpCode": 200,
-      "dnsMs": 73,
-      "tcpMs": 2,
-      "tlsMs": 22,
-      "ttfbMs": 785,
+      "dnsMs": 34,
+      "tcpMs": 5,
+      "tlsMs": 16,
+      "ttfbMs": 753,
       "bytes": 15577
     },
     "cnAcceptanceEligible": false,
