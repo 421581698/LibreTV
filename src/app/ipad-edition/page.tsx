@@ -17,8 +17,13 @@ export default async function IpadEditionPage() {
   const hero=initialTrending?.movies[0];
   const heroUrl=hero?.backdrop||hero?.cover;
   const warm=heroUrl&&initialTrending&&popularImagePlan(initialTrending).some(item=>item.url===heroUrl)?popularImageProxyUrl(heroUrl):null;
+  const eagerPosters=initialTrending?.movies.slice(0,2).flatMap(item=>{
+    if(item.coverHdr||!item.cover||!popularImagePlan(initialTrending).some(asset=>asset.url===item.cover))return [];
+    const url=popularImageProxyUrl(item.cover);
+    return url&&url!==warm?[url]:[];
+  })??[];
   const preloadScript=warm&&!(!hero?.backdrop&&hero?.coverHdr)
-    ? `try{const raw=localStorage.getItem('libretv-settings');const state=raw?JSON.parse(raw).state:null;if((!raw||state&&state.imageProxyModeTouched===false&&state.imageProxyMode!=='custom')&&Date.now()-${Date.parse(initialTrending!.updatedAt)}<900000){const l=document.createElement('link');l.rel='preload';l.as='image';l.href=${JSON.stringify(warm).replace(/</g,'\\u003c')};l.fetchPriority='high';l.referrerPolicy='no-referrer';document.head.appendChild(l);}}catch{}`
+    ? `try{const raw=localStorage.getItem('libretv-settings');const state=raw?JSON.parse(raw).state:null;if((!raw||state&&state.imageProxyModeTouched===false&&state.imageProxyMode!=='custom')&&Date.now()-${Date.parse(initialTrending!.updatedAt)}<900000){const l=document.createElement('link');l.rel='preload';l.as='image';l.href=${JSON.stringify(warm).replace(/</g,'\\u003c')};l.fetchPriority='high';l.referrerPolicy='no-referrer';document.head.appendChild(l);for(const url of ${JSON.stringify(eagerPosters).replace(/</g,'\\u003c')}){const poster=document.createElement('link');poster.rel='preload';poster.as='image';poster.href=url;poster.fetchPriority='auto';poster.referrerPolicy='no-referrer';document.head.appendChild(poster);}}}catch{}`
     : null;
   return (
     <>

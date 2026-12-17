@@ -63,19 +63,23 @@ export function IpadEditionHome({initialTrending}: {initialTrending?:HomeTrendin
   // lower rails approach the viewport, keeping their DOM skeletons in place.
   const [secondaryVisible, setSecondaryVisible] = useState(false);
   const [releasesVisible, setReleasesVisible] = useState(false);
+  const [calendarVisible, setCalendarVisible] = useState(false);
   const secondaryRoot = useRef<HTMLDivElement>(null);
   const releasesRoot = useRef<HTMLDivElement>(null);
+  const calendarRoot = useRef<HTMLElement>(null);
   useEffect(() => {
     // Independently gate near-term series content and the later release
     // discovery fan-out. A missing IntersectionObserver must never hide data.
     if (typeof IntersectionObserver === 'undefined') {
       setSecondaryVisible(true);
       setReleasesVisible(true);
+      setCalendarVisible(true);
       return;
     }
-    const targets: Array<{ root: HTMLDivElement | null; enable: (value: boolean) => void }> = [
+    const targets: Array<{ root: HTMLElement | null; enable: (value: boolean) => void }> = [
       { root: secondaryRoot.current, enable: setSecondaryVisible },
       { root: releasesRoot.current, enable: setReleasesVisible },
+      { root: calendarRoot.current, enable: setCalendarVisible },
     ];
     const observers: IntersectionObserver[] = [];
     for (const { root, enable } of targets) {
@@ -139,7 +143,7 @@ export function IpadEditionHome({initialTrending}: {initialTrending?:HomeTrendin
     queryKey: ['ipad-edition-bangumi-calendar'],
     queryFn: ({ signal }) => api.bangumiCalendar(signal),
     staleTime: 30 * 60_000,
-    enabled: secondaryVisible,
+    enabled: calendarVisible,
   });
 
   const movieItems = useMemo(() => {
@@ -251,11 +255,11 @@ export function IpadEditionHome({initialTrending}: {initialTrending?:HomeTrendin
       <div ref={releasesRoot} data-ipad-rail-priority="releases" />
       {renderRail('ipad-new-releases', '美国 · 中国最新上映', latestItems, !releasesVisible || latestUS.isLoading || latestCN.isLoading, latestUS.isError && latestCN.isError, async () => { await Promise.all([latestUS.refetch(), latestCN.refetch()]); }, true, LATEST_RELEASE_RAIL_SIZE)}
 
-      <section className="ipad-edition__rail-section" id="ipad-anime-calendar" aria-labelledby="ipad-anime-title">
+      <section ref={calendarRoot} className="ipad-edition__rail-section" id="ipad-anime-calendar" aria-labelledby="ipad-anime-title">
         <div className="ipad-edition__section-heading">
           <h2 id="ipad-anime-title">今日新番</h2>
         </div>
-        {!secondaryVisible || calendar.isLoading ? (
+        {!calendarVisible || calendar.isLoading ? (
           <div className="ipad-edition__rail-message" role="status">正在读取每日放送…</div>
         ) : calendar.isError ? (
           <div className="ipad-edition__rail-message" role="status">新番日历暂时不可用。<button type="button" onClick={() => void calendar.refetch()}>重新加载</button></div>

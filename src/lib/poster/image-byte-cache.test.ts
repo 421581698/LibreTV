@@ -30,6 +30,16 @@ describe('original poster byte cache',()=>{
     expect(load).toHaveBeenCalledTimes(1);
     expect(cache.snapshot()).toEqual({entries:1,objects:1,bytes:6,pending:0});
   });
+  it('breaks down original transfer and digest timing without changing the bytes',async()=>{
+    const cache=new PosterByteCache();
+    const onTiming=vi.fn();
+    const result=await cache.acquire({publicBrowse:true,request:request(url()),targetUrl:url(),load:async()=>upstream(url()),onTiming});
+    expect(result && 'response' in result && await result.response.text()).toBe('abcdef');
+    for(const name of ['poster_body','poster_digest']){
+      const metric=onTiming.mock.calls.find(call=>call[0]===name);
+      expect(metric?.[1]).toBeGreaterThanOrEqual(0);
+    }
+  });
   it('deduplicates identical content across exact independent file versions and expires indexes',async()=>{
     let now=0;
     const cache=new PosterByteCache(IMAGE_BYTE_CACHE_LIMITS,()=>now);

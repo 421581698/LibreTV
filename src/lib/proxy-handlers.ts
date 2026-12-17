@@ -4,7 +4,7 @@ import { checkLiveUrlAllowed, isBlockedByDNS, isValidProxyUrl } from '@/lib/ssrf
 import { fetchLiveWithSafeRedirects, fetchWithSafeRedirects } from '@/lib/fetch-utils';
 import { rewriteM3u8, LIVE_STREAM_BASE } from '@/lib/m3u8';
 import { isPublicBrowseMode } from '@/lib/auth';
-import { publicTmdbImageCacheHeaders } from '@/lib/poster/image-cache-policy';
+import { publicTmdbImageCacheHeaders, publicTmdbImageRequestKey } from '@/lib/poster/image-cache-policy';
 import { posterByteCache } from '@/lib/poster/image-byte-cache';
 
 /**
@@ -195,9 +195,17 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   if (!isValidProxyUrl(targetUrl)) {
     return new NextResponse('无效的 URL', { status: 400 });
   }
+  const posterTrace = Boolean(publicTmdbImageRequestKey(isPublicBrowseMode(), req, targetUrl));
+  const posterStarted = performance.now();
+  const posterTimings: string[] = [];
+  const recordPosterTiming = (stage: string, started: number) => {
+    if (posterTrace) posterTimings.push(`${stage};dur=${Math.max(0, performance.now()-started).toFixed(1)}`);
+  };
   if (await isBlockedByDNS(targetUrl)) {
     return new NextResponse('不允许访问私有/保留网络地址', { status: 403 });
   }
+
+  recordPosterTiming('poster_dns_guard', posterStarted);
 
   // Same baseline browser headers as the legacy static LibreTV proxy: some
   // Chinese CMS/CDN endpoints reject requests with an empty Referer or missing
@@ -228,16 +236,27 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   let lastError: unknown = null;
   // Same validated upstream and headers as the original proxy; eligible
   // anonymous TMDB images can reuse a complete original byte buffer.
+  const acquireStarted = performance.now();
   const image = await posterByteCache.acquire({
     publicBrowse: isPublicBrowseMode(), request: req, targetUrl,
-    load: signal => fetchWithSafeRedirects(targetUrl, { headers, signal }, { headerTimeoutMs: TIMEOUT_MS }),
+    load: async signal => {
+      const started = performance.now();
+      try { return await fetchWithSafeRedirects(targetUrl, { headers, signal }, { headerTimeoutMs: TIMEOUT_MS }); }
+      finally { recordPosterTiming('poster_origin_headers', started); }
+    },
+    onTiming: posterTrace ? (stage, duration) => posterTimings.push(`${stage};dur=${Math.max(0,duration).toFixed(1)}`) : undefined,
   });
-  if (image && 'response' in image) return image.response;
+  recordPosterTiming('poster_acquire', acquireStarted);
+  if (image && 'response' in image) {
+    if (posterTrace) image.response.headers.set('Server-Timing', posterTimings.join(', '));
+    return image.response;
+  }
   if (image && 'upstream' in image) {
     response = image.upstream.res;
     finalUrl = image.upstream.finalUrl;
   }
   for (let attempt = 0; !response && attempt <= MAX_RETRIES; attempt++) {
+    const attemptStarted = performance.now();
     try {
       // Only bound connection/header wait here. A whole-body AbortSignal
       // timeout would cut a slow but healthy MP4/segment stream mid-transfer
@@ -254,7 +273,7 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
       break;
     } catch (err) {
       lastError = err;
-    }
+    } finally { recordPosterTiming('poster_stream_headers', attemptStarted); }
   }
   if (!response) {
     return new NextResponse(
@@ -357,6 +376,7 @@ export async function handleProxyRequest(req: Request, targetUrl: string): Promi
   outHeaders.set('Cache-Control', cacheControl);
   const imageCache = publicTmdbImageCacheHeaders({ publicBrowse: isPublicBrowseMode(), request: req, targetUrl, finalUrl, response });
   if (imageCache) for (const [name, value] of Object.entries(imageCache)) outHeaders.set(name, value);
+  if (posterTrace) outHeaders.set('Server-Timing', posterTimings.join(', '));
   // Query-keyed target URL: without this Netlify's Next runtime reuses one
   // cached response across different ?url= values (wrong poster/media).
   outHeaders.set('Netlify-Vary', 'query');

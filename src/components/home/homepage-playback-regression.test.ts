@@ -862,7 +862,20 @@ describe('poster → metadata detail → explicit playback flow', () => {
     expect(v4).not.toContain('api.search(movie.title, selectedSources, yellowFilter)');
     expect(v4).toContain('catalogueIdFromFavorite(item.sourceKey, item.vodId)');
     expect(v4).toContain('buildCoreFavoriteDetailUrl(item)');
-    expect(tmdbDetail).toContain("fetch('/api/tmdb/details?'");
+    expect(tmdbDetail).toContain("const url='/api/tmdb/details?' + new URLSearchParams({ id, type })");
+    expect(tmdbDetail).toContain('fetch(url,{signal:controller.signal})');
+    expect(tmdbDetail).toContain('requestDetails()');
+    expect(tmdbDetail).toContain('value.id!==Number(id)');
+  });
+
+  it('loads the remote Bangumi calendar only near its own rail, not the earlier series rail', () => {
+    const ipad = source('src/components/ipad-edition/IpadEditionHome.tsx');
+    expect(ipad).toContain('root: calendarRoot.current, enable: setCalendarVisible');
+    const calendar = ipad.slice(ipad.indexOf("queryKey: ['ipad-edition-bangumi-calendar']"), ipad.indexOf('const movieItems'));
+    expect(calendar).toContain('enabled: calendarVisible');
+    expect(calendar).not.toContain('enabled: secondaryVisible');
+    expect(ipad).toContain('ref={calendarRoot}');
+    expect(ipad).toContain('setCalendarVisible(true)');
   });
 
   it('starts bounded detail probes in the background and keeps playback explicit', () => {

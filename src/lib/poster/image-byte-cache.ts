@@ -56,8 +56,10 @@ export class PosterByteCache {
   async acquire(input: {
     publicBrowse: boolean; request: Request; targetUrl: string;
     load: (signal: AbortSignal) => Promise<Upstream>;
+    onTiming?: (stage: string, duration: number) => void;
   }): Promise<Outcome> {
-    const { publicBrowse, request, targetUrl, load } = input;
+    const { publicBrowse, request, targetUrl, load, onTiming } = input;
+    const timing = (stage: string, start: number) => onTiming?.(stage, performance.now()-start);
     const key = publicTmdbImageRequestKey(publicBrowse, request, targetUrl);
     if (!key || request.signal.aborted) return undefined;
     this.prune();
@@ -73,7 +75,9 @@ export class PosterByteCache {
     }
     const existing = this.pending.get(key);
     if (existing) {
+      const started = performance.now();
       const result = await existing;
+      timing('poster_coalesced_wait', started);
       const response = result && this.response(result, 'coalesced');
       return response ? { response } : undefined;
     }
@@ -84,7 +88,9 @@ export class PosterByteCache {
     const task = (async (): Promise<Entry | undefined> => {
       const started = this.now();
       try {
+        const regionalStarted = performance.now();
         const regionalHit = this.regional ? await this.regional.read(targetUrl) : undefined;
+        if (this.regional) timing('poster_regional_read', regionalStarted);
         const upstream = regionalHit ? {res: regionalHit, finalUrl: targetUrl} : await load(controller.signal);
         const { res, finalUrl } = upstream;
         const headers = publicTmdbImageCacheHeaders({ publicBrowse, request, targetUrl, finalUrl, response: res });
@@ -97,6 +103,7 @@ export class PosterByteCache {
           passthrough = upstream;
           return undefined;
         }
+        const bodyStarted = performance.now();
         const reader = res.body!.getReader();
         const buffer = new ArrayBuffer(length);
         const view = new Uint8Array(buffer);
@@ -113,8 +120,11 @@ export class PosterByteCache {
             offset += value.byteLength;
           }
         } finally { reader.releaseLock(); }
+        timing('poster_body', bodyStarted);
         if (offset !== length || controller.signal.aborted) return undefined;
+        const digestStarted = performance.now();
         const digest = await posterDigest(buffer);
+        timing('poster_digest', digestStarted);
         const maxAge = Number(/max-age=(\d+)/.exec(headers['Cache-Control'])?.[1] ?? 0);
         const sharedExpiresAt = started + maxAge*1000;
         const expiresAt = Math.min(sharedExpiresAt, started + this.limits.ttlMs);
@@ -143,8 +153,10 @@ export class PosterByteCache {
         this.entries.set(key,entry);
         if (!regionalHit && this.regional) {
           // A remote write failure must not discard an already verified image.
+          const writeStarted = performance.now();
           try { await this.regional.write(targetUrl,buffer,digest,res.headers,sharedExpiresAt); }
           catch { /* continue with the verified local image */ }
+          finally { timing('poster_regional_write', writeStarted); }
         }
         return entry;
       } catch {

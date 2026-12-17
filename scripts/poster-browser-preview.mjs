@@ -70,7 +70,7 @@ try{
         const timing=request.timing();
         const cacheStatus=headers['cache-status']??null;
         const length=Number(headers['content-length']);
-        const entry={...identity,phase:label,ok:response.ok(),status:response.status(),cacheState:cacheLayerState(cacheStatus,'edge'),durableState:cacheLayerState(cacheStatus,'durable'),cacheStatus,totalMs:timing.responseEnd>=0?Math.round(timing.responseEnd):null,downloadMs:timing.responseStart>=0&&timing.responseEnd>=timing.responseStart?Math.round(timing.responseEnd-timing.responseStart):null,prewarmVerified:known.has(identity.key),byteIdentical:null};
+        const entry={...identity,phase:label,ok:response.ok(),status:response.status(),cacheState:cacheLayerState(cacheStatus,'edge'),durableState:cacheLayerState(cacheStatus,'durable'),cacheStatus,serverTiming:headers['server-timing']??null,imageOriginResult:headers['x-libretv-image-origin-result']??null,ttfbMs:timing.responseStart>=0?Math.round(timing.responseStart):null,totalMs:timing.responseEnd>=0?Math.round(timing.responseEnd):null,downloadMs:timing.responseStart>=0&&timing.responseEnd>=timing.responseStart?Math.round(timing.responseEnd-timing.responseStart):null,prewarmVerified:known.has(identity.key),byteIdentical:null};
         if(entry.ok&&known.has(identity.key)&&identity.route==='proxy'&&Number.isSafeInteger(length)&&length>0&&length<=2*1024*1024&&length<=bodyBudget){
           bodyBudget-=length;
           try{const body=await response.body();entry.byteIdentical=createHash('sha256').update(body).digest('hex')===known.get(identity.key);}catch{/* unavailable browser body is unknown */}
