@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { fetchUpstream } from '@/lib/fetch-utils';
 import { bridgeTmdbGate } from '@/lib/tmdb-request-gate';
+import { UpstreamCircuit } from '@/lib/upstream-circuit';
 
 /**
  * Netlify Deploy Preview 没有配置 TMDB 访问密钥，而原版 PR #99 独立 Preview
@@ -15,6 +16,13 @@ const DEFAULT_TMDB_BRIDGE_BASE = 'https://libretv-ipad-edition-preview.bggdbh.wo
 const BRIDGE_MARKER = 'tmdb-product-restore-v1';
 
 const MAX_IN_FLIGHT = 128;
+/** Bridge host reachability, per instance. Same contract as the native circuit:
+ * transport faults only, one probe per cooldown, hard ceiling on backoff. */
+const bridgeCircuit = new UpstreamCircuit('tmdb-bridge', {
+  threshold: 3,
+  baseCooldownMs: 30_000,
+  maxCooldownMs: 5 * 60_000,
+});
 type BridgePayload = { text: string; status: number; ok: boolean; retryAfter: string|null; localBackpressure: boolean; partial: boolean; stale: boolean };
 const inFlight = new Map<string, Promise<BridgePayload>>();
 
@@ -98,10 +106,17 @@ export async function bridgeTmdbResponse(req: Request, options: BridgeOptions): 
   // 原版接口响应；Netlify 自己仍按下面的公开目录头做边缘缓存。
   target.searchParams.set('__bridge', BRIDGE_MARKER);
 
+  // The bridge host is a Workers domain, which mainland networks cannot reach.
+  // Once it has failed three times in a row, stop paying the transport timeout
+  // on every first-screen request: report "bridge unavailable" immediately so
+  // the caller uses its native credential path, stale snapshot or error page.
+  if (!bridgeCircuit.allow()) return null;
+
   try {
     const response = await (process.env.PUBLIC_BROWSE_MODE === 'true'
       ? readPublicBridgePayload(target.toString())
       : readBridgePayload(target.toString()));
+    bridgeCircuit.recordSuccess();
     return new NextResponse(response.text, {
       status: response.status,
       headers: {
@@ -114,7 +129,11 @@ export async function bridgeTmdbResponse(req: Request, options: BridgeOptions): 
         'X-LibreTV-Metadata-Transport':'bridge',
       },
     });
-  } catch {
+  } catch (error) {
+    // Transport fault only; a valid 429/5xx body still reaches the caller as a
+    // real provider answer and must not be mistaken for an unreachable host.
+    bridgeCircuit.recordFailure();
     return null;
   }
 }
+
