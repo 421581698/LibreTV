@@ -17,7 +17,7 @@ async function gatedBangumi(path:string){
   auxiliaryActive++;
   try{
     const response=await fetchUpstream('https://api.bgm.tv'+path,{timeoutMs:4000,retries:0,headers:{'User-Agent':'LibreTV (+https://github.com/LibreSpark/LibreTV)',Accept:'application/json'}});
-    if(response.status===429)auxiliaryUntil=Math.max(auxiliaryUntil,retryDeadline(response.headers.get('retry-after')));
+    if(response.status===429||(response.status===503&&response.headers.has('retry-after')))auxiliaryUntil=Math.max(auxiliaryUntil,retryDeadline(response.headers.get('retry-after')));
     if(!response.ok)throw new MetadataHttpError(response.status,'BANGUMI_HTTP_'+response.status);
     return await response.json() as unknown;
   }finally{auxiliaryActive--;}
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     const code=error instanceof MetadataHttpError?error.status:502;
     const headers:Record<string,string>={'Cache-Control':'no-store','Netlify-CDN-Cache-Control':'no-store'};
     if(code===429&&auxiliaryUntil>Date.now())headers['Retry-After']=String(Math.max(1,Math.ceil((auxiliaryUntil-Date.now())/1000)));
-    if(code===503)headers['Retry-After']='1';
+    if(code===503)headers['Retry-After']=String(Math.max(1,Math.ceil((auxiliaryUntil-Date.now())/1000)));
     return NextResponse.json({error:code===404?'Bangumi 中没有找到这部作品':'Bangumi 作品资料暂时不可用'},{status:code===404?404:code===429?429:code===503?503:502,headers});
   }
 }

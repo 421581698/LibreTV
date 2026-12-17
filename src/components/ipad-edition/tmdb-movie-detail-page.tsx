@@ -98,9 +98,32 @@ export function TmdbMovieDetailPage({ id, type, titleFallback, posterFallback, b
     setLoading(true);
     setMetadataError('');
     setMovie(null);
-    fetch('/api/tmdb/details?' + new URLSearchParams({ id, type }), { signal: controller.signal })
+    const requestDetails=async()=>{
+      const url='/api/tmdb/details?' + new URLSearchParams({ id, type });
+      let response=await fetch(url,{signal:controller.signal});
+      const retryAfter=response.headers.get('Retry-After');
+      const waitMs=retryAfter&&/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:retryAfter?Date.parse(retryAfter)-Date.now():0;
+      // Only retry a brief, explicit provider cooldown once. Long rate limits
+      // remain visible and must not trigger repeated upstream requests.
+      if((response.status===429||response.status===503)&&Number.isFinite(waitMs)&&waitMs>0&&waitMs<=3000){
+        void response.body?.cancel().catch(()=>{});
+        await new Promise<void>((resolve,reject)=>{
+          const onAbort=()=>{window.clearTimeout(timer);reject(controller.signal.reason);};
+          const timer=window.setTimeout(()=>{controller.signal.removeEventListener('abort',onAbort);resolve();},waitMs);
+          controller.signal.addEventListener('abort',onAbort,{once:true});
+          if(controller.signal.aborted)onAbort();
+        });
+        response=await fetch(url,{signal:controller.signal});
+      }
+      return response;
+    };
+    requestDetails()
       .then(async (response) => {
-        if (!response.ok) throw new Error((await response.json()).error || '无法获取影片资料');
+        if (!response.ok) {
+          const body=await response.json().catch(()=>({}));
+          const after=response.headers.get('Retry-After');
+          throw new Error((body.error || '无法获取影片资料')+(after&&/^\d+$/.test(after)?'（请在 '+after+' 秒后重试）':''));
+        }
         const value=await response.json() as TmdbTitle;
         if(value.id!==Number(id)||!(type==='movie'?(value.title||value.original_title):(value.name||value.original_name)))throw Error('TMDB 作品资料身份不一致');
         return value;

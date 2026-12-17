@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/china-preview-performance.mjs
-      - name: Warm real popular artwork and metadata on the measured isolated deploy
+      - name: Warm real popular artwork on the measured isolated deploy
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: node scripts/prewarm-popular-posters.mjs
@@ -46,6 +46,10 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 3
         run: node scripts/poster-main-thread-trace.mjs
+      - name: Prepare real popular metadata after user-path measurements
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: node scripts/prewarm-popular-posters.mjs --metadata-only
       - name: Check image measurement completeness
         if: always()
         run: |
@@ -63,6 +67,8 @@ jobs:
           const candidate=home.versions?.candidate;
           const summary=candidate?.summary;
           const failures=[];
+          const metadata=JSON.parse(readFileSync(root+'metadata-prewarm.json','utf8'));
+          if(metadata.status!=='WARM_REQUESTS_COMPLETE')failures.push('Metadata prewarm incomplete or rate limited');
           if(!candidate?.browser?.length||candidate.browser.filter(v=>v.mode==='fresh-context').some(v=>!v.serverCatalogue||!v.serverHeroTitle||!(v.serverImageSrcCount>0||v.serverConditionalImagePreload)))failures.push('Actual homepage HTML catalogue or early image discovery missing');
           const limit=(name,value,maximum)=>{if(!Number.isFinite(value)||value>maximum)failures.push(name+': '+value+' > '+maximum);};
           limit('HTML P95 ms',summary?.htmlTtfbMs.p95,500);

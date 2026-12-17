@@ -27,6 +27,11 @@ export class TmdbRequestGate {
       const response=await fetchResponse();
       if(response.status===429){
         this.until=Math.max(this.until,retryDeadline(response.headers.get('retry-after')));
+        // A provider may omit Retry-After. Propagate the gate's real cooldown
+        // on the first 429 as well as subsequent locally rejected requests.
+        const headers=new Headers(response.headers);
+        headers.set('Retry-After',String(Math.max(1,Math.ceil((this.until-Date.now())/1000))));
+        return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
       }
       return response;
     }finally{this.active--;}

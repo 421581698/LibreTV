@@ -145,9 +145,14 @@ export function IpadEditionShell({ children }: { children: ReactNode }) {
       return;
     }
     const updateScrollState = () => setCinemaScrolled(window.scrollY > 200);
-    updateScrollState();
-    window.addEventListener('scroll', updateScrollState, { passive: true });
-    return () => window.removeEventListener('scroll', updateScrollState);
+    // The initial scrollY read in the hydration effect was a sampled forced
+    // layout hotspot. Let the first paint commit, then synchronize position.
+    // Scroll events are coalesced to one read per animation frame.
+    let frame=0;
+    const queue=()=>{ if(frame) return; frame=requestAnimationFrame(()=>{frame=0;updateScrollState();}); };
+    const initial=requestAnimationFrame(()=>queue());
+    window.addEventListener('scroll', queue, { passive: true });
+    return ()=>{cancelAnimationFrame(initial);cancelAnimationFrame(frame);window.removeEventListener('scroll',queue);};
   }, [pathname]);
 
   useEffect(() => {

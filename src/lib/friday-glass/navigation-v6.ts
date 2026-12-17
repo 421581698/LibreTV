@@ -118,6 +118,8 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
   let offsetY = 14;
   let width = 360;
   let height = 73;
+  let navWidth=360,navHeight=45;
+  let hasSized=false;
   let count = 0;
   let start = performance.now();
   let lastFrame = 0;
@@ -194,10 +196,18 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
   const resize = () => {
     if (disposed) return;
     const rect = bar.getBoundingClientRect();
-    dpr = Math.min(devicePixelRatio || 1, 2);
-    width = Math.max(1, Math.round(rect.width * dpr));
-    offsetY = RECT_PAD * dpr;
-    height = Math.max(1, Math.round((rect.height + 2 * RECT_PAD) * dpr));
+    const nextDpr=Math.min(devicePixelRatio || 1,2);
+    const nextWidth=Math.max(1,Math.round(rect.width*nextDpr));
+    const nextHeight=Math.max(1,Math.round((rect.height+2*RECT_PAD)*nextDpr));
+    navWidth=rect.width;navHeight=rect.height;
+    // Initial ResizeObserver notification often repeats the synchronous
+    // dimensions. Do not clear three canvases or rebuild icon textures twice.
+    if(hasSized&&canvas.width===nextWidth&&canvas.height===nextHeight&&backgroundCanvas.width===nextWidth&&backgroundCanvas.height===nextHeight&&dpr===nextDpr)return;
+    hasSized=true;
+    dpr=nextDpr;
+    width=nextWidth;
+    offsetY=RECT_PAD*dpr;
+    height=nextHeight;
     canvas.width = backgroundCanvas.width = iconCanvas.width = width;
     canvas.height = backgroundCanvas.height = iconCanvas.height = height;
     gl.viewport(0, 0, width, height);
@@ -218,12 +228,18 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     if (disposed) return;
     const img = document.querySelector<HTMLImageElement>(ARTWORK);
     const src = img?.currentSrc || img?.src || '';
-    if (!img || !src || !img.getBoundingClientRect().width) {
+    if (!img || !src) {
       if (currentSource) { currentSource = ''; abort?.abort(); artwork?.close(); artwork = null; }
       deactivate();
       return;
     }
     if (src === currentSource) return;
+    // Do not compete with the actual LCP image. The load listener will retry
+    // once the foreground image has finished; no hidden pre-decode download.
+    if (!img.complete || !img.naturalWidth) {
+      if(currentSource){currentSource='';abort?.abort();artwork?.close();artwork=null;deactivate();}
+      return;
+    }
     currentSource = src;
     abort?.abort();
     artwork?.close();
@@ -232,9 +248,16 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     const request = new AbortController();
     abort = request;
     // No arbitrary DOM screenshots, no cross-origin taint, no credentials.
-    void fetch(src, { mode: 'cors', credentials: 'omit', signal: request.signal })
-      .then(response => { if (!response.ok) throw Error('image fetch'); return response.blob(); })
-      .then(blob => createImageBitmap(blob))
+    // Same-origin media-proxy images have already decoded at their original
+    // rendition. Reuse the decoded DOM image instead of downloading it again
+    // via fetch. Cross-origin artwork still requires the existing CORS proof.
+    const sameOrigin=new URL(src,location.href).origin===location.origin;
+    const bitmapTask=sameOrigin
+      ? img.decode().then(()=>{if(request.signal.aborted||(img.currentSrc||img.src)!==src)throw Error('image changed');return createImageBitmap(img);})
+      : fetch(src,{mode:'cors',credentials:'omit',signal:request.signal})
+        .then(response=>{if(!response.ok)throw Error('image fetch');return response.blob();})
+        .then(blob=>createImageBitmap(blob));
+    void bitmapTask
       .then(bitmap => {
         if (disposed || request.signal.aborted) { bitmap.close(); return; }
         artwork = bitmap;
@@ -264,15 +287,14 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
       previous += velocity * elapsed;
     }
     if (!Number.isFinite(previous)) previous = desired;
-    const nav = bar.getBoundingClientRect();
-    const slot = nav.width / 4;
+    const slot = navWidth / 4;
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(program);
     gl.uniform2f(uResolution, width, height);
-    gl.uniform2f(uCenter, ((previous + .5) * slot) * dpr, (nav.height / 2 + RECT_PAD) * dpr);
-    gl.uniform2f(uHalfSize, (slot - 4) * dpr / 2, (nav.height - 6) * dpr / 2);
+    gl.uniform2f(uCenter, ((previous + .5) * slot) * dpr, (navHeight / 2 + RECT_PAD) * dpr);
+    gl.uniform2f(uHalfSize, (slot - 4) * dpr / 2, (navHeight - 6) * dpr / 2);
     gl.uniform1f(uLift, phase === 'snap' ? 1.13 : 1.16);
     gl.uniform1f(uStretch, Math.min(.22, Math.abs(velocity) * .007));
     gl.uniform1f(uWobble, phase === 'drag' ? 1 : Math.min(1, Math.abs(velocity) * .06));
@@ -285,7 +307,7 @@ export function mountFridayV6(root: HTMLElement, intensity: number): V6Controlle
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (auditMode && count === 2) {
       const sx = Math.max(0, Math.min(width - 1, Math.round(((previous + .5) * slot + (slot - 4) * .35) * dpr)));
-      const sy = Math.max(0, Math.min(height - 1, Math.round((nav.height / 2 + RECT_PAD) * dpr)));
+      const sy = Math.max(0, Math.min(height - 1, Math.round((navHeight / 2 + RECT_PAD) * dpr)));
       const pixel = new Uint8Array(4);
       gl.readPixels(sx, height - sy - 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
       const reference = bg.getImageData(sx, sy, 1, 1).data;

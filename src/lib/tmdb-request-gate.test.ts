@@ -23,6 +23,16 @@ describe('TMDB conservative request backpressure',()=>{
       expect(recover).toHaveBeenCalledTimes(1);
     }finally{vi.useRealTimers();}
   });
+  it('returns the actual default cooldown on the first 429 with no upstream header',async()=>{
+    vi.useFakeTimers();
+    try{
+      const gate=new TmdbRequestGate('bridge');
+      const send=vi.fn(async()=>new Response('{}',{status:429}));
+      expect((await gate.request(send)).headers.get('retry-after')).toBe('60');
+      expect((await gate.request(send)).headers.get('retry-after')).toBe('60');
+      expect(send).toHaveBeenCalledTimes(1);
+    }finally{vi.useRealTimers();}
+  });
   it('bounds concurrent starts and frees the slot on failure',async()=>{
     const gate=new TmdbRequestGate('bridge',1);
     let reject!:(error:Error)=>void;
