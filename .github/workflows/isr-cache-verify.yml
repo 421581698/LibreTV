@@ -1,8 +1,8 @@
 name: ISR Cache Verification (preview)
 
-# Read-only verification that the Cloudflare preview Worker persists and regenerates ISR output
+# Read-only verification that the Cloudflare preview Worker persists and regenerates cache output
 # through the dedicated preview KV namespace. Waits past the 900s revalidate window, then records
-# a JSON snapshot under ops/isr-cache/verification.json plus a plain log next to it.
+# a JSON snapshot under ops/isr-cache/regeneration.json plus a plain log next to it.
 # This is infrastructure evidence from an overseas runner. It is NOT a China-mainland measurement.
 
 on:
@@ -40,10 +40,13 @@ jobs:
           cp artifacts/china-preview-performance/origin-classification.json ops/china-perf/origin-classification.json
 
       - name: Run verification
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
           mkdir -p ops/isr-cache
-          python3 -u scripts/isr-cache-verify.py 2>&1 | tee ops/isr-cache/verify.log || echo "verification exit=$?" | tee -a ops/isr-cache/verify.log
+          python3 -u scripts/isr-cache-regen.py 2>&1 | tee ops/isr-cache/regeneration.log || echo "verification exit=$?" | tee -a ops/isr-cache/regeneration.log
 
       - name: Commit verification snapshot
         if: always()

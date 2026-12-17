@@ -1,8 +1,7 @@
 # ISR verification trigger.
-# Any commit touching this file re-runs the preview ISR persistence/regeneration probe
-# (scripts/isr-cache-verify.py) against the isolated Cloudflare preview Worker.
+# Re-runs the preview incremental-cache probe against the isolated Cloudflare preview Worker.
 # Evidence only: the runner is overseas, so this is infrastructure proof, not a China measurement.
-trigger=2026-12-17T11:12:00Z
-head=54a2aff
-run=2
-note=cold/fill -> hit -> 960s wait -> regeneration via KV lastModified; also records the domestic origin classification
+trigger=2026-12-17T11:40:00Z
+head=ac3478f
+run=4
+note=supersedes run=3: missing-credential silent failure fixed, KV credentials are now mandatory; proof = persistence + lastModified advance
