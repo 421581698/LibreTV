@@ -5,10 +5,18 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 assets = { directory = ".open-next/assets" }
 
 # Dedicated iPad Edition Preview only. No production routes or custom domains.
+# Incremental cache: dedicated preview KV namespace (free plan). Never the production namespace.
 workers_dev = true
 preview_urls = false
 
+[[kv_namespaces]]
+binding = "NEXT_INC_CACHE_KV"
+id = "a1afd00ac7134d8f95918480487448b4"
+
 [vars]
+# Keep preview ISR entries in their own key space.
+NEXT_INC_CACHE_KV_PREFIX = "ipad-preview-2026-12"
+
 # Public iPad Edition Preview: disable the website access-password prompt.
 AUTH_DISABLED = "true"
 CMS_SEARCH_API = "https://caiji.dyttzyapi.com/api.php/provide/vod"
