@@ -1,0 +1,49 @@
+name: Apply Maintenance Patch (temporary)
+
+# Temporary bridge: applies a reviewed patch file from ops/patches/ to the feature branch and
+# pushes the result, so the change lands as a normal commit that still triggers full CI.
+# Removed once the patch is applied; it never touches main and never deploys anything.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ops/patches/apply.txt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libretv-apply-patch
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: Apply reviewed patch and push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          git apply --check --verbose ops/patches/round2-search-validation.patch
+          git apply --verbose ops/patches/round2-search-validation.patch
+          git status --short
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "libretv-maintenance"
+          git config user.email "maintenance@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "fix(search): move validateSources into its own module; persist ISR via preview KV cache"
+          git push origin "HEAD:feature/libretv-ipad-edition-product"

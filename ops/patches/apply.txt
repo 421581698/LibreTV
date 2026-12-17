@@ -1,1 +1,1 @@
-apply: round2 search validation + KV incremental cache
+apply: round2 (trigger 1)
