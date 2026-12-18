@@ -9,6 +9,7 @@ on:
     paths:
       - ops/isr-cache/verify-page.txt
       - scripts/isr-page-key-verify.py
+      - scripts/isr-page-key-match.py
       - .github/workflows/isr-page-key-verify.yml
 
 permissions:
@@ -40,7 +41,8 @@ jobs:
         run: |
           mkdir -p ops/isr-cache ops/entry-parity
           set -o pipefail
-          python3 scripts/isr-page-key-verify.py 2>&1 | tee ops/isr-cache/page-key.log
+          python3 scripts/isr-page-key-verify.py 2>&1 | tee ops/isr-cache/page-key.log || echo "key-probe exit=$?"
+          python3 scripts/isr-page-key-match.py 2>&1 | tee ops/isr-cache/page-key-match.log
 
       - name: Commit evidence
         if: always()
