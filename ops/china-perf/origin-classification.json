@@ -1,7 +1,7 @@
 {
   "status": "BLOCKED_INFRASTRUCTURE",
-  "measuredAt": "2026-12-17T13:38:45.498Z",
-  "sha": "799d51de64163a291fb2e3c67051731029b10e2f",
+  "measuredAt": "2026-12-18T00:11:51.220Z",
+  "sha": "89a3dac21c7280e15c7632cf7f57dee21b9de710",
   "branch": "feature/libretv-ipad-edition-product",
   "runner": "github-actions ubuntu-24.04 (overseas); mainland acceptance still requires a domestic network run",
   "acceptedOrigin": null,
@@ -18,11 +18,11 @@
     "probe": {
       "state": "SERVING",
       "httpCode": 200,
-      "dnsMs": 34,
-      "tcpMs": 5,
-      "tlsMs": 16,
-      "ttfbMs": 753,
-      "bytes": 15577
+      "dnsMs": 31,
+      "tcpMs": 6,
+      "tlsMs": 18,
+      "ttfbMs": 475,
+      "bytes": 15555
     },
     "cnAcceptanceEligible": false,
     "reason": "workers.dev is blocked from mainland China (see P0-01 audit); overseas measurement cannot stand in for domestic acceptance"
