@@ -1,0 +1,5 @@
+# T01/T02 trigger.
+# Re-resolves the /ipad-edition KV key from the OpenNext key algorithm and proves same-key regeneration.
+trigger=2026-12-18T02:12:00Z
+head=fcb4ee0
+run=9
