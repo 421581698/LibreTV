@@ -1,7 +1,7 @@
 # ISR verification trigger.
 # Re-runs the preview incremental-cache probe against the isolated Cloudflare preview Worker.
 # Evidence only: the runner is overseas, so this is infrastructure proof, not a China measurement.
-trigger=2026-12-18T00:20:00Z
-head=23b4177
-run=6
-note=clean run: deploy gate waits for a stable Worker deployment before the first snapshot
+trigger=2026-12-18T00:45:00Z
+head=f2e23ad
+run=7
+note=compares the SAME key set across the 960s window instead of the first 12 keys, so a refreshed lastModified is attributable
