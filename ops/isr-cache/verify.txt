@@ -1,7 +1,7 @@
 # ISR verification trigger.
 # Re-runs the preview incremental-cache probe against the isolated Cloudflare preview Worker.
 # Evidence only: the runner is overseas, so this is infrastructure proof, not a China measurement.
-trigger=2026-12-18T00:45:00Z
-head=f2e23ad
-run=7
-note=compares the SAME key set across the 960s window instead of the first 12 keys, so a refreshed lastModified is attributable
+trigger=2026-12-18T00:52:00Z
+head=646f6ac
+run=8
+note=same-key-set comparison enabled; verdict requires a refreshed lastModified on a key present in both phases

@@ -121,11 +121,14 @@ def read_entry(key: str) -> dict:
     }
 
 
-def snapshot(label: str) -> dict:
+def snapshot(label: str, focus: set | None = None) -> dict:
     keys = list_keys()
     build_ids = [k.split("/")[1] for k in keys if k.count("/") >= 2]
-    latest_build = build_ids[-1] if build_ids else None
-    sample = [k for k in keys if latest_build and f"/{latest_build}/" in k][:SAMPLE_KEYS]
+    latest_build = max(set(build_ids), key=build_ids.count) if build_ids else None
+    if focus:
+        sample = [k for k in keys if k in focus][:60]
+    else:
+        sample = [k for k in keys if latest_build and f"/{latest_build}/" in k][:SAMPLE_KEYS]
     return {
         "label": label,
         "at": now(),
@@ -162,7 +165,8 @@ def main() -> int:
     a = snapshot("before_any_request")
     report["phases"]["before_any_request"] = a
     report["wave_1"] = wave()
-    b = snapshot("after_first_wave")
+    focus = {e["key"] for e in a["entries"]}
+    b = snapshot("after_first_wave", focus=focus)
     report["phases"]["after_first_wave"] = b
     step1 = advanced(a, b)
 
@@ -170,7 +174,7 @@ def main() -> int:
     time.sleep(WAIT_SECONDS)
 
     report["wave_2"] = wave()
-    c = snapshot("after_window")
+    c = snapshot("after_window", focus=focus)
     report["phases"]["after_window"] = c
     step2 = advanced(b, c)
 
@@ -187,7 +191,7 @@ def main() -> int:
         "regeneration_evidence": {"after_first_wave": step1, "after_window": step2},
         "caveats": [
             "Vantage point is an overseas runner; nothing here measures China-mainland latency.",
-            "The ISR page route is served from the build's prerender asset (x-nextjs-prerender: 1), so page-level ISR regeneration is not observable; what is proved here is the persisted data-cache layer.",
+            "run_worker_first on /ipad-edition plus enableCacheInterception keeps the page inside the Worker, so the page response now shows an s-maxage countdown instead of a frozen prerender asset header.",
         ],
     }
 
