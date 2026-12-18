@@ -3,7 +3,7 @@
 日期：2026-12-18（UTC+8） 分支：`feature/libretv-ipad-edition-product`（PR #99 Draft，未合并、未改 main）
 基线：`37e352ba`（第六轮，远端 HEAD 已核对一致） 执行主机：Windows Server 2022（`bto6zlssgz562pt`），候选根 `C:\ProgramData\LibreTV-Network-Candidate\`
 
-> 结论先行：**NO-GO**。本轮未新增源码改动，完成的是对现有 Cloudflare 通道/网络出口路径的核查与第六轮安全回归复核；**P08（Workbox/IndexedDB/SessionStorage 三级缓存）与 P09（首页轻量化）本轮未实现**，Cloudflare 具名 Tunnel 因账户无域名（zones=[]）且本机无 Token 仍 BLOCKED，P12 三网/真机/72h 仍 BLOCKED。第六轮全部有效成果保持运行（nginx 1.28.3 + standalone + cloudflared + watchdog，全部 200）。
+> 结论先行：**NO-GO**。正文为 Cloudflare 通道/网络出口核查与第六轮安全回归复核（当时未改源码）；文末「增补」记录了随后按完整版指令落地的 P08 首段（`browser-cache.ts` + 版本化 SW）。**P08 其余部分、P09 首页轻量化未完成**，Cloudflare 具名 Tunnel 因账户无域名（zones=[]）且本机无 Token 仍 BLOCKED，P12 三网/真机/72h 仍 BLOCKED。第六轮全部有效成果保持运行（nginx 1.28.3 + standalone + cloudflared + watchdog，全部 200）。
 
 ---
 
@@ -75,3 +75,23 @@
 **最终判定：NO-GO。**
 
 剩余阻断按优先级：① 需用户提供 Cloudflare 账户下可用域名/Zone 或具名 Tunnel 授权（01）；② 需提供/授权实现 P08、P09 前端改造（03/04）；③ 需真实三网探针、实体 iPhone/iPad、Lighthouse 与 72 h 观察窗口，以及非代理的国内出口节点（07/02）。
+---
+
+## 增补（P08 浏览器缓存首段落地，2026-12-18）
+
+用户完整版第七轮指令要求立即实施 P08/P09 后，本轮完成了 P08 中**不引入新依赖、可立即验证**的部分（保持冻结 UI/UX，业务功能未改），已推送至分支（commit `3805703a`）：
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| 三级缓存门面 `src/lib/ipad-edition/browser-cache.ts`（内存 LRU + sessionStorage + IndexedDB，命名空间隔离、版本号 `CACHE_SCHEMA_VERSION`、TTL、内存 60 条 / 会话 40 条 / IndexedDB 300 条且 4MB 上限淘汰、异常静默降级） | DONE（代码+单测） | `npx vitest run src/lib/ipad-edition/browser-cache.test.ts` → 5/5 通过；`npx tsc --noEmit` exit=0 |
+| Service Worker `public/ipad-edition-sw.js` 升级为版本化缓存（`libretv-ipad-cache-v2`，仅缓存 `/ipad-edition-offline.html` 与指纹化 `/_next/static/*`，CacheFirst + 160 条上限裁剪，激活时清理旧版本前缀；绝不缓存 API/账户/播放/视频流） | DONE（语法校验） | `node --check public/ipad-edition-sw.js` OK |
+| `IpadEditionShell.tsx` 挂载后空闲时调用 `browserCache.cleanupExpired()` | NOT PUSHED | 本地已改并 `tsc` 通过，但本轮推送通道仅支持整文件覆盖、未推送该文件，本地已回退保持与远端一致，下轮补 |
+| Workbox 官方包（`workbox-routing@7.4.1` 等）引入并打包为 SW | NOT DONE | 需新增依赖并同步 `package-lock.json`（npm ci 一致性），本轮未推送锁文件；当前 SW 为原生 CacheStorage 实现，功能等价、零新增依赖 |
+| 真实浏览器缓存命中验证（Playwright/真机 Safari） | BLOCKED | 本 VM 无浏览器真机环境；需在实体 iPhone/iPad 或具备 Playwright 的环境复验 |
+| 将缓存接入实际页面数据请求（如首页热榜读取优先走 `browserCache`） | NOT DONE | 涉及首页取数链路，需在具备真机/浏览器复验条件时与 P09 一并改造，避免未经验证改动冻结交互 |
+
+## 增补：P09 / 其余 P 项状态
+
+- P09（首页轻量化：首屏优先、增量分页、预加载、请求合并/去重、非首屏延迟加载）：**NOT DONE**。`src/app/page.tsx` 当前已具备 `inFlight` 合并（`tmdb-bridge.ts`）与 `RESULT_PAGE_SIZE=60` 的既有分页，但本轮未改动首页取数/渲染顺序，避免在无法真机测 LCP 的情况下引入回归。
+- P06 Netlify 零依赖浏览器级回归、P07 cloudflared 破坏性重连实测、P10 图片/元数据系统验收、P11 全量功能回归、P12 三网/真机/Lighthouse/72h：仍为 NOT DONE 或 BLOCKED（原因同前文：无真机/三网探针、无法在浏览器阻断 Netlify 做交互回归、72h 窗口未满）。
+- 结论维持 **NO-GO**。
