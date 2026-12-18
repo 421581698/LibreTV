@@ -1,0 +1,53 @@
+name: Zero-cost entry uptime watch
+
+# T05: 72h stability observation on the Pages proxy entry. One JSONL line per run, committed, so
+# availability / latency / failures are auditable. Cron every 15 minutes.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libretv-uptime-watch
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe entry and record
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/libretv-ipad-edition-product
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probe
+        run: node scripts/uptime-probe.mjs
+      - name: Commit observation
+        run: |
+          set -uo pipefail
+          git config user.name "libretv-uptime"
+          git config user.email "uptime@users.noreply.github.com"
+          git add ops/uptime
+          if git diff --cached --quiet; then
+            echo "no change"
+            exit 0
+          fi
+          git commit -m "chore(uptime): record entry observation [skip ci]"
+          for attempt in 1 2 3; do
+            git fetch origin feature/libretv-ipad-edition-product
+            git rebase origin/feature/libretv-ipad-edition-product || git rebase --abort || true
+            if git push origin "HEAD:feature/libretv-ipad-edition-product"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Observation not pushed::uptime record could not be pushed"
+          exit 1
