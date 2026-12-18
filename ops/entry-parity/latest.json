@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-18T02:31:28.142127+00:00",
+ "generated_at": "2026-12-18T02:32:05.507211+00:00",
  "vantage": "GitHub Actions runner (overseas)",
  "entry": "https://libretv-ipad-preview-proxy.pages.dev",
  "origin": "https://libretv-ipad-edition-preview.bggdbh.workers.dev",
@@ -11,7 +11,7 @@
     "status": 200,
     "bytes": 15577,
     "sha256": "aa69938ccca8b0f1",
-    "elapsed_ms": 805.7,
+    "elapsed_ms": 727.1,
     "headers": {
      "content-type": "text/html; charset=utf-8",
      "cache-control": "s-maxage=31536000, stale-while-revalidate=2592000",
@@ -25,7 +25,7 @@
     "status": 200,
     "bytes": 15577,
     "sha256": "aa69938ccca8b0f1",
-    "elapsed_ms": 458.9,
+    "elapsed_ms": 731.8,
     "headers": {
      "content-type": "text/html; charset=utf-8",
      "cache-control": "s-maxage=31536000, stale-while-revalidate=2592000",
@@ -43,10 +43,10 @@
     "status": 200,
     "bytes": 25024,
     "sha256": "9b53e7996d4b2685",
-    "elapsed_ms": 308.3,
+    "elapsed_ms": 675.1,
     "headers": {
      "content-type": "text/html; charset=utf-8",
-     "cache-control": "s-maxage=70, stale-while-revalidate=2592000",
+     "cache-control": "s-maxage=35, stale-while-revalidate=2592000",
      "x-nextjs-stale-time": "300",
      "x-libretv-entry": "pages-dev-proxy",
      "x-libretv-upstream": "libretv-ipad-edition-preview.bggdbh.workers.dev"
@@ -57,10 +57,10 @@
     "status": 200,
     "bytes": 25024,
     "sha256": "9b53e7996d4b2685",
-    "elapsed_ms": 97.2,
+    "elapsed_ms": 491.4,
     "headers": {
      "content-type": "text/html; charset=utf-8",
-     "cache-control": "s-maxage=70, stale-while-revalidate=2592000",
+     "cache-control": "s-maxage=34, stale-while-revalidate=2592000",
      "x-nextjs-stale-time": "300"
     }
    },
@@ -74,8 +74,8 @@
     "url": "https://libretv-ipad-preview-proxy.pages.dev/api/ipad-edition/trending",
     "status": 200,
     "bytes": 14905,
-    "sha256": "d4523c7ca7440ef4",
-    "elapsed_ms": 493.2,
+    "sha256": "09b6add477ad3c3b",
+    "elapsed_ms": 611.1,
     "headers": {
      "content-type": "application/json",
      "cache-control": "no-store",
@@ -87,8 +87,8 @@
     "url": "https://libretv-ipad-edition-preview.bggdbh.workers.dev/api/ipad-edition/trending",
     "status": 200,
     "bytes": 14905,
-    "sha256": "507bfa3be2f38f96",
-    "elapsed_ms": 237.7,
+    "sha256": "a3616810df09c790",
+    "elapsed_ms": 517.5,
     "headers": {
      "content-type": "application/json",
      "cache-control": "no-store"
@@ -105,7 +105,7 @@
     "status": 200,
     "bytes": 5677,
     "sha256": "9f93f3e3bbdc46f0",
-    "elapsed_ms": 143.7,
+    "elapsed_ms": 117.5,
     "headers": {
      "content-type": "application/json",
      "cache-control": "public, max-age=900, s-maxage=3600, stale-while-revalidate=3600",
@@ -118,7 +118,7 @@
     "status": 200,
     "bytes": 5677,
     "sha256": "9f93f3e3bbdc46f0",
-    "elapsed_ms": 104.9,
+    "elapsed_ms": 685.9,
     "headers": {
      "content-type": "application/json",
      "cache-control": "public, max-age=900, s-maxage=3600, stale-while-revalidate=3600"
@@ -135,7 +135,7 @@
     "status": 200,
     "bytes": 96831,
     "sha256": "d57bebaeaeccc95f",
-    "elapsed_ms": 88.0,
+    "elapsed_ms": 79.7,
     "headers": {
      "content-type": "text/css",
      "cache-control": "public, max-age=0, must-revalidate",
@@ -148,7 +148,7 @@
     "status": 200,
     "bytes": 96831,
     "sha256": "d57bebaeaeccc95f",
-    "elapsed_ms": 59.4,
+    "elapsed_ms": 95.4,
     "headers": {
      "content-type": "text/css",
      "cache-control": "public, max-age=0, must-revalidate"
@@ -165,7 +165,7 @@
     "status": 200,
     "bytes": 15577,
     "sha256": "aa69938ccca8b0f1",
-    "elapsed_ms": 92.2,
+    "elapsed_ms": 434.5,
     "headers": {
      "content-type": "text/html; charset=utf-8",
      "cache-control": "s-maxage=31536000, stale-while-revalidate=2592000",
@@ -179,7 +179,7 @@
     "status": 200,
     "bytes": 15577,
     "sha256": "aa69938ccca8b0f1",
-    "elapsed_ms": 96.6,
+    "elapsed_ms": 150.5,
     "headers": {
      "content-type": "text/html; charset=utf-8",
      "cache-control": "s-maxage=31536000, stale-while-revalidate=2592000",
@@ -198,10 +198,10 @@
    "status": 200,
    "bytes": 25024,
    "sha256": "9b53e7996d4b2685",
-   "elapsed_ms": 187.5,
+   "elapsed_ms": 107.3,
    "headers": {
     "content-type": "text/html; charset=utf-8",
-    "cache-control": "s-maxage=69, stale-while-revalidate=2592000",
+    "cache-control": "s-maxage=32, stale-while-revalidate=2592000",
     "x-nextjs-stale-time": "300",
     "x-libretv-entry": "pages-dev-proxy",
     "x-libretv-upstream": "libretv-ipad-edition-preview.bggdbh.workers.dev"
@@ -212,10 +212,10 @@
    "status": 200,
    "bytes": 25024,
    "sha256": "9b53e7996d4b2685",
-   "elapsed_ms": 157.6,
+   "elapsed_ms": 149.7,
    "headers": {
     "content-type": "text/html; charset=utf-8",
-    "cache-control": "s-maxage=69, stale-while-revalidate=2592000",
+    "cache-control": "s-maxage=31, stale-while-revalidate=2592000",
     "x-nextjs-stale-time": "300"
    }
   }

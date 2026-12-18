@@ -1,27 +1,34 @@
 {
- "generated_at": "2026-12-18T02:12:34.714725+00:00",
+ "generated_at": "2026-12-18T02:32:06.060110+00:00",
  "page": "/ipad-edition",
  "response": {
   "status": 200,
   "bytes": 25024,
-  "sha256": "4bab2fd4858d2eadac4fbd2ceaa6d40029160b1d2c9509e71759654870cc4195",
-  "elapsed_ms": 93.8,
-  "cache_control": "s-maxage=772, stale-while-revalidate=2592000",
+  "sha256": "9b53e7996d4b2685f66e272c24fb99de64bad149f79829a555261ae9ca08ea1f",
+  "elapsed_ms": 88.1,
+  "cache_control": "s-maxage=31, stale-while-revalidate=2592000",
   "x_nextjs_cache": null,
   "x_libretv_entry": "pages-dev-proxy"
  },
- "key_count": 137,
+ "key_count": 152,
  "matched": {
-  "kv_key": "ipad-preview-2026-12/tYcIEWPSCFMmT1MenHkLV/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+  "kv_key": "ipad-preview-2026-12/vSzWOVK00JutRs-P682LK/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
   "cache_type": "cache",
   "value_type": "app",
   "revalidate": 900,
-  "last_modified": 1797559826367,
+  "last_modified": 1797560256856,
   "html_bytes": 25024,
-  "html_sha256": "4bab2fd4858d2eadac4fbd2ceaa6d40029160b1d2c9509e71759654870cc4195",
+  "html_sha256": "9b53e7996d4b2685f66e272c24fb99de64bad149f79829a555261ae9ca08ea1f",
   "length_delta": 0,
   "head_equal": true
  },
+ "match_set": [
+  {
+   "kv_key": "ipad-preview-2026-12/vSzWOVK00JutRs-P682LK/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "last_modified": 1797560256856,
+   "revalidate": 900
+  }
+ ],
  "near": [
   {
    "kv_key": "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
@@ -80,103 +87,47 @@
   }
  ],
  "read_errors": 0,
- "t01_verdict": "PASS: entry ipad-preview-2026-12/tYcIEWPSCFMmT1MenHkLV/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache reproduces the served bytes (sha256 equal)",
- "build_id": "tYcIEWPSCFMmT1MenHkLV",
+ "t01_verdict": "PASS: 1 stored entries reproduce the served bytes; newest is watched",
+ "build_id": "vSzWOVK00JutRs-P682LK",
  "t02": {
-  "kv_key": "ipad-preview-2026-12/tYcIEWPSCFMmT1MenHkLV/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
-  "build_id": "tYcIEWPSCFMmT1MenHkLV",
+  "kv_key": "ipad-preview-2026-12/vSzWOVK00JutRs-P682LK/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+  "build_id": "vSzWOVK00JutRs-P682LK",
   "expected_revalidate_s": 900,
-  "age_before_request_s": 910.5,
-  "last_modified_before": 1797559826367,
+  "age_before_request_s": 909.7,
+  "last_modified_before": 1797560256856,
   "expired_before_request": true,
   "request": {
    "status": 200,
    "bytes": 25024,
    "sha256": "9b53e7996d4b2685f66e272c24fb99de64bad149f79829a555261ae9ca08ea1f",
-   "elapsed_ms": 537.3,
-   "cache_control": "s-maxage=420, stale-while-revalidate=2592000",
+   "elapsed_ms": 210.2,
+   "cache_control": "s-maxage=1, stale-while-revalidate=2592000",
    "x_nextjs_cache": null,
    "x_libretv_entry": "pages-dev-proxy"
   },
-  "body_changed": true,
+  "body_changed": false,
   "polls": [
    {
-    "at": "2026-12-18T02:25:56.967617+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:26:17.051474+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:26:37.113492+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:26:57.391442+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:27:17.469474+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:27:37.522743+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:27:57.791468+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:28:17.884236+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:28:38.091037+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:28:58.240970+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:29:18.385765+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:29:38.461213+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:29:58.627653+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:30:18.780000+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
-   },
-   {
-    "at": "2026-12-18T02:30:38.860159+00:00",
-    "last_modified": 1797559826367,
-    "revalidate": 900
+    "at": "2026-12-18T02:33:06.538965+00:00",
+    "keys": {
+     "6d2c15f7cc.cache": 1797561166411
+    }
    }
   ],
-  "regenerated": false
+  "regenerated": true,
+  "watched_keys": 1,
+  "advanced": [
+   {
+    "kv_key": "ipad-preview-2026-12/vSzWOVK00JutRs-P682LK/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+    "before": 1797560256856,
+    "after": 1797561166411,
+    "advanced_ms": 909555,
+    "revalidate_unchanged": true
+   }
+  ],
+  "last_modified_after": 1797561166411,
+  "advanced_ms": 909555,
+  "revalidate_unchanged": true
  },
- "t02_verdict": "FAIL: no same-key lastModified advance after the expiry window"
+ "t02_verdict": "PASS: same build id, page entry expired then its stored copy was rewritten after a 200 request"
 }
