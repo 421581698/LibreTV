@@ -1,0 +1,182 @@
+{
+ "generated_at": "2026-12-18T02:12:34.714725+00:00",
+ "page": "/ipad-edition",
+ "response": {
+  "status": 200,
+  "bytes": 25024,
+  "sha256": "4bab2fd4858d2eadac4fbd2ceaa6d40029160b1d2c9509e71759654870cc4195",
+  "elapsed_ms": 93.8,
+  "cache_control": "s-maxage=772, stale-while-revalidate=2592000",
+  "x_nextjs_cache": null,
+  "x_libretv_entry": "pages-dev-proxy"
+ },
+ "key_count": 137,
+ "matched": {
+  "kv_key": "ipad-preview-2026-12/tYcIEWPSCFMmT1MenHkLV/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+  "cache_type": "cache",
+  "value_type": "app",
+  "revalidate": 900,
+  "last_modified": 1797559826367,
+  "html_bytes": 25024,
+  "html_sha256": "4bab2fd4858d2eadac4fbd2ceaa6d40029160b1d2c9509e71759654870cc4195",
+  "length_delta": 0,
+  "head_equal": true
+ },
+ "near": [
+  {
+   "kv_key": "ipad-preview-2026-12/2rBzisZV0RyZnk0xWq9bc/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "cache_type": "cache",
+   "value_type": "app",
+   "revalidate": 900,
+   "last_modified": 1797507402490,
+   "html_bytes": 25024,
+   "html_sha256": "de487fbfe29abb10ffc26f69a7785625ad2001f4dd244fab4e9695f9e8dbd892",
+   "length_delta": 0,
+   "head_equal": true
+  },
+  {
+   "kv_key": "ipad-preview-2026-12/4HMhgO0xaqWG8NbFFtegT/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "cache_type": "cache",
+   "value_type": "app",
+   "revalidate": 900,
+   "last_modified": 1797505816440,
+   "html_bytes": 25024,
+   "html_sha256": "6f00a76d589b52e74d0ce98e58d2a6522f05472537b4e47e2afafee91079a15b",
+   "length_delta": 0,
+   "head_equal": true
+  },
+  {
+   "kv_key": "ipad-preview-2026-12/LIMOZ-hesyw94GlUMFapM/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "cache_type": "cache",
+   "value_type": "app",
+   "revalidate": 900,
+   "last_modified": 1797554386428,
+   "html_bytes": 25024,
+   "html_sha256": "f9eb4f5b12d5c533a10120c6ad269e3011c1b1d1b5c8ce034211859227bb9cd4",
+   "length_delta": 0,
+   "head_equal": true
+  },
+  {
+   "kv_key": "ipad-preview-2026-12/MZmTL7YON8s7Vp8i3ihP_/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "cache_type": "cache",
+   "value_type": "app",
+   "revalidate": 900,
+   "last_modified": 1797504465831,
+   "html_bytes": 25024,
+   "html_sha256": "3ce967ee13ddf19bf0ff5945bf9bf4932536efa96787cc42263ac09cc833ee19",
+   "length_delta": 0,
+   "head_equal": true
+  },
+  {
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+   "cache_type": "cache",
+   "value_type": "app",
+   "revalidate": 900,
+   "last_modified": 1797515655259,
+   "html_bytes": 25024,
+   "html_sha256": "64bfc237ae6614c3df29cb687ab3b64829dd22112d155bf3da467d4d48cfdae0",
+   "length_delta": 0,
+   "head_equal": true
+  }
+ ],
+ "read_errors": 0,
+ "t01_verdict": "PASS: entry ipad-preview-2026-12/tYcIEWPSCFMmT1MenHkLV/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache reproduces the served bytes (sha256 equal)",
+ "build_id": "tYcIEWPSCFMmT1MenHkLV",
+ "t02": {
+  "kv_key": "ipad-preview-2026-12/tYcIEWPSCFMmT1MenHkLV/e725cc94bbddcbf9f930b69b69491eaa001297dff5c7068550cfec6d2c15f7cc.cache",
+  "build_id": "tYcIEWPSCFMmT1MenHkLV",
+  "expected_revalidate_s": 900,
+  "age_before_request_s": 910.5,
+  "last_modified_before": 1797559826367,
+  "expired_before_request": true,
+  "request": {
+   "status": 200,
+   "bytes": 25024,
+   "sha256": "9b53e7996d4b2685f66e272c24fb99de64bad149f79829a555261ae9ca08ea1f",
+   "elapsed_ms": 537.3,
+   "cache_control": "s-maxage=420, stale-while-revalidate=2592000",
+   "x_nextjs_cache": null,
+   "x_libretv_entry": "pages-dev-proxy"
+  },
+  "body_changed": true,
+  "polls": [
+   {
+    "at": "2026-12-18T02:25:56.967617+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:26:17.051474+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:26:37.113492+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:26:57.391442+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:27:17.469474+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:27:37.522743+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:27:57.791468+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:28:17.884236+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:28:38.091037+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:28:58.240970+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:29:18.385765+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:29:38.461213+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:29:58.627653+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:30:18.780000+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   },
+   {
+    "at": "2026-12-18T02:30:38.860159+00:00",
+    "last_modified": 1797559826367,
+    "revalidate": 900
+   }
+  ],
+  "regenerated": false
+ },
+ "t02_verdict": "FAIL: no same-key lastModified advance after the expiry window"
+}
