@@ -1,4 +1,4 @@
-import { resolve4, resolve6 } from 'node:dns/promises';
+import { lookup, resolve4, resolve6 } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 /** 去掉 URL.hostname 对 IPv6 附加的方括号（"[::1]" → "::1"） */
@@ -109,12 +109,38 @@ export function isValidProxyUrl(urlString: string): boolean {
   }
 }
 
+/**
+ * 用操作系统解析器（dns.lookup）解析全部地址，与实际 socket 建连使用同一套解析。
+ * 在系统 DNS 被代理/TUN 接管的 Windows 主机上 dns.lookup 只需毫秒级，而 c-ares
+ * 的 resolve4/resolve6 直连查询会卡到数秒（实测 6143ms vs 7ms），足以撞上 4s 超时
+ * 导致 fail-closed 误杀合法公网主机。返回 null 表示当前运行时没有可用的系统解析器
+ * （Cloudflare Workers 不实现 dns.lookup）或系统解析器无法给出结论，需要回退到
+ * resolve4/resolve6；返回空数组表示系统解析器明确判定域名没有记录。
+ */
+async function resolveViaSystemLookup(hostname: string): Promise<string[] | null> {
+  if (typeof lookup !== 'function') return null;
+  try {
+    const found = await lookup(hostname, { all: true, verbatim: true });
+    return found.map((item) => item.address).filter(Boolean);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOTFOUND' || code === 'ENODATA') return [];
+    return null;
+  }
+}
+
 /** DNS 解析后校验目标主机名是否解析到内网/保留地址 */
 export async function isBlockedByDNS(urlString: string): Promise<boolean> {
   try {
     const hostname = stripBrackets(new URL(urlString).hostname);
     if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(':')) {
       return isPrivateIP(hostname);
+    }
+    // 优先系统解析器；没有该能力时才走 c-ares 的 resolve4/resolve6。
+    const systemAddresses = await resolveViaSystemLookup(hostname);
+    if (systemAddresses !== null) {
+      if (systemAddresses.length === 0) return true;
+      return systemAddresses.some((address) => isPrivateIP(address));
     }
     // Cloudflare Workers 不实现 dns.lookup；resolve4/resolve6 使用 Workers DNS API。
     // ENODATA 只表示该地址族没有记录；其他解析错误一律 fail-closed。

@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 const {lookup,resolve4,resolve6}=vi.hoisted(()=>({lookup:vi.fn(),resolve4:vi.fn(),resolve6:vi.fn()}));
 vi.mock('node:dns',()=>({lookup}));
-vi.mock('node:dns/promises',()=>({resolve4,resolve6}));
+vi.mock('node:dns/promises',()=>({lookup:vi.fn(()=>Promise.reject(new Error('not implemented'))),resolve4,resolve6}));
 import {createServer} from 'node:http';
 import {fetchWithValidatedNodeSocket,guardedSocketLookup,validateSocketAddresses} from './node-guarded-fetch';
 import {checkUpstreamAllowed} from './ssrf';

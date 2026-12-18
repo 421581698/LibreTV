@@ -5,7 +5,7 @@
  * Cloudflare Workers use their own strictly-public platform fetch policy.
  */
 import {lookup, type LookupAddress} from 'node:dns';
-import {Agent} from 'undici';
+import {Agent, fetch as undiciFetch} from 'undici';
 import {isPrivateIP} from './ssrf';
 
 export function validateSocketAddresses(addresses:readonly LookupAddress[]):LookupAddress[] {
@@ -45,7 +45,9 @@ const guardedAgent=new Agent({
 export function fetchWithValidatedNodeSocket(
   url:string,init:Omit<RequestInit,'redirect'> & {redirect?:RequestRedirect},
 ):Promise<Response> {
-  // The dispatcher is supported by Node's Undici-backed fetch but not
-  // included in the cross-platform TypeScript RequestInit definition.
-  return fetch(url,{...init,dispatcher:guardedAgent} as RequestInit);
+  // 使用与 guardedAgent 同一份 undici 的 fetch：把仓库内置的 undici Agent 作为
+  // dispatcher 传给运行时全局 fetch，在 Node 24+/26 上会因内置 undici 与包版本
+  // 的 handler 接口不一致而立即抛 “invalid onError method”，导致所有受保护出网
+  // 请求（含 TMDB 桥接）在 10ms 内失败。同一份 undici 的 fetch + Agent 始终匹配。
+  return undiciFetch(url,{...init,dispatcher:guardedAgent} as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
 }
