@@ -1,7 +1,7 @@
 # ISR verification trigger.
 # Re-runs the preview incremental-cache probe against the isolated Cloudflare preview Worker.
 # Evidence only: the runner is overseas, so this is infrastructure proof, not a China measurement.
-trigger=2026-12-17T12:05:00Z
-head=8e90a27
-run=5
-note=page-level ISR attempt: run_worker_first on /ipad-edition + enableCacheInterception + KV incremental cache; proof = .prerender key written then lastModified advances
+trigger=2026-12-18T00:20:00Z
+head=23b4177
+run=6
+note=clean run: deploy gate waits for a stable Worker deployment before the first snapshot

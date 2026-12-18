@@ -39,6 +39,27 @@ jobs:
           node scripts/preview-origin-classify.mjs
           cp artifacts/china-preview-performance/origin-classification.json ops/china-perf/origin-classification.json
 
+      - name: Wait for a stable Worker deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/libretv-ipad-edition-preview/deployments?per_page=1"
+          prev=""
+          for i in $(seq 1 40); do
+            cur=$(curl -sS "$api" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              | python3 -c "import json,sys;d=json.load(sys.stdin);r=(d.get('result') or {}).get('deployments') or [];print(r[0]['id'] if r else 'none')")
+            echo "poll $i deployment=$cur"
+            if [ -n "$prev" ] && [ "$prev" = "$cur" ] && [ "$cur" != "none" ]; then
+              echo "deployment stable: $cur"
+              exit 0
+            fi
+            prev="$cur"
+            sleep 30
+          done
+          echo "::warning title=Deployment never settled::comparing across build ids anyway"
+
       - name: Run verification
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
