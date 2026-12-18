@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""T01/T02: identify the ISR page's KV entry by matching stored content against the real response,
+"""T01/T02: identify the ISR page's KV entries by matching stored content against the real response,
 then prove same-key regeneration after the real expiry window.
 
-Why v2: the OpenNext key is sha256(rawKey) but the raw key for an app-router page is not simply the
-pathname (v1 probed /ipad-edition, /ipad-edition.rsc, /index ... and none existed under the serving
-build id). Guessing more spellings would still be guesswork, so identity is now established by
-reading every incremental entry once and comparing its stored html with the bytes the entry serves.
+Why content matching: the OpenNext key is sha256(rawKey), but the raw key of an app-router page is
+not the plain pathname (v1 probed /ipad-edition, .rsc, .html, /index and none existed). Byte identity
+is the only non-guessable identifier. Several copies of the same page can coexist, so every entry
+whose html equals the served bytes is watched: a write to any of them is a write to the page entry.
 
-Hard rules: credentials/API failures -> exit 2; no match -> explicit FAIL with the closest entries;
-regeneration counts only after the entry's own revalidate window expired and the page answered 200;
-the stored revalidate must read back unchanged.
+Hard rules: missing credentials / failed KV call -> exit 2; no match -> explicit FAIL with the closest
+entries; regeneration counts only after the entry expired and the page answered 200; the stored
+revalidate (900s) must read back unchanged.
 """
 
 from __future__ import annotations
@@ -106,7 +106,8 @@ def main() -> int:
         fail("Empty namespace", f"no keys under {PREFIX}")
 
     report = {"generated_at": now(), "page": PAGE, "response": resp, "key_count": len(keys),
-              "matched": None, "near": [], "read_errors": 0}
+              "matched": None, "match_set": [], "near": [], "read_errors": 0}
+    matches = []
     for key in keys:
         entry = read_entry(key)
         if not entry.get("ok"):
@@ -130,11 +131,14 @@ def main() -> int:
             "head_equal": hb[:200] == body[:200],
         }
         if cand["html_sha256"] == body_sha:
-            report["matched"] = cand
-            break
+            matches.append(cand)
+            continue
         if cand["head_equal"] or cand["length_delta"] < 400:
             report["near"].append(cand)
     report["near"] = sorted(report["near"], key=lambda c: c["length_delta"])[:5]
+    matches.sort(key=lambda c: int(c["last_modified"] or 0), reverse=True)
+    report["match_set"] = [{"kv_key": m["kv_key"], "last_modified": m["last_modified"], "revalidate": m["revalidate"]} for m in matches]
+    report["matched"] = matches[0] if matches else None
 
     if not report["matched"]:
         report["t01_verdict"] = "FAIL: no stored entry reproduces the served page"
@@ -145,7 +149,7 @@ def main() -> int:
     key = report["matched"]["kv_key"]
     build_id = key.split("/")[1]
     window_ms = int(report["matched"].get("revalidate") or REVALIDATE) * 1000
-    report["t01_verdict"] = f"PASS: entry {key} reproduces the served bytes (sha256 equal)"
+    report["t01_verdict"] = f"PASS: {len(matches)} stored entries reproduce the served bytes; newest is watched"
     report["build_id"] = build_id
 
     waited, lm = 0, int(report["matched"]["last_modified"])
@@ -157,7 +161,7 @@ def main() -> int:
         waited += nap
         fresh = (read_entry(key).get("payload") or {}).get("lastModified")
         if fresh:
-            lm = int(fresh)
+            lm = max(lm, int(fresh))
         age = now_ms() - lm
 
     before = lm
@@ -179,21 +183,32 @@ def main() -> int:
         json.dump(report, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         fail("T02 request failed", report["t02_verdict"])
 
+    watch = {m["kv_key"]: int(m["last_modified"] or 0) for m in matches}
+    report["t02"]["watched_keys"] = len(watch)
     deadline = time.time() + POLL_SECONDS
     while time.time() < deadline:
         time.sleep(POLL_INTERVAL)
-        payload = read_entry(key).get("payload") or {}
-        value = payload.get("value") if isinstance(payload.get("value"), dict) else {}
-        cur = payload.get("lastModified")
-        report["t02"]["polls"].append({"at": now(), "last_modified": cur, "revalidate": value.get("revalidate")})
-        if cur and int(cur) > before:
-            report["t02"].update({"regenerated": True, "last_modified_after": int(cur),
-                                  "advanced_ms": int(cur) - before,
-                                  "revalidate_unchanged": value.get("revalidate") == int(report["matched"].get("revalidate") or REVALIDATE)})
+        tick = {"at": now(), "keys": {}}
+        advanced = []
+        for wk, wbefore in watch.items():
+            payload = read_entry(wk).get("payload") or {}
+            value = payload.get("value") if isinstance(payload.get("value"), dict) else {}
+            cur = payload.get("lastModified")
+            tick["keys"][wk[-16:]] = cur
+            if cur and int(cur) > wbefore:
+                advanced.append({"kv_key": wk, "before": wbefore, "after": int(cur),
+                                 "advanced_ms": int(cur) - wbefore,
+                                 "revalidate_unchanged": value.get("revalidate") == int(report["matched"].get("revalidate") or REVALIDATE)})
+        report["t02"]["polls"].append(tick)
+        if advanced:
+            report["t02"].update({"regenerated": True, "advanced": advanced,
+                                  "last_modified_after": advanced[0]["after"],
+                                  "advanced_ms": advanced[0]["advanced_ms"],
+                                  "revalidate_unchanged": advanced[0]["revalidate_unchanged"]})
             break
 
     ok = report["t02"]["expired_before_request"] and report["t02"]["regenerated"] and report["t02"].get("revalidate_unchanged", False)
-    report["t02_verdict"] = ("PASS: same build id, same KV key; expired entry regenerated after a 200 page request"
+    report["t02_verdict"] = ("PASS: same build id, page entry expired then its stored copy was rewritten after a 200 request"
                              if ok else "FAIL: no same-key lastModified advance after the expiry window")
     os.makedirs("ops/isr-cache", exist_ok=True)
     json.dump(report, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
