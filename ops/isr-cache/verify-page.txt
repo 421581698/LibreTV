@@ -1,5 +1,5 @@
 # T01/T02 trigger.
-# v2 identifies the entry by matching stored html against the served bytes.
-trigger=2026-12-18T02:20:00Z
-head=f0b82c7
-run=10
+# v3 watches every stored entry whose html equals the served page, so the live copy cannot be missed.
+trigger=2026-12-18T02:40:00Z
+head=a6b1e30
+run=11
