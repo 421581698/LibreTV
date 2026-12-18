@@ -1,0 +1,66 @@
+name: ISR page key verify
+
+# T01/T02/T03. No deploy here on purpose: it measures the already deployed preview Worker, so the
+# build id under test cannot change mid-window. Evidence is committed so the numbers stay auditable.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ops/isr-cache/verify-page.txt
+      - scripts/isr-page-key-verify.py
+      - .github/workflows/isr-page-key-verify.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libretv-isr-page-key-verify
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Resolve key, prove same-key regeneration, compare entry vs origin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/libretv-ipad-edition-product
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir -p ops/isr-cache ops/entry-parity
+          set -o pipefail
+          python3 scripts/isr-page-key-verify.py 2>&1 | tee ops/isr-cache/page-key.log
+
+      - name: Commit evidence
+        if: always()
+        run: |
+          set -uo pipefail
+          git config user.name "libretv-isr"
+          git config user.email "isr@users.noreply.github.com"
+          git add ops/isr-cache ops/entry-parity || true
+          if git diff --cached --quiet; then
+            echo "no evidence to commit"
+            exit 0
+          fi
+          git commit -m "chore(isr): record page-key verification evidence [skip ci]"
+          for attempt in 1 2 3; do
+            git fetch origin feature/libretv-ipad-edition-product
+            git rebase origin/feature/libretv-ipad-edition-product || git rebase --abort || true
+            if git push origin "HEAD:feature/libretv-ipad-edition-product"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Evidence not pushed::page-key evidence could not be pushed"
+          exit 1
