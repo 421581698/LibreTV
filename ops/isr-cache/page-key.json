@@ -1,0 +1,44 @@
+{
+ "generated_at": "2026-12-18T02:10:31.253104+00:00",
+ "build_id": "RjlrED6oT6NFcTzGnjbsw",
+ "key_count": 137,
+ "cache_types": {
+  "cache": 137,
+  "prerender": 0,
+  "fetch": 0
+ },
+ "key_probes": [
+  {
+   "raw_key": "/ipad-edition",
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/1eeffba3745bd7eece23de2b10907546d6864beb48a9c77d14bf6e22c980bf3d.cache",
+   "exists": false
+  },
+  {
+   "raw_key": "/ipad-edition.rsc",
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/ed3fc2283db888551f8b990c4a0488dd2fb141a3f33a93d2b4b29f5f9df6ab40.cache",
+   "exists": false
+  },
+  {
+   "raw_key": "/ipad-edition.html",
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/3d73a5f16869b3643c9431b4b36165a182c25f09f147482ab82eadc15a3ff417.cache",
+   "exists": false
+  },
+  {
+   "raw_key": "/index",
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/3f750c643c261e6a46c3c1472f69cf02af572051b67c43ee4fd6309d45001c0e.cache",
+   "exists": false
+  },
+  {
+   "raw_key": "/",
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/8a5edab282632443219e051e4ade2d1d5bbc671c781051bf1437897cbdfea0f1.cache",
+   "exists": false
+  },
+  {
+   "raw_key": "/settings",
+   "kv_key": "ipad-preview-2026-12/RjlrED6oT6NFcTzGnjbsw/2c56bef4a1f9cf09ab399d3656874bf16068b0c361ec7a62e3f4f78c54705a9b.cache",
+   "exists": false
+  }
+ ],
+ "target": null,
+ "t01_verdict": "FAIL: no page/route incremental entry resolved for the current build id"
+}
